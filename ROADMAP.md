@@ -1,0 +1,240 @@
+# Roadmap — Umbra Pals
+
+> Este documento é o plano. Nada aqui está implementado ainda, salvo o protótipo
+> descrito no [README.md](README.md). Cada fase só começa depois que a anterior
+> estiver divertida de verdade, testada com gente de verdade.
+
+## Direção de arte (decisão do dono)
+
+Visual parecido com o anime **Digimon Tamers** (3ª temporada) misturado com
+**Kingdom Hearts**, na arte de **Tetsuya Nomura**: traço de anime expressivo,
+monstros com silhuetas marcantes, roupas/acessórios com fivelas, zíperes e
+detalhes exagerados, clima sombrio e melancólico com cores vivas pontuais.
+
+- **Monstros sempre originais**: inspiração de clima e de linguagem visual pode;
+  copiar personagens, nomes, designs ou arte de Digimon, Kingdom Hearts ou
+  qualquer franquia, não.
+- A direção vale para monstros, NPCs, cenários e interface, e entra a partir da
+  próxima fase de arte — não foi aplicada nesta rodada de estabilização.
+- **Progressão visual com sentido**: o design de cada estágio é uma versão
+  maior e mais fantástica do mesmo ser (ver regra na Fase 1) — silhueta,
+  traços e tema evoluem de forma reconhecível, nunca trocam de criatura.
+
+## Loop central
+
+Cuidar na base (a casinha do Tamer e do monstro) > arriscar na masmorra >
+recrutar e colecionar > evoluir ou renascer mais forte.
+
+## Agora (antes de qualquer fase)
+
+- Testar o branch `fix/fase-0` no celular (endereço de teste próprio,
+  `tamadatchitst`, save separado) e só então fazer o merge na `main`.
+- Decidir como a arte será feita: o desenho por código atual dificilmente chega
+  ao estilo descrito acima. Testar **um** monstro em sprite antes de redesenhar tudo.
+- Revisar as linhas atuais pela regra de progressão (ex.: Brumim é um impzinho
+  e Vesperro é um cão).
+
+## Fase 1 — Mundo vivo
+
+**Pronta quando:** a masmorra reage sem o jogador tocar, e dá para ir e voltar.
+
+- **Prioridade percebida no teste do dono (27/12/2026): inimigos em tempo
+  real.** Hoje os monstros da masmorra só se mexem quando o jogador se mexe
+  (movimento por turno), e isso foi a primeira coisa que o dono notou jogando.
+  Inimigos devem se mover sozinhos, em tempo real, perseguindo ou fugindo; o
+  parceiro segue o jogador. É o item que faz a masmorra parecer viva, e vem
+  antes do resto desta fase.
+- **Andares conectados, com ida e volta.** Escadas (ou portal de retorno) para
+  voltar ao andar anterior — nada de teleporte sem volta. Se o jogador esqueceu
+  um item, deixou um baú ou quer recuar para se recuperar, ele pode subir de
+  volta; o estado de cada andar visitado (baús abertos, inimigos vencidos,
+  salas especiais já resolvidas) persiste durante a expedição, para voltar não
+  virar farm infinito nem apagar o que já foi feito. Descer de novo pelo mesmo
+  caminho também deve ser possível.
+- Inimigos pausam em batalha, menus e fora da aba da masmorra.
+- **Perspectiva próxima com névoa de guerra (pedido do dono, 27/12/2026).**
+  Testar outra perspectiva na masmorra: câmera mais perto do bonequinho, não
+  uma visão de deus que já sabe onde estão todos os monstros e todo o ouro.
+  Fog of war / névoa de guerra escondendo o que ainda não foi visto, mistério
+  e surpresa a cada sala e a cada passo — dungeon crawler de verdade, em que
+  o jogador não sabe o que vem na próxima sala nem no próximo passo. O já
+  explorado pode ficar lembrado no mapa; o não explorado, não.
+- **Referência de dungeon crawling: Etrian Odyssey V (Nintendo 3DS)**
+  (pedido do dono, 27/12/2026). Exploração tensa passo a passo, mapa que se
+  revela aos poucos, expedição com recurso limitado e decisão de recuar —
+  mantendo o elemento Pokémon (cuidar, colecionar e evoluir o parceiro) como
+  o coração fora da masmorra.
+- **Backtracking dentro da masmorra, sem botão de teleporte.** Voltar é por
+  portal/porta/escada dentro do próprio andar, não por botão na interface.
+  Isso permite puzzles que exigem um item encontrado mais à frente: pegar o
+  item, voltar à sala anterior e usá-lo lá. Salas conectadas de verdade,
+  não teleportes entre andares isolados.
+- **Curar dentro da masmorra, com limite.** Usar item de cura e recuperar um
+  pouco de energia sem sair da expedição, com teto por expedição/andar para
+  não virar exploração infinita nem farm sem risco.
+
+## Fase 2 — Cuidado e evolução
+
+**Pronta quando:** cuidar de jeitos diferentes gera monstros diferentes, em **uma** linha.
+
+- **Progressão evolutiva com sentido (regra de design do dono).** Diferente de
+  Digimon, onde qualquer um pode virar qualquer outro conforme a influência
+  dos dados, aqui cada linha evolui de forma biologicamente/tematicamente
+  coerente: cada estágio é uma versão maior, mais madura e mais fantástica do
+  mesmo ser — por exemplo, cachorro → lobo → cerberus. Ramificações por
+  afinidade e formas de erro de cuidado continuam existindo, mas dentro da
+  mesma criatura/tema (o lobo treinado demais, o lobo negligenciado), nunca
+  uma troca arbitrária de espécie. E com imaginação: progressões que façam
+  sentido sem repetir as linhas de milhões de jogos que já existem.
+- Histórico de cuidado salvo; evolução por afinidade ponderada (atributos,
+  disciplina, vínculo, peso, dieta, erros de cuidado, histórico de batalhas,
+  descobertas na masmorra).
+- "Pronto para evoluir" separado do gatilho da evolução (lugar, comida rara,
+  inimigo alfa, crise de vida baixa).
+- Formas de erro de cuidado com utilidade própria: treinado demais (canhão de
+  vidro), alimentado demais (tanque pesado), sujo (imune a veneno), negligenciado
+  (selvagem/feral).
+- Doença, machucado, remédio, elogio e bronca, peso, idade.
+- Diário de linhagem, silhuetas parciais, bússola de afinidade, sinais visuais
+  no corpo antes de evoluir, boatos.
+- **Evoluções especiais por item e por condição (pedido do dono).** Além da
+  progressão natural, itens e condições especiais abrem ramificações novas —
+  sempre dentro do tema da criatura, nunca troca arbitrária de espécie:
+  - **Item especial:** usar um item raro numa linha abre um ramo novo dela —
+    por exemplo, um item androide no cachorro faz ele virar um cachorro robô
+    (e dali uma linha mecânica do mesmo ser); uma pedra do fogo no lagartinho
+    faz ele virar um dragão e **abre a linha de dragão** a partir dele.
+    O item é o gatilho; a forma nova continua sendo aquela criatura, transformada
+    pelo item, com estágios seguintes próprios.
+  - **Condição emocional:** o estado da relação com o Tamer também evolui —
+    muito feliz e vinculado ao Tamer pode abrir a forma luminosa/companheira da
+    linha; muito triste, negligenciado ou com vínculo baixo pode abrir a forma
+    sombria/feral da mesma criatura. Felicidade, tristeza e vínculo alto/baixo
+    entram como condições de evolução, ao lado de atributos e cuidado.
+  - Essas ramificações são descobertas (boatos, silhuetas parciais, diário de
+    linhagem), não uma lista entregue de bandeja: o jogador experimenta itens e
+    jeitos de cuidar e descobre caminhos novos da mesma linha.
+
+## Fase 3 — Risco e recompensa
+
+**Pronta quando:** o jogador hesita antes de descer mais um andar.
+
+Princípio da exploração: **risco × recompensa**. A masmorra deve inspirar o
+jogador a tomar riscos calculados — entrar na sala perigosa, descer mais um
+andar, gastar um recurso agora para ganhar algo melhor depois — sabendo que
+recuar também é uma decisão válida. Recompensa boa atrás de perigo de verdade;
+nada de risco sem recompensa à altura, nem tesouro bom de graça.
+
+Começar por tesouro, armadilha e restauração; puzzle por último.
+
+- **Salas especiais aleatórias**, para a exploração ficar dinâmica e cada
+  expedição ser diferente:
+  - **Sala do tesouro:** baú ou item raro, às vezes guardado.
+  - **Sala de armadilha:** perigo visível ou escondido (espinhos, gás, piso que
+    cede, emboscada) — e ela **pode guardar um tesouro bom**, para o jogador
+    decidir se o risco vale a recompensa. Entrar, atravessar ou desativar a
+    armadilha são escolhas, não sorte pura.
+  - **Sala de puzzle/quebra-cabeça:** interruptores, ordem de símbolos, empurrar
+    blocos, usar habilidade de campo do parceiro; resolver abre caminho ou
+    recompensa, errar custa tempo/recursos (sem travar a expedição).
+  - **Sala de restauração:** fonte, altar ou cantinho seguro que cura/restaura
+    — recurso escasso e valioso, que faz o jogador planejar a rota e decidir
+    até onde arriscar antes de voltar para ela.
+  - As salas especiais entram na geração aleatória do andar (nem todo andar tem
+    todas), combinam com temas por andar e aparecem no mapa só depois de
+    descobertas.
+- Fome e cansaço como relógio da expedição, mochila limitada, descer mais fundo
+  ou recuar.
+- Fogueiras: cozinhar (buffs, atrai emboscadas), dormir (cura, custa tempo),
+  conversar/cuidar (baixa o estresse, constrói disciplina).
+- Saque: ingredientes, pergaminhos de técnica, materiais de construção, comida
+  perecível e conservação.
+- Necessidades ligadas: frio, veneno, fome severa, peso.
+- Armadilhas, chaves e portas, mini-chefes, temas por andar.
+
+## Fase 4 — Combate
+
+**Pronta quando:** há mais de uma boa estratégia por luta.
+
+- Tipos, papéis claros (tanque, controle, canhão de vidro, suporte), silhuetas
+  distintas.
+- Temperamento a partir de disciplina × vínculo (veterano, guardião,
+  mercenário, caótico); desobediência sempre mostra o motivo.
+- Recurso de atenção para dar ordens; chamados no tempo certo diante dos
+  sinais (telegraphs) do inimigo.
+- Aprender habilidades observando ou sobrevivendo a elas; espaços de habilidade
+  anatômicos.
+- Reações elementais do terreno; chefes.
+
+## Fase 5 — Tamer e casinha
+
+**Pronta quando:** o jogador se vê no jogo e tem para onde voltar.
+
+- **O Tamer como personagem visível.** O cuidador/dono do monstro não é só uma
+  mão invisível apertando botões: ele aparece no jogo — no lar, ao lado do
+  parceiro e explorando a masmorra com ele — com visual próprio na direção de
+  arte registrada acima. É o avatar do jogador no mundo, e a relação dele com o
+  monstro (cuidar, treinar, chamar, elogiar) se vê em cena, não só em menus.
+- **Casinha/base do Tamer.** O lar vira um lugar de verdade, não só um fundo:
+  a casinha do Tamer e do monstro, que pode crescer e ser decorada (móveis,
+  itens de conforto, troféus das expedições), com efeito no cuidado — um lar
+  melhor deixa o monstro mais feliz/descansado. É a "base" do loop central e o
+  ponto de partida das expedições.
+- **Centro de treinamento.** Um lugar dedicado a treinar, além do minigame de
+  treino no lar: aparelhos e estações de treino que o Tamer compra e melhora,
+  e **equipamentos melhores compráveis que fazem o treino render mais rápido**
+  (mais atributo por sessão, sessões mais curtas ou treino mais seguro, com
+  custo de moedas e manutenção). Progressão de equipamento do centro é um
+  sumidouro de economia de longo prazo — sem pay-to-win: equipamento bom se
+  conquista jogando; dinheiro real, se um dia entrar, fica no cosmético.
+- Equipamentos e acessórios que mudam o visual — do monstro **e do Tamer**.
+
+## Fase 6 — Cidade e história
+
+**Pronta quando:** alguém termina o capítulo 1 e quer continuar.
+
+- Cidade: chefes e resgates trazem moradores (restaurante, academia, banco,
+  arena, ferreiro, cartógrafo, clínica, loja).
+- Recrutas desbloqueiam áreas; habilidades de campo abrem rotas.
+- Capítulos de história com NPCs, masmorras desenhadas à mão e escolhas.
+- Sumidouros de economia: comida, equipamento (do monstro, do Tamer e do
+  centro de treinamento), contratos de expedição, manutenção da cidade e da
+  casinha.
+- Atrito entre moradores.
+
+## Fase 7 — Gerações e coleção
+
+**Pronta quando:** recomeçar de um ovo dá vontade, não raiva.
+
+- Fases da vida: jovem, adulto, ancião.
+- Morte e renascimento em ovo; traços latentes e hábitos herdados.
+- Ovo aprendiz orientado pelo ancião.
+- Cicatrizes com um lado ruim e um lado bom.
+- Um parceiro ativo (no máximo dois), ajudantes no santuário, arquivo.
+- Mais linhas, monstros recrutáveis, álbum/enciclopédia.
+
+## Depois
+
+- Dia/noite e tipos circadianos, encontros só noturnos, estações.
+- O tempo nunca passa em menus ou diálogos.
+- Comportamento em vez de barrinhas, microrreações, som conforme o humor.
+- Automação de cuidado para adultos.
+- Online: contas, save na nuvem, anti-trapaça, visitar lares, cooperativo,
+  PvP, ranking, eventos, missões diárias.
+- Loja só cosmética (sem pay-to-win): **cosméticos do Tamer e do monstro** —
+  roupas, acessórios e visuais alternativos para os dois, além de decoração da
+  casinha. Como o Tamer é personagem visível, ele é uma segunda vitrine de
+  cosméticos, não só o bichinho.
+- Domínio próprio, empacotamento para lojas de aplicativo.
+
+## Contínuo
+
+- Balanceamento, testes com pessoas de verdade, exportação/versionamento do save.
+- Arquétipos de monstro orientados a dados; script simulando milhares de vidas
+  para nenhuma evolução ser inalcançável.
+- Somente nomes e arte originais.
+
+## Primeiro marco (fatia vertical, atravessando as Fases 1–6)
+
+1 base, 3 moradores, 1 bioma com 3 andares, 1 linha (1 bebê, 2 jovens,
+4 adultos, 1 mutação de falha). Nenhum conteúdo extra antes de isso ser divertido.

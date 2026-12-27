@@ -1,0 +1,102 @@
+# Umbra Pals — Monstros & Masmorras
+
+Jogo web de **monstro virtual + dungeon crawler 2.5D**, feito para rodar no navegador
+(celular ou computador), instalar como aplicativo (PWA) e jogar offline depois da
+primeira abertura. Sem build, sem dependências: HTML, CSS e JavaScript puro.
+
+> **Monstros originais.** O clima é inspirado em bichinhos de sombra e bonecos vazios
+> de mundos de fantasia sombria, mas todos os nomes, designs e a arte (desenhada por
+> código em canvas) são próprios deste projeto. Não use personagens, nomes, arte ou
+> música de franquias existentes (Digimon, Kingdom Hearts, Pokémon etc.).
+
+## Jogar
+
+- **Online:** https://lrfsantos.github.io/tamadatchi/
+- **Repositório:** https://github.com/lrfsantos/tamadatchi
+- **Local:** sirva a pasta com qualquer servidor estático, ex.:
+  `python3 -m http.server 8000` e abra `http://localhost:8000`.
+  (Abrir o `index.html` direto do disco não funciona por causa dos módulos JS.)
+- **Instalar:** no navegador do celular/PC, menu → "Instalar aplicativo" / "Adicionar à tela inicial".
+
+## O que já funciona (protótipo)
+
+- **Criar seu monstro:** 3 linhas originais (Brumim, Cinzarel e Vazino), cada uma com
+  3 estágios de evolução, nome próprio e atributos diferentes.
+- **Cuidar (estilo Tamagotchi, tela de celular):** o monstro ocupa a tela do lar,
+  com poucos elementos por vez e menus separados (Lar, Masmorra, Loja e Menu →
+  Status/mochila, História, Configurações). Ações: alimentar, brincar, treinar
+  (minigame de reflexo), dar banho, limpar cocô e descansar — cada uma com sua
+  animação (mastigar, pular com a bolinha, socar o ar, espuma e bolhas, vassoura).
+  Fome, felicidade, energia, limpeza e vínculo mudam com o tempo e com as ações.
+- **Evoluir:** nos níveis 5 e 10, com vínculo ≥ 25 — forma nova, atributos maiores.
+- **Masmorra 2.5D explorável:** andares gerados proceduralmente (salas + corredores,
+  sempre conectados), paredes com altura, sombras que vagam, baús, portal para o
+  próximo andar, dificuldade e recompensas crescentes por andar.
+- **Batalha por turnos:** atacar, habilidade especial (gasta energia), poção e fugir;
+  crítico, XP, moedas e drops.
+- **Moedas do jogo** ganhas explorando (baús, vitórias, bônus de andar).
+- **Lojinha:** itens normais por moedas (comida, poção, elixir, brinquedo e amuleto
+  permanentes). A **vitrine premium é só prévia visual** — nenhum pagamento real.
+- **Salvamento local** no aparelho (`localStorage`), PWA com service worker (offline).
+
+### Controles
+
+- Masmorra: `W A S D` ou setas do teclado; no celular, as setas na tela.
+- Encoste numa sombra para batalhar, num baú para abrir e no portal para descer.
+
+## Estrutura (modular, para várias IAs/colaboradores)
+
+```
+index.html            telas e modais
+style.css             visual
+manifest.webmanifest  PWA (instalável)
+sw.js                 service worker (offline) — suba a versão do CACHE ao publicar
+icon.svg / icon-*.png ícones
+js/
+  data.js             monstros, inimigos, itens, premium (só dados)
+  art.js              sprites procedurais em canvas + cenário do lar
+  dungeon.js          geração procedural + renderização 2.5D
+  rules.js            regras puras sem DOM (treino, sono, tempo, portal, recompensas)
+  app.js              estado, cuidar, treino, batalha, lojinha, eventos
+tests/smoke.mjs       testes da lógica pura:  node tests/smoke.mjs
+tests/fase0.mjs       testes da estabilização (Fase 0):  node tests/fase0.mjs
+ROADMAP.md            plano completo (fases, direção de arte, primeiro marco)
+RELATORIO.md          relatório da Fase 0 e da revisão
+```
+
+Regras rápidas: dados novos entram em `data.js`; desenho novo em `art.js`; regra pura
+(sem DOM) em `rules.js`; o resto em `app.js`/`dungeon.js`. Rode `node tests/smoke.mjs`
+e `node tests/fase0.mjs` antes de commitar.
+
+## Roadmap
+
+Veja [ROADMAP.md](ROADMAP.md) — fases, loop central, direção de arte e o
+primeiro marco (fatia vertical). Nada do roadmap está implementado ainda.
+
+## Arquitetura preparada para o online (ainda não implementado)
+
+O protótipo é 100% cliente. Para o online, o desenho é:
+
+- **Servidor leve** (Node + WebSocket, ex. `ws` ou Socket.IO) hospedado fora do
+  GitHub Pages (Pages só serve estático). O cliente continua no Pages/PWA.
+- **Salas por código:** um amigo cria a sala da masmorra, os outros entram pelo
+  código; o servidor gera a semente do andar e todos geram o mesmo mapa com
+  `generateDungeon(floor, rngComSemente)` — por isso a geração já aceita `rng`.
+- **Sincronização:** posições e batalhas por mensagens JSON pequenas; o servidor
+  valida dano/moedas (anti-trapaça) e guarda o save na nuvem por conta.
+- **PvP:** batalha por turnos reaproveitando as regras de `app.js`, com o servidor
+  arbitrando a ordem e os resultados.
+- **Contas/pagamentos:** só quando a monetização sair da vitrine; usar provedor de
+  pagamento e nunca guardar cartão no cliente.
+
+## Contribuir (humanos e IAs)
+
+Veja [CONTRIBUTING.md](CONTRIBUTING.md). Resumo: branch por tarefa, commits pequenos,
+testes verdes, nada de arte/nomes de franquias existentes, e o jogo precisa continuar
+rodando sem build e offline.
+
+## Licença
+
+Todos os direitos reservados ao autor do repositório, salvo indicação contrária em
+arquivo `LICENSE`. Jogar é grátis; reutilizar código/arte comercialmente, só com
+autorização escrita do autor.
