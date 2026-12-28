@@ -73,9 +73,9 @@ const noPoop = () => 0.99;
   assert.equal(startSleep(s, t0), true);
   assert.equal(startSleep(s, t0 + 1000), false, "não dorme duas vezes");
   assert.equal(isSleeping(s, t0 + 60_000), true);
-  // metade do sono: metade da recuperação (+55 energia, +50% HP)
+  // metade do sono: metade do caminho até energia cheia (+50% HP)
   applyElapsed(s, t0 + SLEEP_DURATION_MS / 2, noPoop);
-  assert.ok(Math.abs(s.energy - 47.5) < 0.6, `energia proporcional: ${s.energy}`);
+  assert.ok(Math.abs(s.energy - 60) < 0.6, `energia proporcional: ${s.energy}`);
   assert.ok(Math.abs(s.hp - (10 + Math.ceil(42 * 0.5) / 2)) < 0.6, `HP proporcional: ${s.hp}`);
   // acordar antes mantém o proporcional e encerra
   assert.equal(wakeUp(s, t0 + SLEEP_DURATION_MS / 2, noPoop), true);
@@ -86,8 +86,16 @@ const noPoop = () => 0.99;
   startSleep(s2, t0);
   const { woke } = applyElapsed(s2, t0 + SLEEP_DURATION_MS + 60_000, noPoop);
   assert.equal(woke, true);
-  assert.ok(s2.energy >= 74, `energia cheia do sono: ${s2.energy}`);
+  assert.equal(s2.energy, 100, "sono completo enche a energia");
   assert.equal(s2.sleep, null);
+  // dormindo não gera cocô nem anda necessidade (rng 0 forçaria cocô acordado)
+  const s3 = { ...base(), energy: 5, lastSeenAt: t0 };
+  startSleep(s3, t0);
+  applyElapsed(s3, t0 + SLEEP_DURATION_MS, () => 0);
+  assert.equal(s3.energy, 100, "10 min completos = energia cheia mesmo partindo de 5");
+  assert.equal(s3.poops, 0, "sem cocô durante o sono");
+  assert.equal(s3.clean, 85, "limpeza não cai dormindo");
+  assert.equal(s3.happy, 70, "felicidade não cai dormindo");
   console.log("4 sono OK");
 }
 
@@ -139,7 +147,7 @@ import { returnToFloorStart, serializeBattle, restoreBattle, applyItemUse } from
   const { woke } = applyElapsed(s2, t0 + 3 * 60 * 60_000, noPoop, { offline: true });
   assert.equal(woke, true, "sono completa com o jogo fechado");
   assert.equal(s2.sleep, null);
-  assert.ok(s2.energy >= 74, `energia do sono offline: ${s2.energy}`);
+  assert.equal(s2.energy, 100, "sono completo offline enche a energia");
   assert.equal(s2.hunger, 70, "só o custo do sono (−10), sem decaimento offline");
   console.log("A1 offline congelado OK");
 }

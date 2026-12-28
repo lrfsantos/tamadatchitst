@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v18/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v19/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v18");
+  const testCache = stores.get("umbra-pals-test-v19");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=18", "js/sprites.js?v=18", "js/rules.js?v=18",
-                   "js/art.js?v=18", "js/data.js?v=18", "js/dungeon.js?v=18", "style.css?v=18",
+  for (const a of ["index.html", "js/app.js?v=19", "js/sprites.js?v=19", "js/rules.js?v=19",
+                   "js/art.js?v=19", "js/data.js?v=19", "js/dungeon.js?v=19", "style.css?v=19",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -272,9 +272,12 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(css, /@keyframes zzz-float/, "animação zZz no CSS");
   assert.match(app, /name === "dungeon" && S && isSleeping\(S\)/, "aba Masmorra barrada dormindo");
   assert.match(app, /preciso acordar para me mover/, "mensagem clara ao tentar explorar dormindo");
-  assert.match(app, /data-action="play"\], \[data-action="train"\]/, "brincar/treinar desabilitados dormindo");
+  assert.match(app, /data-action="play"\], \[data-action="train"\], \[data-action="feed"\], \[data-action="bath"\], \[data-action="clean"\]/, "cuidados desabilitados dormindo");
   assert.match(app, /care = \{[\s\S]*play\(\) \{\s*if \(isSleeping\(S\)\)/, "brincar bloqueado na ação");
   assert.match(app, /train\(\) \{\s*if \(isSleeping\(S\)\)/, "treinar bloqueado na ação");
+  assert.match(app, /feed\(\) \{\s*if \(isSleeping\(S\)\)/, "alimentar bloqueado dormindo");
+  assert.match(app, /clean\(\) \{\s*if \(isSleeping\(S\)\)/, "limpar bloqueado dormindo");
+  assert.match(app, /poopLater[\s\S]*isSleeping\(S\)/, "cocô pós-comida espera acordar");
   console.log("E dormindo sem masmorra (zZz + mensagem) OK");
 }
 

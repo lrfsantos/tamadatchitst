@@ -1,5 +1,5 @@
 // Regras puras da Fase 0 — sem DOM, sem localStorage, testáveis em Node.
-import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS } from "./data.js?v=13";
+import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS } from "./data.js?v=19";
 
 export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
@@ -110,9 +110,13 @@ export function applyElapsed(state, now = Date.now(), rng = Math.random, { offli
     const progress = total > 0
       ? clamp((Math.min(now, state.sleep.endsAt) - state.sleep.startedAt) / total, 0, 1)
       : 1;
-    const delta = Math.max(0, progress - (state.sleep.applied || 0));
+    const prevApplied = state.sleep.applied || 0;
+    const delta = Math.max(0, progress - prevApplied);
     if (delta > 0) {
-      state.energy = clamp(state.energy + 55 * delta);
+      // Sono completo enche a energia: cada trecho fecha a fração
+      // correspondente da distância até 100 (acordar antes = proporcional).
+      const gapFraction = prevApplied >= 1 ? 1 : delta / (1 - prevApplied);
+      state.energy = clamp(state.energy + (100 - state.energy) * gapFraction);
       state.hp = Math.min(state.maxHp, state.hp + Math.ceil(state.maxHp * 0.5) * delta);
       state.hunger = clamp(state.hunger - 10 * delta);
       state.sleep.applied = progress;
@@ -123,16 +127,17 @@ export function applyElapsed(state, now = Date.now(), rng = Math.random, { offli
   // Com o jogo fechado, as necessidades andam a OFFLINE_RATE (0 = congeladas).
   // A recuperação do sono, acima, não é escalada: o sono completa fechado.
   const rate = offline ? OFFLINE_RATE : 1;
-  const needMins = mins * rate;
   const awakeNeedMins = awakeMins * rate;
 
+  // Necessidades só andam acordado: dormindo não gera cocô, não suja,
+  // não entristece e não gasta energia.
   state.hunger = clamp(state.hunger - awakeNeedMins * 0.6);
-  state.happy = clamp(state.happy - needMins * 0.4 -
-    (state.poops > 0 || state.clean < 25 ? needMins * 0.8 : 0));
+  state.happy = clamp(state.happy - awakeNeedMins * 0.4 -
+    (state.poops > 0 || state.clean < 25 ? awakeNeedMins * 0.8 : 0));
   state.energy = clamp(state.energy + awakeNeedMins * 0.5);
-  state.clean = clamp(state.clean - needMins * (0.5 + (state.poops || 0) * 0.7));
+  state.clean = clamp(state.clean - awakeNeedMins * (0.5 + (state.poops || 0) * 0.7));
   if ((state.poops || 0) < 3 && state.hunger > 35 &&
-      rng() < 1 - Math.pow(0.95, needMins)) state.poops = (state.poops || 0) + 1;
+      rng() < 1 - Math.pow(0.95, awakeNeedMins)) state.poops = (state.poops || 0) + 1;
 
   state.lastSeenAt = now;
   return { minutes: mins, woke };

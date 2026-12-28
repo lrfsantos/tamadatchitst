@@ -1,14 +1,14 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=18";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=18";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=18";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=19";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=19";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=19";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js?v=18";
+} from "./rules.js?v=19";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -264,7 +264,7 @@ function render() {
   if (restBtn) restBtn.innerHTML = sleeping
     ? `<span>⏰</span>Acordar (${Math.ceil(sleepRemainingMs(S) / 60000)} min)`
     : "<span>🌙</span>Descansar";
-  document.querySelectorAll('[data-action="play"], [data-action="train"]')
+  document.querySelectorAll('[data-action="play"], [data-action="train"], [data-action="feed"], [data-action="bath"], [data-action="clean"]')
     .forEach(b => { b.disabled = sleeping; });
   const zzz = $("#sleep-zzz");
   if (zzz) zzz.classList.toggle("hidden", !sleeping);
@@ -324,6 +324,7 @@ function useItem(id) {
 }
 const care = {
   feed() {
+    if (isSleeping(S)) return say("ZzZ… estou dormindo. Comida depois do cochilo.");
     if (S.hunger > 92) return say("Estou cheio… guarda pra depois?");
     const id = S.inv.bolo && S.hunger < 45 ? "bolo" : (S.inv.fruta ? "fruta" : (S.inv.bolo ? "bolo" : null));
     if (!id) { say("Não tem comida na mochila…"); return toast("Compre Fruta da Penumbra na lojinha (🪙15)."); }
@@ -333,12 +334,19 @@ const care = {
     S.bond = clamp(S.bond + 2); S.hp = Math.min(S.maxHp, S.hp + 4);
     setMood("happy", 3.2); setPose("eat", 3.2); burst("heart");
     say(id === "bolo" ? "BOLO ESTELAR! Melhor dia!" : "Nhac! Obrigado!");
-    if (Math.random() < 0.45 && S.poops < 3) setTimeout(() => {
-      if (!S) return;
-      S.poops++; S.clean = clamp(S.clean - 12);
-      say("Ops… fiz cocô. 💩 Limpa pra mim?");
-      save(); render();
-    }, 3400);
+    if (Math.random() < 0.45 && S.poops < 3) {
+      const poopLater = () => {
+        if (!S || S.poops >= 3) return;
+        if (isSleeping(S)) { // dormindo não faz cocô nem pede limpeza: espera acordar
+          setTimeout(poopLater, Math.min(sleepRemainingMs(S) + 500, 30000));
+          return;
+        }
+        S.poops++; S.clean = clamp(S.clean - 12);
+        say("Ops… fiz cocô. 💩 Limpa pra mim?");
+        save(); render();
+      };
+      setTimeout(poopLater, 3400);
+    }
   },
   play() {
     if (isSleeping(S)) return say("ZzZ… estou dormindo. Me acorda se precisar.");
@@ -361,6 +369,7 @@ const care = {
     say("Vou dormir 10 minutinhos… me acorda se precisar. zZ");
   },
   bath() {
+    if (isSleeping(S)) return say("ZzZ… banho depois que eu acordar.");
     if (S.clean > 94) return say("Já estou limpinho e cheiroso!");
     S.clean = clamp(S.clean + 55); S.happy = clamp(S.happy + 10);
     S.bond = clamp(S.bond + 3); S.energy = clamp(S.energy - 4);
@@ -368,6 +377,7 @@ const care = {
     say("Espuma! Bolhas! Adoro banho! 🛁");
   },
   clean() {
+    if (isSleeping(S)) return say("ZzZ… limpeza depois que eu acordar.");
     if (S.poops <= 0) {
       if (S.clean < 60) return say("O chão está limpo… mas eu queria um banho. 🛁");
       setPose("clean", 2); return say("Está tudo limpinho por aqui! ✨");
@@ -926,7 +936,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=18", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=19", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });
