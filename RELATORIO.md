@@ -564,3 +564,19 @@ explícita, aguardando nova auditoria. Repositório principal não tocado.
   fase1a, fase1a-persistencia). Versão v28 (`?v=28`, cache
   `umbra-pals-test-v28`). Não testado em aparelho real nesta rodada;
   aguardando reteste do dono no Motorola.
+
+## 22. Entrada da masmorra — hall, botão no dedão e transição (v29)
+
+- Pedido do dono após a v28: a tela continuava mal aproveitada, com o
+  botão de entrada longe do dedão e a área central vazia. Melhoria
+  cosmética sobre a v28, sem mudar mecânica, save ou sistemas congelados.
+- Sem andar ativo, a área central vira o hall da masmorra: arte da arena
+  em tela cheia com névoa animada, andar atual e estado do progresso.
+  O botão de entrada desceu para logo acima da navegação inferior,
+  grande (64px), com o ícone da masmorra — no alcance do dedão, onde
+  ficaria o dpad. Com portal resgatado, o botão de descer também fica
+  embaixo do mapa.
+- Ao entrar/retomar um andar, transição curta (0,65s): véu escuro que
+  abre e mapa que assenta do zoom. É só apresentação — a entrada é
+  imediata, sem atraso nem mudança de regra; movimento reduzido do
+  sistema desliga as animações.

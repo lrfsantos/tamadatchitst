@@ -271,3 +271,45 @@ kbd{background:#0008;border:1px solid #fff3;border-bottom-width:2px;border-radiu
 .dpad button{display:grid;place-items:center;padding:.2rem}
 .dpad .ico-img.dpad-img{width:min(64px,90%);height:min(64px,90%);object-fit:contain}
 h2 .ico-img.lg,h3 .ico-img.lg{vertical-align:-.45rem}
+
+/* entrada da masmorra (v29): hall ocupa a tela, botão no alcance do dedão */
+.dungeon-panel .dungeon-empty{
+  position:relative;flex:1 1 auto;min-height:0;overflow:hidden;
+  border:1px solid #ffffff33;border-radius:var(--radius);
+  background:#17142c;text-align:left;color:var(--ink);
+}
+.dungeon-gate-art{position:absolute;inset:0;display:block}
+.dungeon-gate-art .ico-img{
+  width:100%;height:100%;object-fit:cover;object-position:center 58%;
+  display:block;transform:scale(1.04);animation:dungeon-gate-drift 14s ease-in-out infinite alternate;
+}
+.dungeon-empty::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,#12101f66 0%,transparent 34%,transparent 52%,#0d0b1ae8 100%);
+}
+.dungeon-gate-mist{
+  position:absolute;left:-18%;right:-18%;bottom:8%;height:34%;z-index:1;pointer-events:none;
+  background:radial-gradient(ellipse at 30% 70%,#cdbcfc55,transparent 62%),
+             radial-gradient(ellipse at 72% 62%,#9fe8df44,transparent 60%);
+  filter:blur(10px);animation:dungeon-mist 7s ease-in-out infinite alternate;
+}
+.dungeon-gate-copy{position:absolute;left:1rem;right:1rem;bottom:1rem;z-index:2;text-shadow:0 2px 14px #000}
+.dungeon-gate-copy h2{margin:.55rem 0 .25rem;font-size:clamp(1.55rem,7vw,2.25rem);line-height:1.05}
+.dungeon-gate-copy p{margin:0;color:#e6e1ff;font-size:1rem;line-height:1.35}
+.dungeon-panel .dungeon-btns{margin:.65rem 0 .3rem;flex:0 0 auto}
+.dungeon-panel .dungeon-enter{
+  min-height:64px;padding:.85rem 1rem;font-size:1.08rem;font-weight:800;
+  display:flex;align-items:center;justify-content:center;gap:.55rem;
+  box-shadow:0 10px 28px #5a3fd655;touch-action:manipulation;
+}
+.dungeon-panel .dungeon-enter .ico-img{width:2rem;height:2rem}
+.dungeon-transition{
+  position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;border-radius:var(--radius);
+  background:radial-gradient(circle at 50% 55%,transparent 0 18%,#17142ccc 58%,#08061a 100%);
+}
+.dungeon-wrap.entering #dungeon-canvas{animation:dungeon-map-in .65s ease-out both}
+.dungeon-wrap.entering .dungeon-transition{animation:dungeon-veil .65s ease-out both}
+@keyframes dungeon-gate-drift{from{transform:scale(1.04) translateY(0)}to{transform:scale(1.1) translateY(-1.2%)}}
+@keyframes dungeon-mist{from{transform:translateX(-2.5%);opacity:.65}to{transform:translateX(2.5%);opacity:1}}
+@keyframes dungeon-map-in{from{transform:scale(1.045);filter:brightness(.45) saturate(.75)}to{transform:scale(1);filter:none}}
+@keyframes dungeon-veil{from{opacity:1}to{opacity:0}}

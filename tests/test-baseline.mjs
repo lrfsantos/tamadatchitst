@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v28/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v29/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v28");
+  const testCache = stores.get("umbra-pals-test-v29");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=28", "js/sprites.js?v=28", "js/rules.js?v=28",
-                   "js/art.js?v=28", "js/data.js?v=28", "js/dungeon.js?v=28", "style.css?v=28",
+  for (const a of ["index.html", "js/app.js?v=29", "js/sprites.js?v=29", "js/rules.js?v=29",
+                   "js/art.js?v=29", "js/data.js?v=29", "js/dungeon.js?v=29", "style.css?v=29",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -318,7 +318,7 @@ console.log("test-baseline OK — correções A, B e C");
   console.log("G balão passageiro + carinho OK");
 }
 
-// H) Masmorra sem andar ativo: estado vazio, sem mapa preto/dpad inútil (v28)
+// H) Masmorra sem andar ativo: hall de entrada, botão no dedão, transição (v28/v29)
 {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
@@ -331,5 +331,13 @@ console.log("test-baseline OK — correções A, B e C");
     "mapa só aparece com andar ativo");
   assert.match(app, /\$\("#dungeon-dpad"\)\.classList\.toggle\("hidden", !dungeon\)/,
     "dpad só aparece com andar ativo");
-  console.log("H masmorra sem andar: estado vazio OK");
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  assert.match(html, /class="dungeon-gate-art" data-icon="arena"/, "hall usa a arte da masmorra");
+  assert.ok(html.indexOf('id="dungeon-empty"') < html.indexOf('id="enter-dungeon"'),
+    "botão de entrada fica abaixo do hall, perto do dedão");
+  assert.match(css, /\.dungeon-panel \.dungeon-empty\{[^}]*flex:1 1 auto/, "hall preenche a área vazia");
+  assert.match(css, /\.dungeon-enter\{[^}]*min-height:64px/, "botão grande para o dedão");
+  assert.match(html, /id="dungeon-transition"/, "véu de transição existe");
+  assert.match(app, /function playDungeonTransition\(\)/, "transição ao entrar implementada");
+  console.log("H masmorra sem andar: hall + botão no dedão + transição OK");
 }

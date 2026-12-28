@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=28";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=28";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=28";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=29";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=29";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=29";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -10,7 +10,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=28";
+} from "./rules.js?v=29";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -604,31 +604,49 @@ function updateHud() {
   hud.classList.remove("hidden");
   hud.innerHTML = `Andar ${dungeon.floor} · ${ico("icon_heart")} ${Math.ceil(S.hp)}/${S.maxHp} · ${ico("icon_energy")} ${Math.round(S.energy)} · ${ico("icon_coin")} ${S.coins} · ${ico("icon_trophy")} ${S.wins}`;
 }
+function playDungeonTransition() {
+  const wrap = $("#dungeon-wrap");
+  if (!wrap) return;
+  wrap.classList.remove("entering");
+  void wrap.offsetWidth; // reinicia a animação cosmética a cada entrada
+  wrap.classList.add("entering");
+  setTimeout(() => wrap.classList.remove("entering"), 700);
+}
 function updateDungeonButton() {
   const btn = $("#enter-dungeon");
   if (!btn || !S) return;
+  let label, gateFloor = S.floor, gateText = "Nenhum andar em andamento. Desça quando estiver pronto.";
   if (dungeon && dungeon.portalClaimed) {
-    btn.textContent = `Descer ao andar ${S.floor}`;
+    label = `Descer ao andar ${S.floor}`;
     btn.disabled = false;
+    gateFloor = S.floor; gateText = "Portal aberto. Desça quando estiver pronto.";
   } else if (dungeon) {
-    btn.textContent = `Andar ${dungeon.floor} em andamento`;
+    label = `Andar ${dungeon.floor} em andamento`;
     btn.disabled = true;
+    gateFloor = dungeon.floor;
   } else if (S.dungeonRun && S.dungeonRun.dungeon.portalClaimed) {
-    btn.textContent = `Descer ao andar ${S.floor}`;
+    label = `Descer ao andar ${S.floor}`;
     btn.disabled = false;
+    gateText = "Portal aberto. Desça quando estiver pronto.";
   } else if (S.dungeonRun) {
-    btn.textContent = `Continuar o andar ${S.dungeonRun.dungeon.floor}`;
+    label = `Continuar o andar ${S.dungeonRun.dungeon.floor}`;
     btn.disabled = false;
+    gateFloor = S.dungeonRun.dungeon.floor;
+    gateText = "Seu progresso neste andar está guardado.";
   } else {
-    btn.textContent = "Entrar num andar novo";
+    label = "Entrar num andar novo";
     btn.disabled = false;
   }
+  btn.innerHTML = `${ico("icon_dungeon")}<span>${label}</span>`;
+  const gateFloorEl = $("#dungeon-gate-floor"), gateTextEl = $("#dungeon-empty-text");
+  if (gateFloorEl) gateFloorEl.textContent = `Andar ${gateFloor}`;
+  if (gateTextEl) gateTextEl.textContent = gateText;
   // durante o andar, nenhum botão de teleporte: voltar é pela aba Lar,
   // descer é pelo portal no mapa. O botão só aparece fora do andar
   // ou quando o portal já foi resgatado e falta descer.
   $("#dungeon-btns").classList.toggle("hidden", !!dungeon && !dungeon.portalClaimed);
-  // Sem andar ativo, canvas/log/dpad não têm função: mostrar só o botão
-  // de entrada e a instrução, em vez de um mapa preto vazio (v28).
+  // Sem andar ativo, canvas/log/dpad não têm função: o hall da masmorra
+  // ocupa a área e o botão fica embaixo, no alcance do dedão (v29).
   $("#dungeon-empty").classList.toggle("hidden", !!dungeon);
   $("#dungeon-log").classList.toggle("hidden", !dungeon);
   $("#dungeon-wrap").classList.toggle("hidden", !dungeon);
@@ -645,7 +663,7 @@ function startFloor() {
   enemyArts = []; // Fase 1A: encontros invisíveis, nada vagando no mapa
   clearLog("dungeon");
   dlog(`🗝️ Você e ${S.name} descem ao andar ${dungeon.floor}. Ache o portal, abra baús — sombras podem surgir a qualquer passo.`);
-  save(); updateHud(); updateDungeonButton();
+  save(); updateHud(); updateDungeonButton(); playDungeonTransition();
 }
 function enterDungeon() {
   if (persistBlocked) { retryPersistBlocked(); render(); return; }
@@ -663,7 +681,7 @@ function enterDungeon() {
     dungeon = restored.dungeon; player = restored.player;
     enemyArts = [];
     dlog(`🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
-    save(); updateHud(); updateDungeonButton(); return;
+    save(); updateHud(); updateDungeonButton(); playDungeonTransition(); return;
   }
   const gate = canEnterFreshFloor(S);
   if (!gate.ok) { gateMessage(gate.reason); return; }
@@ -1240,7 +1258,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=28", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=29", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });
