@@ -499,3 +499,49 @@ explícita, aguardando auditoria. Repositório principal não tocado.
   test-baseline, integration-tabs E1–E6, fase1a. Servidor local respondeu
   `index.html` 200 com `app.js?v=26`. Não testado em aparelho real nem em
   duas abas reais nesta rodada; harness é simulação Node.
+
+## 20. Fase 1A — correção de persistência e concorrência (v27)
+
+Publicado somente em `lrfsantos/tamadatchitst` (main) com autorização
+explícita, aguardando nova auditoria. Repositório principal não tocado.
+
+- **`save()` com resultado explícito e readback**: gravação local retorna
+  `{ok, reason, rev, instance, stored}` e só é `ok` depois de `setItem` +
+  leitura de volta conferindo `_rev`, `_instance` e conteúdo idêntico ao
+  serializado. Exceção de `setItem`, leitura divergente ou estado remoto
+  mais novo retornam `ok:false` (adotando o remoto quando ele prevalece).
+  Demais chamadores ignoram o retorno, como antes; nenhum sistema paralelo.
+- **Batalha só após confirmação**: `beginRandomEncounter` grava o pendente
+  e verifica no readback (`verifyPersistedEncounter`: mesmo id, inimigo,
+  posição de retorno, andar/região, molde, pressão 0, sem batalha ainda)
+  antes de `startPendingBattle`. Recuperação de pendente (reload/adoção)
+  exige a mesma confirmação no armazenamento.
+- **Falha bloqueia sem novo sorteio**: se a gravação falha, a batalha não
+  começa, o mesmo encontro (id/inimigo/posição) fica em memória, a
+  movimentação bloqueia com mensagem ao jogador e tocar numa seta é o
+  retry controlado da mesma gravação — sem outro sorteio/id/inimigo e sem
+  consumir o movimento que disparou. O mesmo bloqueio vale para a
+  resolução: efeito aplicado em memória sem confirmação bloqueia até o
+  retry gravar aquela resolução (`verifyPersistedResolution`), para um
+  reload não reprocessar recompensa/penalidade.
+- **Concorrência auditada**: `endBattle`/`foeTurn` conferem o armazenamento
+  antes de aplicar efeitos — revisão mais nova ou `lastResolvedId` já
+  gravado por outra instância faz a aba velha adotar e não reaplicar.
+  Sequência real leitura→verificação→gravação: `_rev` sozinho não é
+  exclusão mútua (não há CAS/lock no `localStorage`); na janela simultânea
+  em que duas instâncias resolvem a partir da mesma revisão, ambas gravam
+  o estado completo (não um delta), então exatamente um resultado persiste
+  — uma recompensa/penalidade, uma proteção de 4, um retorno — com o
+  último escritor prevalecendo e a outra aba adotando na próxima leitura.
+  Nenhum mecanismo improvisado foi adicionado.
+- **Testes novos**: `tests/fase1a-persistencia.mjs` (A falha de gravação,
+  B confirmação antes do modal, C recuperação do mesmo encontro, D remoto
+  mais recente, resolução bloqueada/retry) e E7/E8 em
+  `tests/integration-tabs.mjs` (duas instâncias, vitória e derrota:
+  recompensa/penalidade/proteção uma vez). Suíte completa verde: smoke,
+  fase0, integration-battle A–E, test-baseline, integration-tabs E1–E8,
+  fase1a, fase1a-persistencia. Não testado em aparelho real nem em duas
+  abas reais nesta rodada; harness é simulação Node.
+- **Versão v27** (`?v=27`, cache `umbra-pals-test-v27`). Fórmula, pressão,
+  regiões, prioridades, proteção, combate/economia e sistemas congelados
+  intactos.

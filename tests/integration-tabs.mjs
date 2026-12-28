@@ -167,8 +167,33 @@ function seed({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100 } = {}) {
 const readSave = () => JSON.parse(store.get(SAVE_KEY));
 const snap = () => ({ A: instances.A.saves, B: instances.B.saves,
   evA: instances.A.events, evB: instances.B.events, rev: readSave()._rev });
+function seedEncounter({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100 } = {}) {
+  store = new Map(); queue = []; instances = {}; log = [];
+  const dungeon = {
+    floor: 1, W: 21, H: 15, grid: Array.from({ length: 15 }, () => Array(21).fill(0)),
+    start: { x: 1, y: 1 }, exit: { x: 19, y: 13 }, chests: [], enemies: [],
+    portalClaimed: false,
+  };
+  const template = { name: "Sombriza", kind: "blob",
+    colors: { body: "#1c1836", belly: "#2e2760", accent: "#8b6ff0", eye: "#ffd75e" },
+    hp: foeHp, maxHp: 26, atk: foeAtk, def: 3, spd: 6, xp: 14, coins: 12,
+    enemyId: "sombriza", phase: "player" };
+  const pending = { id: "enc-abas", enemyId: "sombriza", floor: 1, region: "normal",
+    returnPos: { x: 6, y: 5 }, template };
+  store.set(SAVE_KEY, JSON.stringify({
+    v: 1, lineId: "brumim", name: "Brumim", stage: 0, level: 1, xp: 0, coins,
+    hp, maxHp: 42, atk: 9, def: 6, spd: 10,
+    hunger: 80, happy: 70, energy: 90, bond: 10, clean: 85, poops: 0,
+    inv: { fruta: 3, pocao: 2 }, floor: 1, wins: 0, chestsOpened: 0,
+    sleep: null, lastSeenAt: Date.now(),
+    logs: { dungeon: [], battle: [] }, pet: { day: "", count: 0 },
+    encounter: { pressure: 0, protection: 0, pending, lastResolvedId: null },
+    dungeonRun: { dungeon, player: { x: 6, y: 5, px: 6, py: 5 } },
+    battleRun: { foeIndex: -1, ...template, encounterId: pending.id, returnPos: pending.returnPos },
+  }));
+}
 async function twoTabs(opts) {
-  seed(opts);
+  if (opts && opts.encounterSeed) seedEncounter(opts); else seed(opts);
   const A = await boot("A"); const B = await boot("B");
   pump(); // estabiliza a abertura das duas
   A.timers = []; B.timers = [];
@@ -272,5 +297,42 @@ const report = (id, extra) => console.log(
   report("E6 log espelhado", `linhas=${readSave().logs.battle.length}`);
 }
 
+// E7 — Fase 1A: duas instâncias resolvem o mesmo encounterId (vitória):
+// uma recompensa, uma proteção, um retorno; a outra adota sem reprocessar
+{
+  const { A, B } = await twoTabs({ encounterSeed: true, foeHp: 1 });
+  activate(A, () => A.battleBtns.attack.click()); pump();
+  flush(A); pump(); // A resolve a vitória
+  let s = readSave();
+  assert.deepEqual([s.wins, s.coins, s.encounter.protection, s.encounter.pending,
+    s.encounter.lastResolvedId, s.dungeonRun.player.x, s.dungeonRun.player.y],
+    [1, 112, 4, null, "enc-abas", 6, 5], "E7: resolução única de A");
+  const revAfter = s._rev, bSaves = B.saves;
+  flush(B); pump(); // timer/aba velha de B não resolve de novo
+  activate(B, () => B.battleBtns.attack.click()); pump();
+  s = readSave();
+  assert.deepEqual([s.wins, s.coins, s.encounter.protection, s._rev], [1, 112, 4, revAfter],
+    "E7: B não duplica recompensa nem rearma proteção");
+  assert.equal(B.saves, bSaves, "E7: B adota sem gravar por cima");
+  report("E7 resolução duplicada vitória", "wins=1 coins=112 proteção=4");
+}
+// E8 — Fase 1A: derrota entre abas: penalidade e proteção uma vez só
+{
+  const { A, B } = await twoTabs({ encounterSeed: true, hp: 3, foeAtk: 60 });
+  activate(A, () => A.battleBtns.attack.click()); pump();
+  flush(A); pump(); flush(A); pump(); // resposta fatal + timer da derrota
+  let s = readSave();
+  assert.deepEqual([s.hp, s.coins, s.encounter.protection, s.encounter.pending,
+    s.encounter.lastResolvedId], [11, 80, 4, null, "enc-abas"],
+    "E8: penalidade única de A (25% HP, -20 moedas)");
+  const revAfter = s._rev;
+  flush(B); pump();
+  activate(B, () => B.battleBtns.attack.click()); pump();
+  s = readSave();
+  assert.deepEqual([s.hp, s.coins, s.encounter.protection, s._rev], [11, 80, 4, revAfter],
+    "E8: B não repete penalidade nem proteção");
+  report("E8 resolução duplicada derrota", "hp=11 coins=80 proteção=4");
+}
+
 rmSync(tmp, { recursive: true, force: true });
-console.log("INTEGRATION-TABS OK cenários E1-E6");
+console.log("INTEGRATION-TABS OK cenários E1-E8");

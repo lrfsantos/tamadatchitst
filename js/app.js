@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=26";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=26";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=26";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=27";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=27";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=27";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -9,8 +9,8 @@ import {
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
-  claimEncounterResolution,
-} from "./rules.js?v=26";
+  claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
+} from "./rules.js?v=27";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -90,6 +90,11 @@ function newGame(lineId, name) {
    quem está velho adota o estado novo em vez de sobrescrever. */
 const INSTANCE_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 let lastRev = 0, adopting = false;
+/* Persistência do encontro/resolução não confirmada (setItem falhou):
+   o estado fica em memória, a movimentação bloqueia e tentar andar de
+   novo repete a gravação do MESMO encontro/resolução — sem novo sorteio,
+   sem outro id/inimigo e sem consumir o movimento que disparou. */
+let persistBlocked = null; // { kind: "encounter" | "resolution", id }
 function peekStored() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -104,6 +109,7 @@ function newerFromOther(stored) {
 function adoptStored(stored) {
   adopting = true;
   try {
+  persistBlocked = null; // estado remoto mais novo prevalece sobre o bloqueio local
   S = stored; lastRev = stored._rev || 0;
   if (typeof S.clean !== "number") S.clean = 85;
   if (typeof S.poops !== "number") S.poops = 0;
@@ -144,21 +150,45 @@ function syncFromStorage() {
      (adoptStored -> startBattle -> save -> storage -> adoptStored...).
    Resolução produzida durante a adoção (vitória/derrota já decidida no
    estado adotado) é mudança local e grava via save("local") no endBattle. */
+/* Retorna resultado explícito: { ok, reason, rev, instance, stored }.
+   "local" só é ok depois de gravar E ler de volta conferindo revisão,
+   instância e conteúdo idêntico ao serializado. Falha de setItem, leitura
+   divergente ou estado remoto mais novo retornam ok:false — quem depende
+   da gravação (encontro pendente, resolução) não pode presumir sucesso.
+   Os demais chamadores ignoram o retorno, como antes. */
 function save(origin = adopting ? "remote" : "local") {
-  if (!S) return;
+  if (!S) return { ok: false, reason: "no-state" };
   if (origin === "remote") {
     // só mantém a serialização em memória coerente com o estado adotado
     if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
     if (inBattle && battle && dungeon) S.battleRun = serializeBattle(battle, dungeon);
-    return;
+    return { ok: true, reason: "remote", rev: lastRev, instance: INSTANCE_ID };
   }
   const stored = peekStored();
-  if (newerFromOther(stored)) { adoptStored(stored); return; }
+  if (newerFromOther(stored)) {
+    adoptStored(stored);
+    return { ok: false, reason: "newer-remote", rev: lastRev, stored };
+  }
   if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
   S.battleRun = (inBattle && battle && dungeon) ? serializeBattle(battle, dungeon) : null;
   lastRev = Math.max(lastRev, S._rev || 0) + 1;
   S._rev = lastRev; S._instance = INSTANCE_ID; S._savedAt = Date.now();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch {}
+  const raw = JSON.stringify(S);
+  try { localStorage.setItem(SAVE_KEY, raw); }
+  catch { return { ok: false, reason: "storage-error", rev: lastRev, instance: INSTANCE_ID }; }
+  // Readback: confirma que o que ficou gravado é exatamente esta escrita.
+  let readBack = null, readRaw = null;
+  try {
+    readRaw = localStorage.getItem(SAVE_KEY);
+    readBack = readRaw ? JSON.parse(readRaw) : null;
+  } catch { return { ok: false, reason: "readback-error", rev: lastRev, instance: INSTANCE_ID }; }
+  if (!readBack || readBack._rev !== lastRev || readBack._instance !== INSTANCE_ID || readRaw !== raw) {
+    // Outra instância gravou entre o setItem e a leitura: o estado dela
+    // prevalece; nunca sobrescrever silenciosamente um estado mais recente.
+    if (newerFromOther(readBack)) adoptStored(readBack);
+    return { ok: false, reason: "superseded", rev: lastRev, instance: INSTANCE_ID, stored: readBack };
+  }
+  return { ok: true, reason: "saved", rev: lastRev, instance: INSTANCE_ID, stored: readBack };
 }
 function load() {
   try {
@@ -612,6 +642,7 @@ function startFloor() {
   save(); updateHud(); updateDungeonButton();
 }
 function enterDungeon() {
+  if (persistBlocked) { retryPersistBlocked(); render(); return; }
   if (isSleeping(S)) { blockedBySleep(); return; }
   // andar aberto com portal já resgatado: tentar descer (sem repetir bônus)
   if (dungeon && dungeon.portalClaimed) {
@@ -640,6 +671,7 @@ function leaveDungeon(msg) {
   switchTab("home"); render();
 }
 function move(dx, dy) {
+  if (persistBlocked) { retryPersistBlocked(); render(); return; }
   if (!dungeon || inBattle) return;
   if (S && isSleeping(S)) {
     if (Date.now() - lastSleepNudge > 2500) blockedBySleep();
@@ -705,9 +737,60 @@ function beginRandomEncounter(region) {
   };
   S.encounter.pending = pending;
   S.encounter.pressure = 0;
-  save(); // pendente persistido antes da batalha
-  if (!S.encounter.pending || S.encounter.pending.id !== id) return; // outra aba assumiu
+  // Ordem obrigatória: pendente gravado E confirmado no readback antes
+  // de a batalha começar. Sem confirmação, não há batalha.
+  const result = save();
+  if (!result.ok || !verifyPersistedEncounter(result.stored, pending)) {
+    if (S.encounter && S.encounter.pending && S.encounter.pending.id === id) {
+      // Falha de gravação: mantém o mesmo encontro em memória e bloqueia
+      // a movimentação até o retry persistir este mesmo id/inimigo.
+      persistBlocked = { kind: "encounter", id };
+      dlog("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
+      toast("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
+    }
+    return; // outra aba assumiu ou gravação falhou: batalha não começa
+  }
   startPendingBattle(pending);
+}
+/* Retry controlado da gravação bloqueada: mesmo encontro/resolução, sem
+   novo sorteio, sem outro id/inimigo e sem consumir movimento. */
+function retryPersistBlocked() {
+  if (!persistBlocked || !S) return false;
+  const { kind, id } = persistBlocked;
+  // Já pode ter sido gravado por um save posterior (tick/cuidado) ou por
+  // outra instância: confirma no armazenamento antes de gravar de novo.
+  const stored = peekStored();
+  if (kind === "encounter") {
+    const pending = S.encounter && S.encounter.pending;
+    if (!pending || pending.id !== id) { persistBlocked = null; return false; }
+    if (verifyPersistedEncounter(stored, pending)) {
+      persistBlocked = null;
+      startPendingBattle(pending);
+      return true;
+    }
+    if (newerFromOther(stored)) { adoptStored(stored); return false; }
+    const result = save();
+    if (result.ok && verifyPersistedEncounter(result.stored, pending)) {
+      persistBlocked = null;
+      startPendingBattle(pending);
+      return true;
+    }
+    if (S.encounter && S.encounter.pending && S.encounter.pending.id === id)
+      toast("Ainda não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
+    return false;
+  }
+  // resolution: recompensa/penalidade já aplicada em memória; só falta
+  // confirmar a gravação para um reload não reprocessar o resultado.
+  if (verifyPersistedResolution(stored, id)) { persistBlocked = null; return true; }
+  if (newerFromOther(stored)) { adoptStored(stored); return false; }
+  const result = save();
+  if (result.ok && verifyPersistedResolution(result.stored, id)) {
+    persistBlocked = null;
+    return true;
+  }
+  if (persistBlocked && persistBlocked.id === id)
+    toast("Ainda não foi possível salvar o resultado da batalha. Toque numa seta para tentar de novo.");
+  return false;
 }
 function startPendingBattle(pending) {
   const t = pending.template || {};
@@ -717,12 +800,19 @@ function startPendingBattle(pending) {
   startBattle(foe, { ...t, foe, encounterId: pending.id,
     returnPos: pending.returnPos, shakeMine: 0, shakeFoe: 0, busy: false });
 }
-// Reload/adoção com pendente e sem battleRun: retoma o mesmo encontro.
+// Reload/adoção com pendente e sem battleRun: retoma o mesmo encontro,
+// somente se o pendente estiver confirmado no armazenamento. Pendente só
+// em memória (gravação falhou) entra no bloqueio/retry, sem batalha.
 function recoverPendingEncounter() {
   if (!S || !dungeon || inBattle) return false;
   S.encounter = normalizeEncounter(S.encounter);
   const pending = S.encounter.pending;
   if (!pending || S.battleRun) return false;
+  if (!verifyPersistedEncounter(peekStored(), pending)) {
+    persistBlocked = { kind: "encounter", id: pending.id };
+    toast("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
+    return false;
+  }
   startPendingBattle(pending);
   return true;
 }
@@ -778,6 +868,19 @@ function renderBattle() {
 }
 function endBattle(result) {
   if (!battle || battle.ended) return; // recompensa/derrota uma vez só
+  /* Concorrência: se outra instância já resolveu este encontro (revisão
+     mais nova ou lastResolvedId gravado), adota o estado dela e não
+     aplica recompensa/penalidade/proteção de novo nesta aba velha. */
+  const encounterIdEarly = battle.encounterId ||
+    (S.encounter && S.encounter.pending && S.encounter.pending.id) || null;
+  const storedEarly = peekStored();
+  if (newerFromOther(storedEarly) ||
+      (encounterIdEarly && storedEarly && storedEarly.encounter &&
+       storedEarly.encounter.lastResolvedId === encounterIdEarly &&
+       storedEarly._instance !== INSTANCE_ID)) {
+    if (storedEarly) adoptStored(storedEarly);
+    return;
+  }
   battle.ended = true;
   inBattle = false;
   if (S) S.battleRun = null;
@@ -811,10 +914,22 @@ function endBattle(result) {
     const lost = Math.min(S.coins, 20); S.coins -= lost;
     leaveDungeon(`${S.name} desmaiou e acordou no lar. Perdeu ${lost} moedas. Descanse e tente de novo.`);
   }
-  battle = null; save("local"); render(); // resolução é mudança produzida aqui
+  battle = null;
+  const saved = save("local"); // resolução é mudança produzida aqui
+  if (encounterId && !saved.ok &&
+      !verifyPersistedResolution(peekStored(), encounterId) &&
+      S.encounter && S.encounter.lastResolvedId === encounterId) {
+    // Efeito aplicado em memória sem confirmação: bloqueia a movimentação
+    // até o retry gravar esta mesma resolução (reload não reprocessa).
+    persistBlocked = { kind: "resolution", id: encounterId };
+    toast("Não foi possível salvar o resultado da batalha. Toque numa seta para tentar de novo.");
+  }
+  render();
 }
 function foeTurn() {
   if (!battle || battle.ended) return;
+  const stored = peekStored();
+  if (newerFromOther(stored)) { adoptStored(stored); return; } // outra aba avançou/resolveu
   if (battle.hp <= 0) return endBattle("win");
   const r = applyEnemyTurn(battle, S); // resposta pendente: dano uma vez só
   if (!r.acted) return;
@@ -1119,7 +1234,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=26", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=27", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });

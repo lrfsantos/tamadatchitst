@@ -1,5 +1,5 @@
 // Regras puras da Fase 0 — sem DOM, sem localStorage, testáveis em Node.
-import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES } from "./data.js?v=26";
+import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES } from "./data.js?v=27";
 
 export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
@@ -312,6 +312,32 @@ export function pickEncounterEnemy(floor, rng = Math.random, enemies = ENEMIES) 
 // vez: marca resolvido, limpa o pendente, zera pressão e arma a proteção
 // de 4 movimentos (o chamador grava recompensas e isto na mesma escrita).
 // Repetição do mesmo id retorna false sem tocar em nada.
+// Confirma, no estado LIDO DE VOLTA do armazenamento, que o encontro
+// pendente gravado é exatamente o pretendido: mesmo id, inimigo, posição
+// de retorno, andar/região, molde da batalha, pressão zerada e nenhuma
+// batalha iniciada ainda. Existir "algum pending" não basta.
+export function verifyPersistedEncounter(stored, pending) {
+  if (!stored || !pending || !stored.encounter) return false;
+  const enc = stored.encounter, p = enc.pending;
+  if (!p || p.id !== pending.id || p.enemyId !== pending.enemyId) return false;
+  if (enc.pressure !== 0) return false;
+  if (!p.returnPos || !pending.returnPos ||
+      p.returnPos.x !== pending.returnPos.x || p.returnPos.y !== pending.returnPos.y) return false;
+  if (p.floor !== pending.floor || p.region !== pending.region) return false;
+  if (JSON.stringify(p.template || null) !== JSON.stringify(pending.template || null)) return false;
+  if (stored.battleRun) return false; // batalha ainda não pode ter começado
+  return true;
+}
+// Confirma, no estado lido de volta, que a resolução já está gravada:
+// mesmo id resolvido, sem pendente, sem batalha, pressão zero e proteção
+// de 4 movimentos armada uma única vez.
+export function verifyPersistedResolution(stored, encounterId) {
+  if (!stored || !encounterId || !stored.encounter) return false;
+  const enc = stored.encounter;
+  return enc.lastResolvedId === encounterId && !enc.pending &&
+    enc.pressure === 0 && enc.protection === POST_BATTLE_PROTECTION_STEPS &&
+    !stored.battleRun;
+}
 export function claimEncounterResolution(enc, encounterId) {
   normalizeEncounter(enc);
   if (encounterId && enc.lastResolvedId === encounterId) return false;
