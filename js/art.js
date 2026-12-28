@@ -355,7 +355,7 @@ export function drawArena(ctx, w, h) {
   ctx.drawImage(im, (w - dw) / 2, h - dh, dw, dh);
 }
 export const OW_BY_KIND = { imp: "ow_imp", fox: "ow_fox", doll: "ow_doll", eye: "ow_eye", blob: "ow_sombra" };
-export const OW_BY_ENEMY = { sombriza: "ow_sombra", olhudo: "ow_eye", costurinha: "ow_costurinha", gargulino: "ow_sombra", raposombra: "ow_fox" };
+export const OW_BY_ENEMY = { sombriza: "ow_sombra", olhudo: "ow_vigilia", costurinha: "ow_costurinha", gargulino: "ow_sombra", raposombra: "ow_fox" };
 export const BT_BY_ENEMY = {
   costurinha: ["bt_costurinha_idle", "bt_costurinha_action"],
   sombriza: ["bt_sombra_idle", "bt_sombra_action"],
