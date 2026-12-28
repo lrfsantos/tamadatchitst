@@ -692,3 +692,7 @@ auditoria independente; nada promovido ao principal.
   entra (apresentação, duração e relação com a garantia de persistir o
   encontro antes da batalha). Não implementar agora; apenas registrado
   para não se perder entre as rodadas.
+- Também faltam animações de luta para os personagens principais.
+  Pendente de arte/decisão do dono e da artista (quais personagens,
+  quais movimentos e formato de entrega); não implementar agora,
+  apenas registrado junto desta pendência.
