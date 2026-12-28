@@ -7,6 +7,7 @@ import {
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
+  setBattlePhase, applyPlayerAttack, applyEnemyTurn,
 } from "./rules.js";
 
 const $ = s => document.querySelector(s);
@@ -453,7 +454,7 @@ function startBattle(foe, saved = null) {
     const scale = 1 + (dungeon.floor - 1) * 0.22;
     const base = foe.kind;
     battle = {
-      foe, shakeMine: 0, shakeFoe: 0, busy: false,
+      foe, shakeMine: 0, shakeFoe: 0, busy: false, phase: "player",
       name: base.name, kind: base.kind, colors: base.colors, enemyId: base.id,
       hp: Math.round(base.hp * scale), maxHp: Math.round(base.hp * scale),
       atk: Math.round(base.atk * scale), def: base.def, spd: base.spd,
@@ -469,6 +470,14 @@ function startBattle(foe, saved = null) {
     : `⚔️ ${S.name} (Nv.${S.level}) contra ${battle.name} do andar ${dungeon.floor}.`);
   renderBattle();
   save(); // batalha em andamento fica salva desde o primeiro instante
+  if (saved) {
+    // Retomada consistente: golpe fatal já dado resolve sem resposta;
+    // resposta pendente executa uma vez antes de liberar os controles.
+    if (battle.hp <= 0) endBattle("win");
+    else if (S.hp <= 0) endBattle("lose");
+    else if (battle.phase === "enemy-pending") setTimeout(foeTurn, 650);
+    else if (battle.phase === "flee-pending") setTimeout(() => endBattle("flee"), 500);
+  }
 }
 function renderBattle() {
   $("#battle-mine-name").textContent = `${S.name} · Nv.${S.level}`;
@@ -479,12 +488,9 @@ function renderBattle() {
   $("#battle-foe-text").textContent = `❤️ ${Math.ceil(battle.hp)}/${battle.maxHp}`;
   document.querySelectorAll("[data-battle]").forEach(b => b.disabled = battle.busy);
 }
-function damage(atk, def, mult = 1) {
-  const crit = Math.random() < 0.12;
-  const raw = atk * mult * rand(0.85, 1.2) * (crit ? 1.7 : 1);
-  return { dmg: Math.max(1, Math.round(raw - def * 0.55)), crit };
-}
 function endBattle(result) {
+  if (!battle || battle.ended) return; // recompensa/derrota uma vez só
+  battle.ended = true;
   inBattle = false;
   if (S) S.battleRun = null;
   $("#battle-modal").classList.add("hidden");
@@ -506,39 +512,46 @@ function endBattle(result) {
   battle = null; save(); render();
 }
 function foeTurn() {
+  if (!battle || battle.ended) return;
   if (battle.hp <= 0) return endBattle("win");
-  const { dmg, crit } = damage(battle.atk, S.def);
-  S.hp -= dmg; battle.shakeMine = 1;
+  const r = applyEnemyTurn(battle, S); // resposta pendente: dano uma vez só
+  if (!r.acted) return;
+  const { dmg, crit } = r;
+  battle.shakeMine = 1;
   blog(`${battle.name} ataca: ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`);
   renderBattle();
-  if (S.hp <= 0) { S.hp = 0; save(); setTimeout(() => endBattle("lose"), 700); return; }
-  battle.busy = false; renderBattle(); save();
+  if (S.hp <= 0) { S.hp = 0; battle.busy = true; renderBattle(); save(); setTimeout(() => endBattle("lose"), 700); return; }
+  renderBattle(); save();
 }
 function battleAction(action) {
-  if (!battle || battle.busy) return;
+  if (!battle || battle.busy || battle.phase !== "player") return;
   battle.busy = true; renderBattle();
-  const after = () => setTimeout(foeTurn, 650);
+  const after = () => { setBattlePhase(battle, "enemy-pending"); save(); setTimeout(foeTurn, 650); };
+  const invalid = msg => { blog(msg); setBattlePhase(battle, "player"); renderBattle(); save(); };
   if (action === "attack" || action === "skill") {
-    if (action === "skill" && S.energy < 12) {
-      blog("⚡ Sem energia para a habilidade!"); battle.busy = false; renderBattle(); return;
-    }
+    if (action === "skill" && S.energy < 12) return invalid("⚡ Sem energia para a habilidade!");
     if (action === "skill") S.energy = clamp(S.energy - 12);
-    const { dmg, crit } = damage(S.atk, battle.def, action === "skill" ? 1.65 : 1);
-    battle.hp -= dmg; battle.shakeFoe = 1;
+    const { dmg, crit } = applyPlayerAttack(battle, S.atk, action === "skill" ? 1.65 : 1);
+    battle.shakeFoe = 1;
     blog(action === "skill"
       ? `✨ ${line().skill}! ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`
       : `⚔️ ${S.name} ataca: ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`);
     renderBattle(); after();
   } else if (action === "potion") {
-    if (!useItem("pocao")) { blog("🧪 Sem poções na mochila!"); battle.busy = false; renderBattle(); return; }
-    S.hp = Math.min(S.maxHp, S.hp + 40);
-    blog(`🧪 Poção de Lume: +40 de vida.`); renderBattle(); after();
+    // Mesma regra pura do inventário: sem efeito, não consome nem provoca resposta.
+    const r = applyItemUse(S, "pocao");
+    if (!r.ok) return invalid(r.reason === "full-hp"
+      ? "🧪 A vida já está cheia — guarda a poção."
+      : "🧪 Sem poções na mochila!");
+    blog("🧪 Poção de Lume: +40 de vida."); renderBattle(); after();
   } else if (action === "flee") {
     const chance = clamp(0.45 + (S.spd - battle.spd) * 0.04, 0.15, 0.9);
-    if (Math.random() < chance) { blog("🏃 Fugiram!"); setTimeout(() => endBattle("flee"), 500); }
-    else { blog("🏃 Não conseguiu fugir!"); after(); }
+    if (Math.random() < chance) {
+      blog("🏃 Fugiram!");
+      setBattlePhase(battle, "flee-pending"); renderBattle(); save();
+      setTimeout(() => endBattle("flee"), 500);
+    } else { blog("🏃 Não conseguiu fugir!"); renderBattle(); after(); }
   }
-  save();
 }
 
 /* ---------- telas / abas ---------- */
@@ -725,8 +738,6 @@ if (S) {
   if (savedBattle) {
     switchTab("dungeon");
     startBattle(savedBattle.foe, savedBattle);
-    if (battle.hp <= 0) endBattle("win");
-    else if (S.hp <= 0) endBattle("lose");
   } else if (S.battleRun) { S.battleRun = null; save(); }
 } else showStarter();
 requestAnimationFrame(frame);

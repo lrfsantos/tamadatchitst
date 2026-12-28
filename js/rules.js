@@ -148,12 +148,51 @@ export function returnToFloorStart(dungeon, player) {
 }
 // Batalha em andamento salva no save: recarregar retoma a mesma batalha,
 // com o mesmo inimigo e HPs, em vez de deixar o jogador sair andando.
+export const BATTLE_PHASES = ["player", "enemy-pending", "flee-pending"];
+export function setBattlePhase(battle, phase) {
+  if (!battle || !BATTLE_PHASES.includes(phase)) return false;
+  battle.phase = phase;
+  battle.busy = phase !== "player";
+  return true;
+}
+// Consome a resposta pendente uma única vez: quem chama executa o ataque
+// inimigo em seguida, já com a fase de volta ao jogador (sem ação extra
+// nem resposta duplicada após recarregar).
+export function claimEnemyTurn(battle) {
+  if (!battle || battle.phase !== "enemy-pending") return false;
+  battle.phase = "player";
+  battle.busy = false;
+  return true;
+}
+// Dano puro e determinístico com rng injetável (testes usam rng fixo).
+export function battleDamage(atk, def, mult = 1, rng = Math.random) {
+  const crit = rng() < 0.12;
+  const raw = atk * mult * (0.85 + rng() * 0.35) * (crit ? 1.7 : 1);
+  return { dmg: Math.max(1, Math.round(raw - def * 0.55)), crit };
+}
+// Golpe do jogador: aplica o dano real; vitória não agenda resposta.
+export function applyPlayerAttack(battle, playerAtk, mult = 1, rng = Math.random) {
+  const { dmg, crit } = battleDamage(playerAtk, battle.def, mult, rng);
+  battle.hp -= dmg;
+  const victory = battle.hp <= 0;
+  if (victory) setBattlePhase(battle, "player");
+  return { dmg, crit, victory };
+}
+// Resposta inimiga: consome a pendência e aplica o dano real uma única vez.
+export function applyEnemyTurn(battle, player, rng = Math.random) {
+  if (!battle || battle.hp <= 0) return { acted: false, victory: !!battle && battle.hp <= 0 };
+  if (!claimEnemyTurn(battle)) return { acted: false };
+  const { dmg, crit } = battleDamage(battle.atk, player.def, 1, rng);
+  player.hp -= dmg;
+  return { acted: true, dmg, crit, defeated: player.hp <= 0 };
+}
 export function serializeBattle(battle, dungeon) {
   if (!battle || !dungeon || !battle.foe) return null;
   const foeIndex = dungeon.enemies.indexOf(battle.foe);
   if (foeIndex < 0) return null;
-  const { name, kind, colors, hp, maxHp, atk, def, spd, xp, coins } = battle;
-  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins }));
+  const { name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId } = battle;
+  const phase = BATTLE_PHASES.includes(battle.phase) ? battle.phase : "player";
+  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase }));
 }
 export function restoreBattle(saved, dungeon) {
   if (!saved || typeof saved !== "object" || !dungeon) return null;
@@ -162,8 +201,10 @@ export function restoreBattle(saved, dungeon) {
   for (const k of ["hp", "maxHp", "atk", "def", "spd", "xp", "coins"])
     if (typeof saved[k] !== "number" || !Number.isFinite(saved[k])) return null;
   if (typeof saved.name !== "string" || typeof saved.kind !== "string") return null;
-  // busy sempre falso ao retomar: o timeout do turno anterior não sobrevive ao reload.
-  return { ...saved, foe, shakeMine: 0, shakeFoe: 0, busy: false };
+  // Saves antigos sem fase retomam no turno do jogador. Com resposta
+  // inimiga pendente, retoma travada até ela ser executada uma vez.
+  const phase = BATTLE_PHASES.includes(saved.phase) ? saved.phase : "player";
+  return { ...saved, foe, shakeMine: 0, shakeFoe: 0, phase, busy: phase !== "player" };
 }
 
 /* ---------- usar item do inventário ---------- */

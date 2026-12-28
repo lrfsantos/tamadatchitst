@@ -27,8 +27,11 @@ recrutar e colecionar > evoluir ou renascer mais forte.
 
 ## Agora (antes de qualquer fase)
 
-- Testar o branch `fix/fase-0` no celular (endereço de teste próprio,
-  `tamadatchitst`, save separado) e só então fazer o merge na `main`.
+- Desenvolvimento e auditoria acontecem no repositório de teste
+  `tamadatchitst`, branch `fix/test-baseline` (endereço de teste próprio,
+  save separado), antes de qualquer promoção ao projeto principal
+  `tamadatchi`. Nada entra no principal sem auditoria independente e
+  aprovação do dono.
 - Decidir como a arte será feita: o desenho por código atual dificilmente chega
   ao estilo descrito acima. Testar **um** monstro em sprite antes de redesenhar tudo.
 - Revisar as linhas atuais pela regra de progressão (ex.: Brumim é um impzinho

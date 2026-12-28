@@ -488,3 +488,145 @@ Decisão sozinha: esconder o botão durante o andar em vez de só desabilitá-lo
 - Mapeamento de inimigos existentes: costurinha→Costurinha, sombriza/gargulino→sombra, olhudo→vigilia, raposombra→fox overworld.
 - CACHE `umbra-pals-v7`, `js/sprites.js` nos assets do SW. Testes: `node --check` em todos os JS, `tests/fase0.mjs` e `tests/smoke.mjs` verdes.
 - Auditoria: não testado clique a clique no Motorola; pacote anterior citado pela outra IA (Pedra de Alma, linhagens 36→56→84, evoluções por item) não foi recebido nesta entrega, só as 3 peças novas. Evoluções seguem com o sprite base escalado até chegarem as artes dos estágios.
+
+## Estabilização final do ambiente de teste (27/12/2026, noite — branch `fix/test-baseline`)
+
+Escopo: somente `lrfsantos/tamadatchitst`, a partir da `main`
+(`67b794f`), sem merge e sem tocar no projeto principal
+`lrfsantos/tamadatchi`. Arte aprovada, `OFFLINE_RATE = 0`, sono de
+10 minutos, teto offline de 12h e save `umbra-pals-test-save-v1`
+preservados.
+
+### Problemas confirmados e correções
+
+- **A — Turno de batalha após recarregar.** `serializeBattle()` não
+  salvava a fase do turno e `restoreBattle()` forçava `busy = false`:
+  atacar e recarregar nos ~650 ms antes da resposta inimiga dava uma
+  ação extra. Agora a batalha tem fases explícitas (`player`,
+  `enemy-pending`, `flee-pending`) salvas em `S.battleRun` junto com
+  HPs/identidade/recompensas. Ao retomar com resposta pendente, os
+  controles ficam travados e a resposta executa uma única vez
+  (`claimEnemyTurn` em `js/rules.js`) antes de liberar. Golpe fatal do
+  jogador resolve a vitória sem ataque inimigo; derrota preserva a
+  lógica existente; `endBattle` ganhou trava contra recompensa dupla.
+  Saves antigos sem fase retomam no turno do jogador.
+- **B — Poção durante a batalha.** O fluxo de combate consumia a poção
+  sem checar efeito. Agora usa a mesma regra pura do inventário
+  (`applyItemUse`): HP cheio não consome, não provoca resposta inimiga
+  e mostra a mensagem; sem poções não executa; HP parcial/baixo cura
+  normalmente. Fim das duas implementações contraditórias.
+- **C — Isolamento do service worker.** O cache era `umbra-pals-v8` e a
+  ativação apagava todos os caches diferentes — perigoso na mesma
+  origem `github.io` do projeto principal. Agora o namespace é
+  `umbra-pals-test-v9`, a limpeza só apaga caches `umbra-pals-test-*`
+  antigos, o fetch consulta só o próprio cache (sem `caches.match`
+  global) e `js/sprites.js` entrou no precache (todos os módulos
+  importados conferidos: app, data, art, sprites, dungeon, rules).
+- **D — Identidade do repositório de teste.** README com links do teste
+  e aviso de ambiente de teste; CONTRIBUTING identificando o teste,
+  save `umbra-pals-test-save-v1`, regras de isolamento e regras puras
+  em `js/rules.js`; manifest com nome `[TESTE] Umbra Pals — Monstros &
+  Masmorras` e short name `[TESTE] Umbra Pals` (ícones/cores/start_url/
+  scope relativos preservados); título do `index.html` já era
+  `[TESTE] Umbra Pals` e foi mantido, sem mexer na interface.
+
+### Arquivos alterados
+
+`js/rules.js`, `js/app.js`, `sw.js`, `README.md`, `CONTRIBUTING.md`,
+`manifest.webmanifest`, `tests/fase0.mjs` (teste A3 corrigido: não
+aceita mais `busy` simplesmente falso), `tests/test-baseline.mjs`
+(novo) e este `RELATORIO.md`. `js/sprites.js` intacto.
+
+### Testes executados (resultados reais)
+
+```
+$ node --check js/app.js js/rules.js js/data.js js/art.js js/dungeon.js js/sprites.js sw.js
+(ok, sem saída)
+$ node tests/smoke.mjs
+smoke OK — dados e 200 masmorras conectadas
+$ node tests/fase0.mjs
+1 treino OK / 2 andar salvo OK / 3 portal OK / 4 sono OK /
+5 tempo fechado OK / A1 offline congelado OK /
+A2 derrota volta ao início OK / A3 batalha retomada OK /
+A4 usar item OK
+$ node tests/test-baseline.mjs
+A turno de batalha OK
+B poção em batalha OK
+C service worker isolado OK (simulação)
+test-baseline OK — correções A, B e C
+```
+
+Cobertura nova: recarga antes/depois da ação do jogador, retomada com
+resposta pendente executada uma vez, vitória antes da resposta,
+derrota sem resposta extra, turno do jogador disponível, fuga
+pendente, save antigo sem fase; poção com HP cheio/parcial/perto de
+zero/sem poções, quantidade preservada em uso inválido; SW simulado
+em Node (instalação, precache com arte, limpeza só do namespace de
+teste, preservação de caches externos e do principal, offline do
+próprio cache). IDs HTML × JS conferidos (58 ids, nenhum faltando) e
+servidor local respondendo 200 em todos os arquivos do jogo.
+
+### Limitações e riscos restantes
+
+- **Isolamento do SW não comprovado em navegador real**: o teste é uma
+  simulação determinística em Node. Não houve ambiente para rodar dois
+  service workers reais (teste + principal) na mesma origem, nem
+  teste clique a clique no Motorola nesta rodada.
+- A resposta inimiga retomada usa o mesmo atraso de 650 ms; fechar o
+  jogo repetidamente nesse intervalo só adia a resposta, não a evita.
+- Fase 0 **não** está marcada como aprovada: depende da auditoria
+  independente. Fase 1A não foi iniciada.
+- Decisões sem autorização explícita: fase extra `flee-pending` (mesma
+  classe de exploração da fuga bem-sucedida) e trava `ended` em
+  `endBattle` contra recompensa dupla.
+
+## Ajustes da auditoria do commit 79aa040 (fix/test-baseline)
+
+- **Testes de batalha fortalecidos (A2 em tests/test-baseline.mjs):**
+  dano extraído para regras puras em `js/rules.js`
+  (`battleDamage`/`applyPlayerAttack`/`applyEnemyTurn`, rng injetável)
+  e `js/app.js` passou a usar essas funções. Com rng fixo, os testes
+  conferem o dano real: resposta inimiga de 9 aplicada exatamente uma
+  vez após recarga antes dela, sem duplicar ao recarregar depois;
+  golpe fatal do jogador (19) com vitória e nenhuma resposta inimiga,
+  mesmo recarregando; dano fatal do inimigo com derrota e sem dano
+  duplicado; golpe não fatal + recarga mantém HP do inimigo e a
+  resposta vem uma vez.
+- **Documentação:** `CONTRIBUTING.md` corrigido (regras puras em
+  `js/rules.js`); `ROADMAP.md` seção "Agora" atualizada para o fluxo
+  atual — desenvolvimento e auditoria no `tamadatchitst`, branch
+  `fix/test-baseline`, antes de qualquer promoção ao principal.
+  Demais itens do roadmap preservados.
+
+Testes executados nesta rodada:
+
+```
+$ node --check js/rules.js && node --check js/app.js   (sem erros)
+$ node tests/test-baseline.mjs
+A turno de batalha OK
+B poção em batalha OK
+C service worker isolado OK (simulação)
+A2 dano real exatamente uma vez OK
+test-baseline OK — correções A, B e C
+$ node tests/fase0.mjs   (itens 1 a 5 + Parte A 1 a 4, verde)
+$ node tests/smoke.mjs   (200 masmorras conectadas, verde)
+```
+
+Limitação mantida explícita: o isolamento do service worker ainda
+**não** foi testado com dois service workers reais na mesma origem —
+só simulação determinística em Node. Fase 0 **não** está declarada
+aprovada; aguarda nova auditoria independente. Fase 1A não iniciada.
+
+## Bug do dono (Motorola): bater e sair devolvia o turno
+
+Causa confirmada: o celular abre o endereço publicado, que serve a `main`
+do tamadatchitst (CACHE `umbra-pals-v8`, sem fase de turno salva). A correção
+está só na branch `fix/test-baseline` (CACHE `umbra-pals-test-v9`), ainda
+não mergeada — por isso o aparelho reproduz o bug que os testes da branch
+não reproduzem. Não é bug novo no código da branch.
+
+Regressão adicionada em `tests/test-baseline.mjs` (seção A3): loop
+ataque -> save -> reload -> ataque extra bloqueado -> resposta inimiga,
+repetido 3 ciclos. Para o dono testar a correção no aparelho, é preciso
+merge da branch na main do teste (decisão do dono/auditoria) — Fase 0 não
+declarada aprovada.

@@ -160,14 +160,15 @@ import { returnToFloorStart, serializeBattle, restoreBattle, applyItemUse } from
 {
   const d = generateDungeon(2);
   const foe = d.enemies[1];
-  const battle = { foe, shakeMine: 1, shakeFoe: 0, busy: true, name: "Olhudo",
+  const battle = { foe, shakeMine: 1, shakeFoe: 0, busy: true, phase: "enemy-pending", name: "Vigília de Lume",
     kind: "eye", colors: { body: "#241d45" }, hp: 7, maxHp: 26, atk: 10,
     def: 2, spd: 9, xp: 19, coins: 12 };
   const saved = JSON.parse(JSON.stringify(serializeBattle(battle, d))); // como no localStorage
   const back = restoreBattle(saved, d);
   assert.equal(back.foe, foe, "mesmo inimigo do andar");
   assert.equal(back.hp, 7, "HP do inimigo preservado");
-  assert.equal(back.busy, false, "retoma destravada (timeout não sobrevive)");
+  assert.equal(back.phase, "enemy-pending", "fase do turno sobrevive ao reload");
+  assert.equal(back.busy, true, "retoma travada até a resposta inimiga (sem ação extra)");
   foe.alive = false;
   assert.equal(restoreBattle(saved, d), null, "inimigo já vencido não retoma");
   assert.equal(restoreBattle(null, d), null);

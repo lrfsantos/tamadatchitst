@@ -1,4 +1,8 @@
-# Como contribuir — inclusive com outras IAs
+# Como contribuir — ambiente de teste (inclusive com outras IAs)
+
+Este é o repositório de **teste** (`lrfsantos/tamadatchitst`). O projeto
+principal é `lrfsantos/tamadatchi`: nada daqui altera, importa save ou
+apaga cache dele. Promoção ao principal só com aprovação do dono/auditoria.
 
 Este projeto foi feito para ser trabalhado por várias IAs e pessoas ao mesmo tempo,
 a partir deste repositório. Para não quebrar o jogo nem o trabalho dos outros:
@@ -7,7 +11,8 @@ a partir deste repositório. Para não quebrar o jogo nem o trabalho dos outros:
 
 1. Leia o [README.md](README.md) (visão, estrutura e roadmap).
 2. Rode o jogo localmente: `python3 -m http.server 8000` → `http://localhost:8000`.
-3. Rode os testes: `node tests/smoke.mjs` (precisa passar antes e depois).
+3. Rode os testes: `node tests/smoke.mjs`, `node tests/fase0.mjs` e
+   `node tests/test-baseline.mjs` (precisam passar antes e depois).
 
 ## Regras do projeto
 
@@ -17,11 +22,14 @@ a partir deste repositório. Para não quebrar o jogo nem o trabalho dos outros:
 - **Sem build e sem dependências.** HTML/CSS/JS puro, módulos ES. O jogo precisa
   abrir no GitHub Pages e funcionar offline (PWA).
 - **Estrutura modular:** dados em `js/data.js`, desenho em `js/art.js`, masmorra em
-  `js/dungeon.js`, regras em `js/app.js`. Não crie um arquivo gigante novo.
-- **Save compatível:** o progresso fica em `localStorage` (`umbra-pals-save-v1`).
+  `js/dungeon.js`, regras puras em `js/rules.js`. Não crie um arquivo gigante novo.
+- **Save compatível:** o progresso fica em `localStorage` (`umbra-pals-test-save-v1`, separado do
+  projeto principal — nunca importar o save de produção).
   Se mudar o formato, migre o save antigo em vez de apagar o progresso do jogador.
-- **Service worker:** ao publicar arquivos alterados, suba a versão do `CACHE` em
-  `sw.js` (ex.: `umbra-pals-v2`) para os jogadores receberem a versão nova.
+- **Service worker isolado:** o cache usa o namespace `umbra-pals-test-`
+  (ex.: `umbra-pals-test-v9`). Ao publicar, suba a versão dentro desse
+  namespace. A limpeza só apaga caches `umbra-pals-test-*` antigos — nunca
+  caches do projeto principal, que divide a mesma origem `github.io`.
 - **Premium sem pagamento real** até o dono decidir: a vitrine é só visual.
 - **Celular primeiro:** alvos de toque grandes, funciona em tela estreita e com as
   setas na tela; teclado é bônus, não requisito.
