@@ -28,7 +28,7 @@ a partir deste repositório. Para não quebrar o jogo nem o trabalho dos outros:
   projeto principal — nunca importar o save de produção).
   Se mudar o formato, migre o save antigo em vez de apagar o progresso do jogador.
 - **Service worker isolado:** o cache usa o namespace `umbra-pals-test-`
-  (ex.: `umbra-pals-test-v17`). Ao publicar, suba a versão dentro desse
+  (ex.: `umbra-pals-test-v18`). Ao publicar, suba a versão dentro desse
   namespace. A limpeza só apaga caches `umbra-pals-test-*` antigos — nunca
   caches do projeto principal, que divide a mesma origem `github.io`.
 - **Premium sem pagamento real** até o dono decidir: a vitrine é só visual.

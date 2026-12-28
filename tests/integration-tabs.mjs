@@ -154,6 +154,7 @@ function seed({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100 } = {}) {
     hunger: 80, happy: 70, energy: 90, bond: 10, clean: 85, poops: 0,
     inv: { fruta: 3, pocao: 2 }, floor: 1, wins: 0, chestsOpened: 0,
     sleep: null, lastSeenAt: Date.now(),
+    logs: { dungeon: ["🗝️ Linha da masmorra"], battle: ["⚔️ Início da batalha"] },
     dungeonRun: { dungeon, player: { x: 3, y: 3, px: 3, py: 3 } },
     battleRun: { foeIndex: 0, name: "Sombriza", kind: "blob",
       colors: dungeon.enemies[0].kind.colors, hp: foeHp, maxHp: 26,
@@ -247,5 +248,26 @@ const report = (id, extra) => console.log(
   report("E5 aba antiga", `rev estável=${revBefore}`);
 }
 
+// E6 — log de batalha/masmorra espelhado entre abas, sem loop de revisões
+{
+  const { A, B } = await twoTabs();
+  const blogOf = inst => inst.document.querySelector("#battle-log").innerHTML;
+  const dlogOf = inst => inst.document.querySelector("#dungeon-log").innerHTML;
+  assert.equal(blogOf(B), blogOf(A), "E6: log inicial igual nas duas abas");
+  assert.ok(dlogOf(B).includes("Linha da masmorra"), "E6: log da masmorra adotado");
+  const bBefore = B.saves;
+  activate(A, () => A.battleBtns.attack.click()); pump();
+  assert.equal(B.saves, bBefore, "E6: adotar o log não republica revisão");
+  assert.equal(blogOf(B), blogOf(A), "E6: ataque de A aparece no log de B");
+  assert.ok(blogOf(B).includes("ataca"), "E6: linha do ataque espelhada");
+  assert.deepEqual(readSave().logs.battle.length, 2, "E6: log persistido no save");
+  flush(B); pump(); // resposta inimiga produzida em B
+  assert.equal(blogOf(A), blogOf(B), "E6: resposta de B aparece no log de A");
+  assert.ok(blogOf(A).includes("Sombriza ataca"), "E6: linha da resposta espelhada");
+  assert.equal(dlogOf(A), dlogOf(B), "E6: log da masmorra continua igual");
+  assert.equal(queue.length, 0, "E6: fila vazia, sem loop");
+  report("E6 log espelhado", `linhas=${readSave().logs.battle.length}`);
+}
+
 rmSync(tmp, { recursive: true, force: true });
-console.log("INTEGRATION-TABS OK cenários E1-E5");
+console.log("INTEGRATION-TABS OK cenários E1-E6");

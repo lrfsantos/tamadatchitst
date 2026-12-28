@@ -1,14 +1,14 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=17";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=17";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=17";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=18";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=18";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=18";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js?v=17";
+} from "./rules.js?v=18";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -21,6 +21,43 @@ let pose = null, poseUntil = 0;
 let particles = [];
 let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null;
 let lastTick = 0;
+
+/* Logs espelhados entre abas: as últimas linhas vivem no save (S.logs),
+   então quem adota o estado de outra aba renderiza o mesmo log. Adotar
+   continua sendo leitura — renderizar não grava nem gera revisão. */
+const LOG_LIMIT = 30;
+function normalizeLogs(state = S) {
+  if (!state) return { dungeon: [], battle: [] };
+  if (!state.logs || typeof state.logs !== "object") state.logs = {};
+  for (const kind of ["dungeon", "battle"]) {
+    const lines = Array.isArray(state.logs[kind]) ? state.logs[kind] : [];
+    state.logs[kind] = lines.filter(x => typeof x === "string").slice(-LOG_LIMIT);
+  }
+  return state.logs;
+}
+const escapeLog = msg => String(msg).replace(/[&<>"']/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function renderLog(kind) {
+  const el = $(kind === "battle" ? "#battle-log" : "#dungeon-log");
+  if (!el) return;
+  el.innerHTML = normalizeLogs()[kind].map(m => `<p>${escapeLog(m)}</p>`).join("");
+  el.scrollTop = el.scrollHeight;
+}
+function renderLogs() { renderLog("dungeon"); renderLog("battle"); }
+function appendLog(kind, msg) {
+  if (!S) return;
+  const logs = normalizeLogs();
+  logs[kind].push(String(msg));
+  logs[kind] = logs[kind].slice(-LOG_LIMIT);
+  renderLog(kind);
+}
+function clearLog(kind) {
+  if (!S) return;
+  normalizeLogs()[kind] = [];
+  renderLog(kind);
+}
+function dlog(msg) { appendLog("dungeon", msg); }
+function blog(msg) { appendLog("battle", msg); }
 
 function line() { return LINES.find(l => l.id === S.lineId); }
 function species() { return line().stages[S.stage]; }
@@ -37,6 +74,7 @@ function newGame(lineId, name) {
     inv: { fruta: 3, pocao: 2 },
     floor: 1, wins: 0, chestsOpened: 0,
     sleep: null, lastSeenAt: Date.now(), dungeonRun: null, battleRun: null,
+    logs: { dungeon: [], battle: [] },
   };
 }
 /* Outra aba/instância do jogo aberta (comum no celular) salvava a cada
@@ -65,6 +103,7 @@ function adoptStored(stored) {
   if (!("sleep" in S)) S.sleep = null;
   if (!("dungeonRun" in S)) S.dungeonRun = null;
   if (!("battleRun" in S)) S.battleRun = null;
+  normalizeLogs(S);
   const restored = restoreDungeonRun(S.dungeonRun);
   dungeon = restored ? restored.dungeon : null;
   player = restored ? restored.player : null;
@@ -72,6 +111,7 @@ function adoptStored(stored) {
   inBattle = false; battle = null;
   $("#battle-modal").classList.add("hidden");
   showGame();
+  renderLogs();
   const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
   if (savedBattle) { switchTab("dungeon"); startBattle(savedBattle.foe, savedBattle); }
   else render();
@@ -123,6 +163,7 @@ function load() {
     if (!("sleep" in s)) s.sleep = null;
     if (!("dungeonRun" in s)) s.dungeonRun = null;
     if (!("battleRun" in s)) s.battleRun = null;
+    normalizeLogs(s);
     // tempo com o jogo fechado: necessidades congeladas (OFFLINE_RATE),
     // mas o sono completa; save antigo sem lastSeenAt não é punido
     applyElapsed(s, Date.now(), Math.random, { offline: true });
@@ -402,11 +443,6 @@ function evolve(force = false) {
 }
 
 /* ---------- masmorra ---------- */
-function dlog(msg) {
-  const el = $("#dungeon-log");
-  el.innerHTML += `<p>${msg}</p>`;
-  el.scrollTop = el.scrollHeight;
-}
 function updateHud() {
   const hud = $("#dungeon-hud");
   if (!dungeon || !S) { hud.classList.add("hidden"); return; }
@@ -450,7 +486,7 @@ function startFloor() {
     return { ...pool[randInt(0, pool.length - 1)] };
   });
   dungeon.enemies.forEach((e, i) => { e.kind = enemyArts[i]; });
-  $("#dungeon-log").innerHTML = "";
+  clearLog("dungeon");
   dlog(`🗝️ Você e ${S.name} descem ao andar ${dungeon.floor}. Ache o portal, abra baús, evite ou vença as sombras.`);
   save(); updateHud(); updateDungeonButton();
 }
@@ -469,7 +505,7 @@ function enterDungeon() {
     dungeon = restored.dungeon; player = restored.player;
     enemyArts = dungeon.enemies.map(e => e.kind);
     dlog(`🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
-    updateHud(); updateDungeonButton(); return;
+    save(); updateHud(); updateDungeonButton(); return;
   }
   const gate = canEnterFreshFloor(S);
   if (!gate.ok) { gateMessage(gate.reason); return; }
@@ -531,10 +567,6 @@ function move(dx, dy) {
 }
 
 /* ---------- batalha ---------- */
-function blog(msg) {
-  const el = $("#battle-log");
-  el.innerHTML += `<p>${msg}</p>`; el.scrollTop = el.scrollHeight;
-}
 function startBattle(foe, saved = null) {
   inBattle = true;
   if (saved) {
@@ -552,11 +584,15 @@ function startBattle(foe, saved = null) {
     };
   }
   $("#battle-title").textContent = `Um ${battle.name} selvagem bloqueia o caminho!`;
-  $("#battle-log").innerHTML = "";
   $("#battle-modal").classList.remove("hidden");
-  blog(saved
-    ? `⚔️ A batalha continua: ${S.name} contra ${battle.name} do andar ${dungeon.floor}.`
-    : `⚔️ ${S.name} (Nv.${S.level}) contra ${battle.name} do andar ${dungeon.floor}.`);
+  if (!saved) {
+    clearLog("battle");
+    blog(`⚔️ ${S.name} (Nv.${S.level}) contra ${battle.name} do andar ${dungeon.floor}.`);
+  } else if (!normalizeLogs().battle.length) {
+    // save antigo sem log persistido: linha de retomada local, sem
+    // apagar histórico espelhado quando ele existe
+    blog(`⚔️ A batalha continua: ${S.name} contra ${battle.name} do andar ${dungeon.floor}.`);
+  } else renderLog("battle");
   renderBattle();
   save(); // batalha em andamento fica salva desde o primeiro instante
   if (saved) {
@@ -867,6 +903,7 @@ $("#reset-btn").addEventListener("click", () => {
   if (!confirm("Recomeçar do zero? Seu monstro, moedas e progresso serão apagados deste aparelho.")) return;
   localStorage.removeItem(SAVE_KEY); S = null; dungeon = null; player = null;
   inBattle = false; battle = null; $("#battle-modal").classList.add("hidden");
+  $("#dungeon-log").innerHTML = ""; $("#battle-log").innerHTML = "";
   $("#coins").textContent = "0"; showStarter();
 });
 
@@ -879,6 +916,7 @@ if (S) {
     enemyArts = dungeon.enemies.map(e => e.kind);
   }
   showGame();
+  renderLogs();
   const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
   if (savedBattle) {
     switchTab("dungeon");
@@ -888,7 +926,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=17", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=18", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });
