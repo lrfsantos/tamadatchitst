@@ -1,14 +1,14 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=16";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=16";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=16";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=17";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=17";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=17";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js?v=16";
+} from "./rules.js?v=17";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -58,6 +58,7 @@ function newerFromOther(stored) {
 }
 function adoptStored(stored) {
   adopting = true;
+  try {
   S = stored; lastRev = stored._rev || 0;
   if (typeof S.clean !== "number") S.clean = 85;
   if (typeof S.poops !== "number") S.poops = 0;
@@ -74,19 +75,36 @@ function adoptStored(stored) {
   const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
   if (savedBattle) { switchTab("dungeon"); startBattle(savedBattle.foe, savedBattle); }
   else render();
-  adopting = false;
+  } finally {
+    // Adotar é leitura, não alteração local: mesmo se a reconstrução
+    // falhar, a flag não pode ficar presa bloqueando saves legítimos.
+    adopting = false;
+  }
 }
 function syncFromStorage() {
   if (!S || adopting) return;
   const stored = peekStored();
   if (newerFromOther(stored)) adoptStored(stored);
 }
-function save() {
+/* Origem explícita da gravação:
+   - "local": ação do usuário ou mudança produzida pela lógica nesta
+     instância; gera revisão nova e avisa as outras abas.
+   - "remote": restauração de estado produzido por outra instância
+     (adoção). NÃO republica: sem revisão nova, sem setItem, sem evento
+     de volta — senão as abas alternam revisões para sempre
+     (adoptStored -> startBattle -> save -> storage -> adoptStored...).
+   Resolução produzida durante a adoção (vitória/derrota já decidida no
+   estado adotado) é mudança local e grava via save("local") no endBattle. */
+function save(origin = adopting ? "remote" : "local") {
   if (!S) return;
-  if (!adopting) {
-    const stored = peekStored();
-    if (newerFromOther(stored)) { adoptStored(stored); return; }
+  if (origin === "remote") {
+    // só mantém a serialização em memória coerente com o estado adotado
+    if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
+    if (inBattle && battle && dungeon) S.battleRun = serializeBattle(battle, dungeon);
+    return;
   }
+  const stored = peekStored();
+  if (newerFromOther(stored)) { adoptStored(stored); return; }
   if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
   S.battleRun = (inBattle && battle && dungeon) ? serializeBattle(battle, dungeon) : null;
   lastRev = Math.max(lastRev, S._rev || 0) + 1;
@@ -580,7 +598,7 @@ function endBattle(result) {
     const lost = Math.min(S.coins, 20); S.coins -= lost;
     leaveDungeon(`${S.name} desmaiou e acordou no lar. Perdeu 🪙${lost}. Descanse e tente de novo.`);
   }
-  battle = null; save(); render();
+  battle = null; save("local"); render(); // resolução é mudança produzida aqui
 }
 function foeTurn() {
   if (!battle || battle.ended) return;
@@ -870,7 +888,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=16", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=17", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });

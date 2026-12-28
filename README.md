@@ -44,6 +44,15 @@ primeira abertura. Sem build, sem dependências: HTML, CSS e JavaScript puro.
   permanentes). A **vitrine premium é só prévia visual** — nenhum pagamento real.
 - **Salvamento local** no aparelho (`localStorage`, chave `umbra-pals-test-save-v1`),
   PWA com service worker (offline, cache isolado do projeto principal).
+- **Tiles básicos da masmorra (v11):** chão, parede, canto, porta, escadas e
+  portal da IA de arte integrados ao mapa (variações por tema e segundo lote
+  ainda pendentes — ver ROADMAP).
+- **Batalha consistente ao sair/recarregar e entre abas:** fase do turno
+  salva com revisão por instância; resposta inimiga exatamente uma vez, sem
+  turno infinito nem batalha cancelada por outra aba aberta.
+- **Ferramentas de teste (só neste ambiente):** Menu → Ferramentas de teste
+  (moedas, energia/HP cheios, XP, evoluir, pular andar, limpar save). Não
+  existem no projeto principal.
 
 ### Controles
 
@@ -67,6 +76,9 @@ js/
   app.js              estado, cuidar, treino, batalha, lojinha, eventos
 tests/smoke.mjs       testes da lógica pura:  node tests/smoke.mjs
 tests/fase0.mjs       testes da estabilização (Fase 0):  node tests/fase0.mjs
+tests/test-baseline.mjs  turno/poção/SW/ferramentas/sono/toast
+tests/integration-battle.mjs  integração da batalha (app.js real em Node)
+tests/integration-tabs.mjs    concorrência entre duas instâncias/abas
 ROADMAP.md            plano completo (fases, direção de arte, primeiro marco)
 RELATORIO.md          relatório da Fase 0 e da revisão
 ```
@@ -78,7 +90,9 @@ e `node tests/fase0.mjs` antes de commitar.
 ## Roadmap
 
 Veja [ROADMAP.md](ROADMAP.md) — fases, loop central, direção de arte e o
-primeiro marco (fatia vertical). Nada do roadmap está implementado ainda.
+primeiro marco (fatia vertical). A estabilização da Fase 0 e os tiles básicos
+já foram implementados neste ambiente de teste; as fases seguintes (a partir
+da Fase 1A — mundo vivo) ainda não começaram.
 
 ## Arquitetura preparada para o online (ainda não implementado)
 

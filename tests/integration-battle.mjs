@@ -191,10 +191,14 @@ store.set(SAVE_KEY, JSON.stringify(s)); // aba nova bateu e saiu
 battleBtns.attack.click(); // aba velha tenta salvar/agir por cima
 s = readSave();
 assert.equal(s.battleRun.hp, 20, "E: aba velha não deu golpe extra nem apagou a batalha");
+assert.equal(s._rev, 999, "E: adotar não cria uma revisão nova");
+assert.equal(s._instance, "outra-aba", "E: adoção não republica como instância local");
 flushTimers();
 s = readSave();
 assert.ok(s.hp < 30, "E: resposta inimiga pendente executada uma vez");
 assert.equal(s.battleRun.phase, "player", "E: turno volta ao jogador após a resposta");
+assert.equal(s._rev, 1000, "E: a resolução local da resposta cria uma revisão");
+assert.notEqual(s._instance, "outra-aba", "E: progresso local é sincronizado após adoção");
 const hpE = s.hp;
 await boot(); flushTimers();
 assert.equal(readSave().hp, hpE, "E: recarregar não repete a resposta");

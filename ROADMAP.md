@@ -1,8 +1,11 @@
 # Roadmap — Umbra Pals
 
-> Este documento é o plano. Nada aqui está implementado ainda, salvo o protótipo
-> descrito no [README.md](README.md). Cada fase só começa depois que a anterior
-> estiver divertida de verdade, testada com gente de verdade.
+> Este documento é o plano. O protótipo, a estabilização da Fase 0 e os tiles
+> básicos já estão implementados no ambiente de teste (ver [README.md](README.md)
+> e [RELATORIO.md](RELATORIO.md)); as fases abaixo ainda não começaram — a
+> Fase 1A (mundo vivo) segue não iniciada, aguardando a decisão formal sobre
+> a Fase 0. Cada fase só começa depois que a anterior estiver divertida de
+> verdade, testada com gente de verdade.
 
 ## Direção de arte (decisão do dono)
 
@@ -32,8 +35,9 @@ recrutar e colecionar > evoluir ou renascer mais forte.
   save separado), antes de qualquer promoção ao projeto principal
   `tamadatchi`. Nada entra no principal sem auditoria independente e
   aprovação do dono.
-- Decidir como a arte será feita: o desenho por código atual dificilmente chega
-  ao estilo descrito acima. Testar **um** monstro em sprite antes de redesenhar tudo.
+- Arte: sprites aprovados da IA de arte já integrados (parceiros, inimigos,
+  arena e tiles básicos v11). Restam estágios evolutivos, poses de cuidado,
+  Tamer, baú aberto e o segundo lote de tiles.
 - Revisar as linhas atuais pela regra de progressão (ex.: Brumim é um impzinho
   e Vesperro é um cão).
 
