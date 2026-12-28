@@ -1,4 +1,4 @@
-import { SPRITES } from "./sprites.js?v=19";
+import { SPRITES } from "./sprites.js?v=20";
 // Arte procedural em canvas — sprites desenhados por código, designs originais.
 // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
 // x,y = centro da base (pés). size = altura aproximada. t = tempo p/ animação.
@@ -254,6 +254,13 @@ export function drawMonster(ctx, x, y, size, m) {
 }
 
 export function drawHomeScene(ctx, w, h, t) {
+  const bg = spriteImg("home_bg");
+  if (bg) { // fundo da artista: casinha, cidade estrelada e lua; quintal embaixo
+    const sc = Math.max(w / bg.naturalWidth, h / bg.naturalHeight);
+    const dw = bg.naturalWidth * sc, dh = bg.naturalHeight * sc;
+    ctx.drawImage(bg, (w - dw) / 2, h - dh, dw, dh);
+    return;
+  }
   // cena desenhada num palco de referência e esticada para a tela real
   ctx.save();
   ctx.scale(w / 640, h / 480);
@@ -333,13 +340,20 @@ function spriteImg(key) {
 // câmera dinâmica: criatura maior, fundo "menor" (sprite não bate no balão/VS)
 export function bgScale(stage = 0) { return [1.0, 0.85, 0.7][stage] ?? 0.55; }
 // desenha sprite ancorado nos pés (x,y), altura h; flip espelha; sombra elipse do canvas
-export function drawSprite(ctx, key, x, y, h, { flip = false, t = 0, bob = 0, shadow = true } = {}) {
+// Regra de flutuação: só sobrenatural ou voando de asas abertas flutua
+// (imp, olho, sombra, lanterna). Quem tem patas/pernas fica apoiado no chão.
+export const FLOAT_KINDS = new Set(["imp", "eye", "blob"]);
+export const FLOAT_ENEMIES = new Set(["olhudo", "sombriza", "gargulino"]);
+export function iconUri(key) { return SPRITES[key] || null; }
+export function drawSprite(ctx, key, x, y, h, { flip = false, t = 0, bob = 0, shadow = true, float = false } = {}) {
   const im = spriteImg(key);
   if (!im) return false;
   const w = h * im.naturalWidth / im.naturalHeight;
-  const by = y + Math.sin(t * 3) * bob;
+  const lift = float ? h * 0.07 + Math.sin(t * 3) * bob : 0;
+  const by = y - lift;
   ctx.save();
-  if (shadow) ellipse(ctx, x, y + 2, w * 0.32, Math.max(3, h * 0.045), "rgba(0,0,0,.38)");
+  if (shadow) ellipse(ctx, x, y + 2, w * (float ? 0.24 : 0.34), Math.max(3, h * 0.045),
+    `rgba(0,0,0,${float ? 0.25 : 0.42})`);
   ctx.imageSmoothingEnabled = false; // pixel nítido
   if (flip) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
   ctx.drawImage(im, x - w / 2, by - h, w, h);

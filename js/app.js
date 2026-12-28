@@ -1,19 +1,23 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=19";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=19";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=19";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=20";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=20";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=20";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js?v=19";
+} from "./rules.js?v=20";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const randInt = (a, b) => Math.floor(rand(a, b + 1));
+// ícones próprios da artista (emoji muda por aparelho); fallback: texto vazio
+const ico = (key, cls = "ico-img") => { const u = iconUri(key); return u ? `<img class="${cls}" src="${u}" alt="" aria-hidden="true">` : ""; };
+const ITEM_ICON = { fruta: "icon_food", bolo: "icon_feed", pocao: "icon_potion", elixir: "icon_energy", novelo: "icon_play", amuleto: "icon_key" };
+const itemIco = id => ico(ITEM_ICON[id]) || ITEMS[id].icon;
 
 let S = null;            // estado salvo
 let mood = "ok", moodUntil = 0;
@@ -228,23 +232,23 @@ function render() {
   } else $("#care-hint").textContent = "";
 
   const needs = [
-    ["🍎 Fome", S.hunger, "hunger"], ["💗 Felicidade", S.happy, "happy"],
-    ["⚡ Energia", S.energy, "energy"], ["🛁 Limpeza", S.clean, "clean"],
-    ["🤝 Vínculo", S.bond, "bond"],
+    ["Fome", S.hunger, "hunger", "icon_hunger"], ["Felicidade", S.happy, "happy", "icon_happy"],
+    ["Energia", S.energy, "energy", "icon_energy"], ["Limpeza", S.clean, "clean", "icon_bubbles"],
+    ["Vínculo", S.bond, "bond", "icon_bond"],
   ];
-  $("#needs-mini").innerHTML = needs.map(([label, v, k]) => `
+  $("#needs-mini").innerHTML = needs.map(([label, v, k, ic]) => `
     <div class="need-mini ${v < 25 ? "low" : ""}" title="${label}: ${Math.floor(v)}">
-      <div class="ico">${label.split(" ")[0]}</div>
+      <div class="ico">${ico(ic)}</div>
       <div class="track"><div class="fill-${k}" style="width:${clamp(v)}%"></div></div>
     </div>`).join("");
   const badge = $("#poop-badge");
   badge.textContent = S.poops;
   badge.classList.toggle("hidden", S.poops <= 0);
-  $("#needs").innerHTML = needs.map(([label, v, k]) => `
-    <div class="need"><div class="need-head"><span>${label}</span><span>${Math.floor(v)}</span></div>
+  $("#needs").innerHTML = needs.map(([label, v, k, ic]) => `
+    <div class="need"><div class="need-head"><span>${ico(ic)} ${label}</span><span>${Math.floor(v)}</span></div>
     <div class="bar"><div class="fill-${k}" style="width:${clamp(v)}%"></div></div></div>`).join("");
   $("#stats").innerHTML = [
-    ["❤️ Vida", `${Math.ceil(S.hp)}/${S.maxHp}`], ["⚔️ Ataque", S.atk],
+    [`${ico("icon_heart")} Vida`, `${Math.ceil(S.hp)}/${S.maxHp}`], ["⚔️ Ataque", S.atk],
     ["🛡️ Defesa", S.def], ["💨 Veloc.", S.spd],
   ].map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join("");
 
@@ -252,7 +256,7 @@ function render() {
   $("#inventory").innerHTML = inv.length
     ? inv.map(([id, q]) => {
         const permanent = ITEMS[id].use === "toy" || ITEMS[id].use === "charm";
-        return `<li><span>${ITEMS[id].icon} ${ITEMS[id].name} <b>×${q}</b></span>` +
+        return `<li><span>${itemIco(id)} ${ITEMS[id].name} <b>×${q}</b></span>` +
           (permanent ? `<span class="chip">Permanente</span>`
                      : `<button class="btn" data-use="${id}">Usar</button>`) + `</li>`;
       }).join("")
@@ -262,15 +266,15 @@ function render() {
   const sleeping = isSleeping(S);
   const restBtn = document.querySelector('[data-action="rest"]');
   if (restBtn) restBtn.innerHTML = sleeping
-    ? `<span>⏰</span>Acordar (${Math.ceil(sleepRemainingMs(S) / 60000)} min)`
-    : "<span>🌙</span>Descansar";
+    ? `<span>${ico("icon_bell", "ico-img lg")}</span>Acordar (${Math.ceil(sleepRemainingMs(S) / 60000)} min)`
+    : `<span>${ico("icon_rest", "ico-img lg")}</span>Descansar`;
   document.querySelectorAll('[data-action="play"], [data-action="train"], [data-action="feed"], [data-action="bath"], [data-action="clean"]')
     .forEach(b => { b.disabled = sleeping; });
   const zzz = $("#sleep-zzz");
   if (zzz) zzz.classList.toggle("hidden", !sleeping);
   const devInfo = $("#dev-info");
   if (devInfo) devInfo.textContent =
-    `🪙 ${S.coins} · ❤️ ${Math.ceil(S.hp)}/${S.maxHp} · ⚡ ${Math.round(S.energy)} · Nv. ${S.level} (XP ${S.xp}/${xpNeed(S.level)}) · estágio ${S.stage + 1}/3 · andar ${S.floor}${isSleeping(S) ? " · dormindo" : ""}`;
+    `Moedas ${S.coins} · HP ${Math.ceil(S.hp)}/${S.maxHp} · Energia ${Math.round(S.energy)} · Nv. ${S.level} (XP ${S.xp}/${xpNeed(S.level)}) · estágio ${S.stage + 1}/3 · andar ${S.floor}${isSleeping(S) ? " · dormindo" : ""}`;
   renderShop();
   updateHud();
   updateDungeonButton();
@@ -281,8 +285,8 @@ function renderShop() {
     const owned = S.inv[id] || 0;
     const permanent = it.use === "toy" || it.use === "charm";
     return `<article class="shop-item">
-      <span class="icon">${it.icon}</span><h3>${it.name}</h3><p>${it.desc}</p>
-      <span class="price">🪙 ${it.price}${owned ? ` · você tem ${owned}` : ""}</span>
+      <span class="icon">${itemIco(id)}</span><h3>${it.name}</h3><p>${it.desc}</p>
+      <span class="price">${ico("icon_coin")} ${it.price}${owned ? ` · você tem ${owned}` : ""}</span>
       <button class="btn" data-buy="${id}" ${S.coins < it.price || (permanent && owned) ? "disabled" : ""}>
         ${permanent && owned ? "Já é seu" : "Comprar"}</button></article>`;
   }).join("");
@@ -296,7 +300,7 @@ function buy(id) {
   const it = ITEMS[id];
   if (S.coins < it.price) return toast("Moedas insuficientes — explore uma masmorra!");
   S.coins -= it.price; S.inv[id] = (S.inv[id] || 0) + 1;
-  toast(`${it.icon} ${it.name} na mochila!`);
+  toast(`${it.name} na mochila!`);
   save(); render();
 }
 
@@ -310,8 +314,8 @@ function useFromInventory(id) {
     return;
   }
   const it = ITEMS[id];
-  toast(`${it.icon} ${it.name} usado!`);
-  say(id === "elixir" ? "Energia total! ⚡" : id === "pocao" ? "Aaaah, melhorou. 🧪" : "Nhac! Obrigado!");
+  toast(`${it.name} usado!`);
+  say(id === "elixir" ? "Energia total!" : id === "pocao" ? "Aaaah, melhorou." : "Nhac! Obrigado!");
   setMood("happy", 2.5); burst("heart", 10);
   save(); render();
 }
@@ -327,7 +331,7 @@ const care = {
     if (isSleeping(S)) return say("ZzZ… estou dormindo. Comida depois do cochilo.");
     if (S.hunger > 92) return say("Estou cheio… guarda pra depois?");
     const id = S.inv.bolo && S.hunger < 45 ? "bolo" : (S.inv.fruta ? "fruta" : (S.inv.bolo ? "bolo" : null));
-    if (!id) { say("Não tem comida na mochila…"); return toast("Compre Fruta da Penumbra na lojinha (🪙15)."); }
+    if (!id) { say("Não tem comida na mochila…"); return toast("Compre Fruta da Penumbra na lojinha (15 moedas)."); }
     useItem(id);
     S.hunger = clamp(S.hunger + (id === "bolo" ? 70 : 45));
     S.happy = clamp(S.happy + (id === "bolo" ? 25 : 8));
@@ -457,7 +461,7 @@ function updateHud() {
   const hud = $("#dungeon-hud");
   if (!dungeon || !S) { hud.classList.add("hidden"); return; }
   hud.classList.remove("hidden");
-  hud.textContent = `Andar ${dungeon.floor} · ❤️ ${Math.ceil(S.hp)}/${S.maxHp} · ⚡ ${Math.round(S.energy)} · 🪙 ${S.coins} · 🏆 ${S.wins}`;
+  hud.innerHTML = `Andar ${dungeon.floor} · ${ico("icon_heart")} ${Math.ceil(S.hp)}/${S.maxHp} · ${ico("icon_energy")} ${Math.round(S.energy)} · ${ico("icon_coin")} ${S.coins} · ${ico("icon_trophy")} ${S.wins}`;
 }
 function updateDungeonButton() {
   const btn = $("#enter-dungeon");
@@ -544,16 +548,16 @@ function move(dx, dy) {
     chest.opened = true; S.chestsOpened++;
     const coins = chestCoins(dungeon.floor, !!S.inv.amuleto);
     S.coins += coins;
-    if (Math.random() < 0.45) { const it = Math.random() < 0.5 ? "pocao" : "fruta"; S.inv[it] = (S.inv[it] || 0) + 1; dlog(`🧰 Baú! +🪙${coins} e ${ITEMS[it].icon} ${ITEMS[it].name}.`); }
-    else dlog(`🧰 Baú! +🪙${coins} moedas.`);
+    if (Math.random() < 0.45) { const it = Math.random() < 0.5 ? "pocao" : "fruta"; S.inv[it] = (S.inv[it] || 0) + 1; dlog(`Baú! +${coins} moedas e ${ITEMS[it].name}.`); }
+    else dlog(`Baú! +${coins} moedas.`);
     gainXp(5);
   }
   if (nx === dungeon.exit.x && ny === dungeon.exit.y) {
     const bonus = claimPortal(dungeon); // uma vez só, mesmo se não puder descer
     if (bonus !== null) {
       S.coins += bonus; S.floor++;
-      dlog(`🌀 Portal! +🪙${bonus} de bônus. Próximo andar: ${S.floor}.`);
-      toast(`Andar concluído! +🪙${bonus}.`);
+      dlog(`Portal! +${bonus} moedas de bônus. Próximo andar: ${S.floor}.`);
+      toast(`Andar concluído! +${bonus} moedas.`);
     }
     save(); enterDungeon(); render(); return;
   }
@@ -619,8 +623,8 @@ function renderBattle() {
   $("#battle-foe-name").textContent = battle.name;
   $("#battle-mine-fill").style.width = `${clamp(S.hp / S.maxHp * 100)}%`;
   $("#battle-foe-fill").style.width = `${clamp(battle.hp / battle.maxHp * 100)}%`;
-  $("#battle-mine-text").textContent = `❤️ ${Math.ceil(S.hp)}/${S.maxHp} · 🧪 poções: ${S.inv.pocao || 0}`;
-  $("#battle-foe-text").textContent = `❤️ ${Math.ceil(battle.hp)}/${battle.maxHp}`;
+  $("#battle-mine-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(S.hp)}/${S.maxHp} · ${ico("icon_potion")} poções: ${S.inv.pocao || 0}`;
+  $("#battle-foe-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(battle.hp)}/${battle.maxHp}`;
   document.querySelectorAll("[data-battle]").forEach(b => b.disabled = battle.busy);
 }
 function endBattle(result) {
@@ -633,8 +637,8 @@ function endBattle(result) {
     battle.foe.alive = false; S.wins++;
     S.coins += battle.coins; S.bond = clamp(S.bond + 3); S.happy = clamp(S.happy + 6);
     gainXp(battle.xp);
-    dlog(`🏆 Vitória sobre ${battle.name}! +🪙${battle.coins}, +${battle.xp} XP.`);
-    if (Math.random() < 0.3) { S.inv.fruta = (S.inv.fruta || 0) + 1; dlog("🍎 A sombra derrubou uma Fruta da Penumbra."); }
+    dlog(`Vitória sobre ${battle.name}! +${battle.coins} moedas, +${battle.xp} XP.`);
+    if (Math.random() < 0.3) { S.inv.fruta = (S.inv.fruta || 0) + 1; dlog("A sombra derrubou uma Fruta da Penumbra."); }
   } else if (result === "flee") {
     dlog(`🏃 Vocês recuaram do ${battle.name}.`);
     returnToFloorStart(dungeon, player);
@@ -642,7 +646,7 @@ function endBattle(result) {
     returnToFloorStart(dungeon, player); // nunca acordar em cima do inimigo
     S.hp = Math.max(1, Math.ceil(S.maxHp * 0.25)); S.happy = clamp(S.happy - 15);
     const lost = Math.min(S.coins, 20); S.coins -= lost;
-    leaveDungeon(`${S.name} desmaiou e acordou no lar. Perdeu 🪙${lost}. Descanse e tente de novo.`);
+    leaveDungeon(`${S.name} desmaiou e acordou no lar. Perdeu ${lost} moedas. Descanse e tente de novo.`);
   }
   battle = null; save("local"); render(); // resolução é mudança produzida aqui
 }
@@ -668,7 +672,7 @@ function battleAction(action) {
   const after = () => { setBattlePhase(battle, "enemy-pending"); save(); setTimeout(foeTurn, 650); };
   const invalid = msg => { blog(msg); setBattlePhase(battle, "player"); renderBattle(); save(); };
   if (action === "attack" || action === "skill") {
-    if (action === "skill" && S.energy < 12) return invalid("⚡ Sem energia para a habilidade!");
+    if (action === "skill" && S.energy < 12) return invalid("Sem energia para a habilidade!");
     if (action === "skill") S.energy = clamp(S.energy - 12);
     const { dmg, crit } = applyPlayerAttack(battle, S.atk, action === "skill" ? 1.65 : 1);
     battle.shakeFoe = 1;
@@ -743,7 +747,7 @@ function renderStarterInfo() {
   $("#starter-info").innerHTML =
     `<strong>${l.stages[0].name}</strong> <span class="chip">${l.stages[0].title}</span>
      <p>${l.stages[0].desc}</p>
-     <p>❤️${l.base.hp} ⚔️${l.base.atk} 🛡️${l.base.def} 💨${l.base.spd} · Evolui: ${l.stages.map(x => x.name).join(" → ")}</p>`;
+     <p>${ico("icon_heart")} ${l.base.hp} · ⚔️${l.base.atk} 🛡️${l.base.def} 💨${l.base.spd} · Evolui: ${l.stages.map(x => x.name).join(" → ")}</p>`;
 }
 
 /* ---------- laço de animação ---------- */
@@ -762,8 +766,8 @@ function frame(now) {
     drawHomeScene(sctx, sc.width, sc.height, t);
     const l = LINES.find(x => x.id === starterChoice);
     const size = Math.min(sc.width * 0.78, sc.height * 0.6);
-    if (!drawSprite(sctx, OW_BY_KIND[l.kind], sc.width / 2, sc.height * 0.74, size * 0.92, { t, bob: size * 0.02 }))
-      drawMonster(sctx, sc.width / 2, sc.height * 0.74, size,
+    if (!drawSprite(sctx, OW_BY_KIND[l.kind], sc.width / 2, sc.height * 0.80, size * 0.92, { t, bob: size * 0.02, float: FLOAT_KINDS.has(l.kind) }))
+      drawMonster(sctx, sc.width / 2, sc.height * 0.80, size,
         { kind: l.kind, colors: l.colors, stage: 0, t, mood: "happy", pose: "play" });
   }
   if (S && !$("#game-screen").classList.contains("hidden")) {
@@ -771,7 +775,7 @@ function frame(now) {
     if (now - lastTick >= 1000) {
       lastTick = now;
       const { woke } = applyElapsed(S, Date.now());
-      if (woke) say("Acordei! Cochilo completo, energia de volta! ⚡");
+      if (woke) say("Acordei! Cochilo completo, energia de volta!");
       save(); render();
     }
     const m = isSleeping(S) ? "sleep"
@@ -782,14 +786,14 @@ function frame(now) {
     const hc = $("#home-canvas"), hctx = hc.getContext("2d");
     fitCanvas(hc);
     drawHomeScene(hctx, hc.width, hc.height, t);
-    const groundY = hc.height * 0.94;
+    const groundY = hc.height * 0.90;
     const monsterSize = Math.min(hc.width * 0.82, hc.height * 0.74);
     // cocôs espalhados no chão
-    const poopSpots = [[0.16, 0.965], [0.84, 0.955], [0.68, 0.985]];
+    const poopSpots = [[0.16, 0.915], [0.84, 0.905], [0.68, 0.93]];
     for (let i = 0; i < Math.min(S.poops, 3); i++)
       drawPoop(hctx, hc.width * poopSpots[i][0], hc.height * poopSpots[i][1], monsterSize * 0.34, t + i * 2);
     if (activePose === "evolve" || !drawSprite(hctx, OW_BY_KIND[monsterArt().kind], hc.width / 2, groundY,
-        monsterSize * 0.94 * bgScale(S.stage) * (1 + S.stage * 0.18), { t, bob: monsterSize * 0.015 }))
+        monsterSize * 0.94 * bgScale(S.stage) * (1 + S.stage * 0.18), { t, bob: monsterSize * 0.015, float: FLOAT_KINDS.has(monsterArt().kind) }))
       drawMonster(hctx, hc.width / 2, groundY, monsterSize, { ...monsterArt(), t, mood: m, pose: activePose });
     particles = particles.filter(p => p.life > 0);
     for (const p of particles) {
@@ -819,11 +823,11 @@ function frame(now) {
       const foeX = bc.width * 0.76 + Math.sin(t * 40) * 9 * battle.shakeFoe;
       const ground = bc.height * 0.92;
       if (!drawSprite(bctx, OW_BY_KIND[monsterArt().kind], mineX, ground,
-          bh * bgScale(S.stage) * (1 + S.stage * 0.18), { flip: true, t, bob: bh * 0.02 }))
+          bh * bgScale(S.stage) * (1 + S.stage * 0.18), { flip: true, t, bob: bh * 0.02, float: FLOAT_KINDS.has(monsterArt().kind) }))
         drawMonster(bctx, mineX, ground, bh, { ...monsterArt(), t, mood: "ok" });
       const bt = BT_BY_ENEMY[battle.enemyId] || BT_BY_ENEMY[battle.foe?.kind?.id];
       const foeKey = bt ? bt[battle.shakeMine > 0.25 ? 1 : 0] : null;
-      if (!foeKey || !drawSprite(bctx, foeKey, foeX, ground, bh, { t: t + 2, bob: bh * 0.015 }))
+      if (!foeKey || !drawSprite(bctx, foeKey, foeX, ground, bh, { t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId) }))
         drawMonster(bctx, foeX, ground, bh,
           { kind: battle.kind, colors: battle.colors, stage: 0, t: t + 2, mood: "sad" });
       bctx.fillStyle = "#fff"; bctx.font = "700 26px system-ui"; bctx.textAlign = "center";
@@ -852,7 +856,7 @@ const devTools = {
   },
   wake() {
     wakeUp(S); S.energy = 100;
-    setMood("ok", 2); say("Acordei! Energia total! ⚡");
+    setMood("ok", 2); say("Acordei! Energia total!");
     toast("🧪 Acordado, energia cheia");
   },
   floor() {
@@ -917,6 +921,12 @@ $("#reset-btn").addEventListener("click", () => {
   $("#coins").textContent = "0"; showStarter();
 });
 
+/* ícones estáticos do HTML: <span data-icon="icon_coin"> vira a imagem da artista */
+document.querySelectorAll("[data-icon]").forEach(el => {
+  const u = iconUri(el.dataset.icon);
+  if (u) el.innerHTML = `<img class="ico-img ${el.dataset.iconCls || ""}" src="${u}" alt="" aria-hidden="true">`;
+});
+
 /* ---------- início ---------- */
 S = load();
 if (S) {
@@ -936,7 +946,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=19", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });

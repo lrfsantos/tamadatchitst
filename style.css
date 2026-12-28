@@ -252,3 +252,19 @@ kbd{background:#0008;border:1px solid #fff3;border-bottom-width:2px;border-radiu
 @keyframes zzz-float{0%{opacity:0;transform:translateY(10px) rotate(-6deg)}35%{opacity:1}100%{opacity:0;transform:translateY(-26px) rotate(8deg)}}
 @keyframes zzz-nudge{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 @media (prefers-reduced-motion: reduce){.sleep-zzz span{animation:none;opacity:.9}.sleep-zzz.nudge{animation:none}}
+
+/* ícones próprios da artista (substituem emojis nativos) */
+.ico-img{width:1.15em;height:1.15em;object-fit:contain;vertical-align:-.22em;image-rendering:pixelated}
+.ico-img.lg{width:2rem;height:2rem}
+.ico-img.xl{width:2.6rem;height:2.6rem}
+.care-btn .ico-img.lg,.tab .ico-img.lg{display:block;margin:0 auto}
+.need-mini .ico .ico-img{width:1.7rem;height:1.7rem}
+.need-head .ico-img,.stats .ico-img{width:1.3rem;height:1.3rem}
+.shop-item .icon .ico-img{width:3rem;height:3rem}
+.inventory .ico-img{width:1.6rem;height:1.6rem}
+.wallet{display:inline-flex;align-items:center;gap:.35rem}
+.wallet .ico-img{width:1.35rem;height:1.35rem}
+.dungeon-hud .ico-img,#battle-mine-text .ico-img,#battle-foe-text .ico-img{width:1.1rem;height:1.1rem}
+.dpad button{display:grid;place-items:center;padding:.2rem}
+.dpad .ico-img.dpad-img{width:min(64px,90%);height:min(64px,90%);object-fit:contain}
+h2 .ico-img.lg,h3 .ico-img.lg{vertical-align:-.45rem}

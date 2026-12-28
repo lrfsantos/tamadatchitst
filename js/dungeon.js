@@ -1,5 +1,5 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, OW_BY_ENEMY } from "./art.js?v=19";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, OW_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES } from "./art.js?v=20";
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -166,7 +166,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
   const entities = [];
   d.enemies.forEach((e, i) => { if (e.alive) entities.push({ y: e.py, draw: () => {
     const key = OW_BY_ENEMY[enemyArts[i].id] || OW_BY_KIND[enemyArts[i].kind];
-    if (!drawSprite(ctx, key, X(e.px) + tw / 2, Y(e.py) + th * 0.98, th * 1.5, { t: t + e.seed, bob: th * 0.05 }))
+    if (!drawSprite(ctx, key, X(e.px) + tw / 2, Y(e.py) + th * 0.98, th * 1.5, { t: t + e.seed, bob: th * 0.05, float: FLOAT_ENEMIES.has(enemyArts[i].id) }))
       drawMonster(ctx, X(e.px) + tw / 2, Y(e.py) + th * 0.95, th * 1.55, { ...enemyArts[i], stage: 0, t: t + e.seed, mood: "ok" });
   } }); });
   entities.push({ y: player.py, draw: () => {
@@ -180,7 +180,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
     ctx.beginPath(); ctx.ellipse(cx - tw * 0.34, cy - th * 1.06, tw * 0.15, th * 0.2, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#2b2350";
     ctx.beginPath(); ctx.ellipse(cx - tw * 0.34, cy - th * 1.2, tw * 0.2, th * 0.1, 0, Math.PI, 0); ctx.fill();
-    if (!drawSprite(ctx, OW_BY_KIND[monsterArt.kind], cx + tw * 0.14, cy, th * 1.65, { t, bob: th * 0.05 }))
+    if (!drawSprite(ctx, OW_BY_KIND[monsterArt.kind], cx + tw * 0.14, cy, th * 1.65, { t, bob: th * 0.05, float: FLOAT_KINDS.has(monsterArt.kind) }))
       drawMonster(ctx, cx + tw * 0.14, cy, th * 1.7, { ...monsterArt, t, mood: "ok" });
   } });
 

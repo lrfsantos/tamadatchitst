@@ -19,6 +19,9 @@ writeFileSync(join(tmp, "art.js"), `
 export const OW_BY_KIND={imp:"ow_imp",fox:"ow_fox",doll:"ow_doll",eye:"ow_eye",blob:"ow_sombra"};
 export const OW_BY_ENEMY={}; export const BT_BY_ENEMY={};
 export const bgScale=()=>1;
+export const FLOAT_KINDS=new Set(["imp","eye","blob"]);
+export const FLOAT_ENEMIES=new Set(["olhudo","sombriza","gargulino"]);
+export const iconUri=()=>null;
 export function drawMonster(){} export function drawHomeScene(){}
 export function drawPoop(){} export function drawSprite(){return true;}
 export function drawArena(){} export function drawTexture(){}
