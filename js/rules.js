@@ -164,6 +164,28 @@ export function claimEnemyTurn(battle) {
   battle.busy = false;
   return true;
 }
+// Dano puro e determinístico com rng injetável (testes usam rng fixo).
+export function battleDamage(atk, def, mult = 1, rng = Math.random) {
+  const crit = rng() < 0.12;
+  const raw = atk * mult * (0.85 + rng() * 0.35) * (crit ? 1.7 : 1);
+  return { dmg: Math.max(1, Math.round(raw - def * 0.55)), crit };
+}
+// Golpe do jogador: aplica o dano real; vitória não agenda resposta.
+export function applyPlayerAttack(battle, playerAtk, mult = 1, rng = Math.random) {
+  const { dmg, crit } = battleDamage(playerAtk, battle.def, mult, rng);
+  battle.hp -= dmg;
+  const victory = battle.hp <= 0;
+  if (victory) setBattlePhase(battle, "player");
+  return { dmg, crit, victory };
+}
+// Resposta inimiga: consome a pendência e aplica o dano real uma única vez.
+export function applyEnemyTurn(battle, player, rng = Math.random) {
+  if (!battle || battle.hp <= 0) return { acted: false, victory: !!battle && battle.hp <= 0 };
+  if (!claimEnemyTurn(battle)) return { acted: false };
+  const { dmg, crit } = battleDamage(battle.atk, player.def, 1, rng);
+  player.hp -= dmg;
+  return { acted: true, dmg, crit, defeated: player.hp <= 0 };
+}
 export function serializeBattle(battle, dungeon) {
   if (!battle || !dungeon || !battle.foe) return null;
   const foeIndex = dungeon.enemies.indexOf(battle.foe);

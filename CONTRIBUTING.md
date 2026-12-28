@@ -22,7 +22,7 @@ a partir deste repositório. Para não quebrar o jogo nem o trabalho dos outros:
 - **Sem build e sem dependências.** HTML/CSS/JS puro, módulos ES. O jogo precisa
   abrir no GitHub Pages e funcionar offline (PWA).
 - **Estrutura modular:** dados em `js/data.js`, desenho em `js/art.js`, masmorra em
-  `js/dungeon.js`, regras em `js/app.js`. Não crie um arquivo gigante novo.
+  `js/dungeon.js`, regras puras em `js/rules.js`. Não crie um arquivo gigante novo.
 - **Save compatível:** o progresso fica em `localStorage` (`umbra-pals-test-save-v1`, separado do
   projeto principal — nunca importar o save de produção).
   Se mudar o formato, migre o save antigo em vez de apagar o progresso do jogador.

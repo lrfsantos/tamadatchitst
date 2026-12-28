@@ -7,7 +7,7 @@ import {
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
-  setBattlePhase, claimEnemyTurn,
+  setBattlePhase, applyPlayerAttack, applyEnemyTurn,
 } from "./rules.js";
 
 const $ = s => document.querySelector(s);
@@ -488,11 +488,6 @@ function renderBattle() {
   $("#battle-foe-text").textContent = `❤️ ${Math.ceil(battle.hp)}/${battle.maxHp}`;
   document.querySelectorAll("[data-battle]").forEach(b => b.disabled = battle.busy);
 }
-function damage(atk, def, mult = 1) {
-  const crit = Math.random() < 0.12;
-  const raw = atk * mult * rand(0.85, 1.2) * (crit ? 1.7 : 1);
-  return { dmg: Math.max(1, Math.round(raw - def * 0.55)), crit };
-}
 function endBattle(result) {
   if (!battle || battle.ended) return; // recompensa/derrota uma vez só
   battle.ended = true;
@@ -519,9 +514,10 @@ function endBattle(result) {
 function foeTurn() {
   if (!battle || battle.ended) return;
   if (battle.hp <= 0) return endBattle("win");
-  if (!claimEnemyTurn(battle)) return; // resposta pendente: uma vez só
-  const { dmg, crit } = damage(battle.atk, S.def);
-  S.hp -= dmg; battle.shakeMine = 1;
+  const r = applyEnemyTurn(battle, S); // resposta pendente: dano uma vez só
+  if (!r.acted) return;
+  const { dmg, crit } = r;
+  battle.shakeMine = 1;
   blog(`${battle.name} ataca: ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`);
   renderBattle();
   if (S.hp <= 0) { S.hp = 0; battle.busy = true; renderBattle(); save(); setTimeout(() => endBattle("lose"), 700); return; }
@@ -535,8 +531,8 @@ function battleAction(action) {
   if (action === "attack" || action === "skill") {
     if (action === "skill" && S.energy < 12) return invalid("⚡ Sem energia para a habilidade!");
     if (action === "skill") S.energy = clamp(S.energy - 12);
-    const { dmg, crit } = damage(S.atk, battle.def, action === "skill" ? 1.65 : 1);
-    battle.hp -= dmg; battle.shakeFoe = 1;
+    const { dmg, crit } = applyPlayerAttack(battle, S.atk, action === "skill" ? 1.65 : 1);
+    battle.shakeFoe = 1;
     blog(action === "skill"
       ? `✨ ${line().skill}! ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`
       : `⚔️ ${S.name} ataca: ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`);

@@ -579,3 +579,40 @@ servidor local respondendo 200 em todos os arquivos do jogo.
 - Decisões sem autorização explícita: fase extra `flee-pending` (mesma
   classe de exploração da fuga bem-sucedida) e trava `ended` em
   `endBattle` contra recompensa dupla.
+
+## Ajustes da auditoria do commit 79aa040 (fix/test-baseline)
+
+- **Testes de batalha fortalecidos (A2 em tests/test-baseline.mjs):**
+  dano extraído para regras puras em `js/rules.js`
+  (`battleDamage`/`applyPlayerAttack`/`applyEnemyTurn`, rng injetável)
+  e `js/app.js` passou a usar essas funções. Com rng fixo, os testes
+  conferem o dano real: resposta inimiga de 9 aplicada exatamente uma
+  vez após recarga antes dela, sem duplicar ao recarregar depois;
+  golpe fatal do jogador (19) com vitória e nenhuma resposta inimiga,
+  mesmo recarregando; dano fatal do inimigo com derrota e sem dano
+  duplicado; golpe não fatal + recarga mantém HP do inimigo e a
+  resposta vem uma vez.
+- **Documentação:** `CONTRIBUTING.md` corrigido (regras puras em
+  `js/rules.js`); `ROADMAP.md` seção "Agora" atualizada para o fluxo
+  atual — desenvolvimento e auditoria no `tamadatchitst`, branch
+  `fix/test-baseline`, antes de qualquer promoção ao principal.
+  Demais itens do roadmap preservados.
+
+Testes executados nesta rodada:
+
+```
+$ node --check js/rules.js && node --check js/app.js   (sem erros)
+$ node tests/test-baseline.mjs
+A turno de batalha OK
+B poção em batalha OK
+C service worker isolado OK (simulação)
+A2 dano real exatamente uma vez OK
+test-baseline OK — correções A, B e C
+$ node tests/fase0.mjs   (itens 1 a 5 + Parte A 1 a 4, verde)
+$ node tests/smoke.mjs   (200 masmorras conectadas, verde)
+```
+
+Limitação mantida explícita: o isolamento do service worker ainda
+**não** foi testado com dois service workers reais na mesma origem —
+só simulação determinística em Node. Fase 0 **não** está declarada
+aprovada; aguarda nova auditoria independente. Fase 1A não iniciada.

@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { generateDungeon } from "../js/dungeon.js";
 import {
   serializeBattle, restoreBattle, setBattlePhase, claimEnemyTurn, applyItemUse,
+  applyPlayerAttack, applyEnemyTurn,
 } from "../js/rules.js";
 
 const mkBattle = (d, over = {}) => ({
@@ -164,6 +165,62 @@ const reload = (battle, d) =>
     respondWith: p => { responded = p; } });
   assert.equal(await responded, "asset:index.html");
   console.log("C service worker isolado OK (simulação)");
+}
+
+// A2) Dano real aplicado exatamente uma vez (rng fixo: sem crítico,
+// fator 1.025; inimigo atk10 x def2 = 9 de dano; jogador atk20 x def2 = 19)
+{
+  const d = generateDungeon(2);
+  const rng = () => 0.5;
+  const player = () => ({ hp: 42, maxHp: 42, def: 2 });
+
+  // recarga ANTES da resposta: dano cai uma vez, nem antes nem duplicado
+  let b = mkBattle(d); setBattlePhase(b, "enemy-pending");
+  let pl = player();
+  b = reload(b, d);
+  assert.equal(pl.hp, 42, "antes da resposta, nenhum dano ainda");
+  let r = applyEnemyTurn(b, pl, rng);
+  assert.deepEqual([r.acted, r.dmg, r.defeated], [true, 9, false]);
+  assert.equal(pl.hp, 33, "dano inimigo aplicado de verdade");
+  r = applyEnemyTurn(b, pl, rng);
+  assert.equal(r.acted, false); assert.equal(pl.hp, 33, "sem segunda resposta");
+  // recarga DEPOIS da resposta: pendência não ressuscita, HP não cai de novo
+  b = reload(b, d);
+  r = applyEnemyTurn(b, pl, rng);
+  assert.equal(r.acted, false); assert.equal(pl.hp, 33, "reload pós-resposta não duplica dano");
+
+  // golpe fatal do jogador: vitória sem resposta inimiga, mesmo recarregando
+  b = mkBattle(d, { hp: 10 }); pl = player();
+  r = applyPlayerAttack(b, 20, 1, rng);
+  assert.deepEqual([r.dmg, r.victory], [19, true]);
+  assert.ok(b.hp <= 0);
+  setBattlePhase(b, "enemy-pending"); // mesmo se o fluxo agendar a resposta
+  b = reload(b, d);
+  r = applyEnemyTurn(b, pl, rng);
+  assert.equal(r.acted, false, "inimigo morto não responde");
+  assert.equal(pl.hp, 42, "vitória sem dano inimigo");
+
+  // dano fatal do inimigo: derrota uma vez, sem resposta duplicada
+  b = mkBattle(d); setBattlePhase(b, "enemy-pending");
+  pl = { hp: 5, maxHp: 42, def: 2 };
+  b = reload(b, d);
+  r = applyEnemyTurn(b, pl, rng);
+  assert.deepEqual([r.acted, r.dmg, r.defeated], [true, 9, true]);
+  assert.equal(pl.hp, -4);
+  r = applyEnemyTurn(b, pl, rng);
+  assert.equal(r.acted, false); assert.equal(pl.hp, -4, "derrota sem dano duplicado");
+  b = reload(b, d);
+  assert.equal(applyEnemyTurn(b, pl, rng).acted, false);
+  assert.equal(pl.hp, -4, "reload após derrota não reaplica dano");
+
+  // golpe não fatal do jogador + recarga: resposta ainda vem, uma vez
+  b = mkBattle(d, { hp: 26 }); pl = player();
+  r = applyPlayerAttack(b, 20, 1, rng);
+  assert.deepEqual([r.dmg, r.victory], [19, false]); assert.equal(b.hp, 7);
+  setBattlePhase(b, "enemy-pending");
+  b = reload(b, d); assert.equal(b.hp, 7, "HP do inimigo salvo junto");
+  assert.equal(applyEnemyTurn(b, pl, rng).dmg, 9); assert.equal(pl.hp, 33);
+  console.log("A2 dano real exatamente uma vez OK");
 }
 
 console.log("test-baseline OK — correções A, B e C");
