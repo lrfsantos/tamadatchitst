@@ -94,6 +94,24 @@ recrutar e colecionar > evoluir ou renascer mais forte.
 
 **Pronta quando:** uma dungeon completa pode ser iniciada, explorada, concluída, abandonada/retomada conforme regras e finalizada sem perda ou duplicação de progresso.
 
+### Fase 1E — Mundo 2.5D e profundidade
+
+**Prioridade estratégica aprovada pelo dono (28/12/2026):** evoluir a apresentação e a estrutura espacial do jogo, hoje essencialmente 2D plano, para um mundo 2.5D. A intenção não é migrar para um jogo 3D: é usar arte 2D organizada em planos/camadas e regras espaciais para criar profundidade, oclusão e diferentes perspectivas de exploração.
+
+- Definir primeiro uma especificação visual e técnica conjunta: projeção/câmera, escala, grade, convenções de profundidade, camadas, colisões e regras de oclusão. Não deixar a IA de arte ou o agente de código inventarem padrões incompatíveis.
+- Separar visualmente e tecnicamente fundo, plano jogável, elementos elevados e primeiro plano; ordenar personagens e objetos pela profundidade adequada, com regras consistentes de sobreposição.
+- Permitir que o personagem passe **por baixo, por trás e à frente** de estruturas, como pontes, arcos, passarelas, árvores e construções, com oclusão correta e sem bloquear caminhos que deveriam ser transitáveis.
+- Suportar desníveis, escadas, plataformas, passagens elevadas e conexões entre níveis quando o design da área exigir; distinguir altura visual de colisão e de posição lógica.
+- Permitir mudanças controladas de perspectiva/enquadramento entre ambientes ou áreas, mantendo legibilidade, orientação espacial e identidade visual.
+- Definir como mapas, caminhos, áreas caminháveis, colisões, encontros, interação e navegação funcionam em ambientes com profundidade; preservar posição e estado ao trocar de camada, perspectiva, sala ou retornar de batalha.
+- Padronizar a produção da IA de arte: folhas/camadas separadas quando necessário, elementos de primeiro plano e fundo, versões de estruturas para passagem por cima/baixo, pontos de ancoragem, escala, margens, transparência e nomenclatura. Criar um guia visual e exemplos aprovados antes de produzir lotes grandes.
+- Fazer protótipos pequenos e aprováveis — por exemplo, uma ponte atravessável por baixo e por cima, com o personagem corretamente oculto — antes de converter dungeons inteiras.
+- Garantir desempenho em dispositivos móveis, compatibilidade com saves existentes e funcionamento offline; evitar exigir renderização 3D ou aumentar desnecessariamente o custo de produção de arte.
+
+**Ordem e dependências:** a definição de arquitetura e o protótipo visual/técnico devem acontecer cedo, antes de produzir em escala os mapas e salas da Fase 1B/1C. A implementação completa pode ser fatiada e validada sem bloquear a Fase 1A de encontros, desde que a estrutura de mapas futura não seja consolidada em um formato incompatível com 2.5D.
+
+**Pronta quando:** uma área demonstrativa 2.5D permite caminhar em diferentes planos, passar por baixo/atrás de pelo menos uma estrutura, respeita oclusão e colisões, e mantém navegação, interação, salvamento e desempenho estáveis.
+
 ## Fase 2 — Cuidado e evolução
 
 **Pronta quando:** cuidar de jeitos diferentes gera monstros diferentes, em **uma** linha.
