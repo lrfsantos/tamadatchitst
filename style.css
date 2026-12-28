@@ -177,6 +177,7 @@ kbd{background:#0008;border:1px solid #fff3;border-bottom-width:2px;border-radiu
 /* masmorra */
 .dungeon-btns{display:flex;gap:.6rem;flex-wrap:wrap;margin:.4rem 0 .8rem}
 .dungeon-btns .btn{flex:1}
+.dungeon-empty{border:1px dashed #ffffff33;border-radius:var(--radius);padding:1.2rem 1rem;text-align:center;color:var(--muted,#b8b3d9)}
 .dungeon-wrap{position:relative}
 #dungeon-canvas{width:100%;height:auto;display:block;border-radius:var(--radius);border:1px solid #ffffff2e;background:#0d0b1a}
 .dungeon-hud{position:absolute;top:.7rem;left:.7rem;background:#12101fd9;border:1px solid #ffffff33;border-radius:12px;padding:.45rem .8rem;font-weight:700}

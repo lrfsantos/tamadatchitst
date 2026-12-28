@@ -545,3 +545,22 @@ explícita, aguardando nova auditoria. Repositório principal não tocado.
 - **Versão v27** (`?v=27`, cache `umbra-pals-test-v27`). Fórmula, pressão,
   regiões, prioridades, proteção, combate/economia e sistemas congelados
   intactos.
+
+## 21. Masmorra sem andar ativo — estado vazio (v28)
+
+- Screenshot do Motorola (aba Masmorra, botão "Entrar num andar novo",
+  mapa preto vazio, dpad visível) investigado: não era andar ativo sem
+  renderizar. O rótulo do botão só aparece quando `dungeon` e
+  `S.dungeonRun` estão nulos; `frame()` só desenha o canvas com andar
+  ativo, então o fundo `#0d0b1a` do canvas aparecia como caixa preta, e
+  log vazio + dpad (sem função sem andar) ocupavam a tela.
+- Correção cosmética: sem andar ativo, canvas/log/dpad ficam escondidos
+  e aparece só o botão de entrada com a instrução "Nenhum andar em
+  andamento. Toque no botão acima para entrar na masmorra." Com andar
+  ativo (inclusive portal resgatado), mapa/log/dpad voltam como antes.
+  Nenhuma regra, save ou sistema congelado alterado.
+- Teste novo H em `tests/test-baseline.mjs`; suíte completa verde
+  (smoke, fase0, integration-battle, test-baseline, integration-tabs,
+  fase1a, fase1a-persistencia). Versão v28 (`?v=28`, cache
+  `umbra-pals-test-v28`). Não testado em aparelho real nesta rodada;
+  aguardando reteste do dono no Motorola.

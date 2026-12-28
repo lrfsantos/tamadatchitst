@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v27/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v28/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v27");
+  const testCache = stores.get("umbra-pals-test-v28");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=27", "js/sprites.js?v=27", "js/rules.js?v=27",
-                   "js/art.js?v=27", "js/data.js?v=27", "js/dungeon.js?v=27", "style.css?v=27",
+  for (const a of ["index.html", "js/app.js?v=28", "js/sprites.js?v=28", "js/rules.js?v=28",
+                   "js/art.js?v=28", "js/data.js?v=28", "js/dungeon.js?v=28", "style.css?v=28",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -316,4 +316,20 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(app, /S\.bond = clamp\(S\.bond \+ 1\)/, "carinho sobe vínculo");
   assert.match(app, /burst\("heart", bonus \? 14 : 6, x, y\)/, "coração no ponto do toque");
   console.log("G balão passageiro + carinho OK");
+}
+
+// H) Masmorra sem andar ativo: estado vazio, sem mapa preto/dpad inútil (v28)
+{
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="dungeon-empty"/, "instrução de estado vazio existe");
+  assert.match(html, /id="dungeon-wrap" class="dungeon-wrap hidden"/, "canvas começa escondido sem andar");
+  assert.match(html, /id="dungeon-dpad" class="dpad hidden"/, "dpad começa escondido sem andar");
+  assert.match(app, /\$\("#dungeon-empty"\)\.classList\.toggle\("hidden", !!dungeon\)/,
+    "instrução some quando há andar");
+  assert.match(app, /\$\("#dungeon-wrap"\)\.classList\.toggle\("hidden", !dungeon\)/,
+    "mapa só aparece com andar ativo");
+  assert.match(app, /\$\("#dungeon-dpad"\)\.classList\.toggle\("hidden", !dungeon\)/,
+    "dpad só aparece com andar ativo");
+  console.log("H masmorra sem andar: estado vazio OK");
 }

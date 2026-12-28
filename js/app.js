@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=27";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=27";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=27";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=28";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=28";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=28";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -10,7 +10,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=27";
+} from "./rules.js?v=28";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -627,6 +627,12 @@ function updateDungeonButton() {
   // descer é pelo portal no mapa. O botão só aparece fora do andar
   // ou quando o portal já foi resgatado e falta descer.
   $("#dungeon-btns").classList.toggle("hidden", !!dungeon && !dungeon.portalClaimed);
+  // Sem andar ativo, canvas/log/dpad não têm função: mostrar só o botão
+  // de entrada e a instrução, em vez de um mapa preto vazio (v28).
+  $("#dungeon-empty").classList.toggle("hidden", !!dungeon);
+  $("#dungeon-log").classList.toggle("hidden", !dungeon);
+  $("#dungeon-wrap").classList.toggle("hidden", !dungeon);
+  $("#dungeon-dpad").classList.toggle("hidden", !dungeon);
 }
 function gateMessage(reason) {
   toast(reason === "hp"
@@ -1234,7 +1240,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=27", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=28", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });
