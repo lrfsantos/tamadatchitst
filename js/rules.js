@@ -1,5 +1,5 @@
 // Regras puras da Fase 0 — sem DOM, sem localStorage, testáveis em Node.
-import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS } from "./data.js?v=25";
+import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES } from "./data.js?v=26";
 
 export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
@@ -57,6 +57,10 @@ export function restoreDungeonRun(run) {
       !Array.isArray(dungeon.chests) || !dungeon.start || !dungeon.exit) return null;
   if (typeof player.x !== "number" || typeof player.y !== "number") return null;
   if (typeof dungeon.portalClaimed !== "boolean") dungeon.portalClaimed = false;
+  // Fase 1A: encontros são aleatórios e invisíveis. Inimigos visíveis de
+  // saves antigos são descartados na migração (assets/dados preservados);
+  // uma batalha antiga em andamento se recupera pelos campos do battleRun.
+  dungeon.enemies = [];
   return { dungeon, player };
 }
 export function canEnterFreshFloor(state) {
@@ -193,23 +197,129 @@ export function applyEnemyTurn(battle, player, rng = Math.random) {
 }
 export function serializeBattle(battle, dungeon) {
   if (!battle || !dungeon || !battle.foe) return null;
-  const foeIndex = dungeon.enemies.indexOf(battle.foe);
-  if (foeIndex < 0) return null;
-  const { name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId } = battle;
+  const foeIndex = Array.isArray(dungeon.enemies) ? dungeon.enemies.indexOf(battle.foe) : -1;
+  // Batalha de encontro aleatório não tem inimigo no mapa: persiste pelo
+  // encounterId (batalha antiga restaurada, pelo enemyId). Sem índice e
+  // sem identidade, não é batalha recuperável.
+  if (foeIndex < 0 && !battle.encounterId && !battle.enemyId) return null;
+  const { name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId,
+          encounterId = null, returnPos = null } = battle;
   const phase = BATTLE_PHASES.includes(battle.phase) ? battle.phase : "player";
-  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase }));
+  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase, encounterId, returnPos }));
 }
 export function restoreBattle(saved, dungeon) {
   if (!saved || typeof saved !== "object" || !dungeon) return null;
-  const foe = dungeon.enemies[saved.foeIndex];
-  if (!foe || !foe.alive) return null;
   for (const k of ["hp", "maxHp", "atk", "def", "spd", "xp", "coins"])
     if (typeof saved[k] !== "number" || !Number.isFinite(saved[k])) return null;
   if (typeof saved.name !== "string" || typeof saved.kind !== "string") return null;
+  let foe = Array.isArray(dungeon.enemies) ? dungeon.enemies[saved.foeIndex] : null;
+  if (foe && !foe.alive) return null; // inimigo visível já vencido (save antigo)
+  if (!foe) {
+    // Encontro aleatório (ou batalha antiga cujo inimigo visível foi
+    // migrado para fora do mapa): reconstrói o oponente pelos campos
+    // persistidos, sem sortear outro inimigo.
+    if (!saved.encounterId && !saved.enemyId) return null;
+    foe = { alive: true, encounterId: saved.encounterId || null,
+            kind: { id: saved.enemyId || null, name: saved.name, kind: saved.kind, colors: saved.colors } };
+  }
+  const returnPos = (saved.returnPos && typeof saved.returnPos.x === "number" &&
+    typeof saved.returnPos.y === "number") ? saved.returnPos : null;
   // Saves antigos sem fase retomam no turno do jogador. Com resposta
   // inimiga pendente, retoma travada até ela ser executada uma vez.
   const phase = BATTLE_PHASES.includes(saved.phase) ? saved.phase : "player";
-  return { ...saved, foe, shakeMine: 0, shakeFoe: 0, phase, busy: phase !== "player" };
+  return { ...saved, foe, returnPos, encounterId: saved.encounterId || null,
+           shakeMine: 0, shakeFoe: 0, phase, busy: phase !== "player" };
+}
+
+/* ---------- Fase 1A: encontros aleatórios (pressão invisível) ---------- */
+// Regras puras, sem DOM/localStorage, RNG injetável. A ordem de
+// stepEncounter é a da especificação: proteção -> região segura ->
+// incremento -> prioridade do evento especial -> sorteio único.
+export const ENCOUNTER_PRESSURE_MAX = 100;
+export const ENCOUNTER_INCREMENT = { normal: 8, dangerous: 12, safe: 0 };
+export const POST_BATTLE_PROTECTION_STEPS = 4;
+export const REGION_TYPES = ["normal", "dangerous", "safe"];
+
+export function normalizeEncounter(enc) {
+  const e = (enc && typeof enc === "object") ? enc : {};
+  e.pressure = Number.isFinite(e.pressure) ? clamp(e.pressure, 0, ENCOUNTER_PRESSURE_MAX) : 0;
+  e.protection = Number.isFinite(e.protection)
+    ? Math.max(0, Math.min(POST_BATTLE_PROTECTION_STEPS, Math.floor(e.protection))) : 0;
+  if (!e.pending || typeof e.pending !== "object" || typeof e.pending.id !== "string") e.pending = null;
+  if (typeof e.lastResolvedId !== "string") e.lastResolvedId = null;
+  // Pendente já resolvido (ex.: outra aba concluiu) nunca reprocessa.
+  if (e.pending && e.pending.id === e.lastResolvedId) e.pending = null;
+  return e;
+}
+export function encounterChance(pressure) {
+  const p = Number.isFinite(pressure) ? clamp(pressure, 0, ENCOUNTER_PRESSURE_MAX) : 0;
+  return Math.min(30, 2 + 0.28 * p); // porcentagem, sem arredondar
+}
+// Classificação lógica explícita apenas: sem configuração, "normal".
+// Aceita dungeon.regionType, dungeon.regions como mapa "x,y"->tipo ou
+// lista de {x,y,type}. Nunca infere pela aparência/dificuldade.
+export function regionTypeAt(dungeon, x, y) {
+  if (!dungeon) return "normal";
+  let type = null;
+  if (Array.isArray(dungeon.regions)) {
+    const hit = dungeon.regions.find(r => r && r.x === x && r.y === y);
+    type = hit && hit.type;
+  } else if (dungeon.regions && typeof dungeon.regions === "object") {
+    type = dungeon.regions[`${x},${y}`];
+  }
+  if (!REGION_TYPES.includes(type) && REGION_TYPES.includes(dungeon.regionType))
+    type = dungeon.regionType;
+  return REGION_TYPES.includes(type) ? type : "normal";
+}
+// Um movimento válido (posição realmente mudou) por chamada.
+// blocked=true: já existe encontro pendente/batalha — nada muda.
+// Retorna {encounter, rolled, reason, chance?, roll?} e muta `enc`.
+export function stepEncounter(enc, { region = "normal", special = false, blocked = false } = {}, rng = Math.random) {
+  normalizeEncounter(enc);
+  const type = REGION_TYPES.includes(region) ? region : "normal";
+  if (blocked) return { encounter: false, rolled: false, reason: "blocked" };
+  // Proteção pós-batalha: todo movimento válido consome 1, inclusive em
+  // região segura ou tile especial; pressão fica em zero, sem sorteio.
+  if (enc.protection > 0) {
+    enc.protection = Math.max(0, enc.protection - 1);
+    enc.pressure = 0;
+    return { encounter: false, rolled: false, reason: "protection" };
+  }
+  if (type === "safe") {
+    enc.pressure = 0;
+    return { encounter: false, rolled: false, reason: "safe" };
+  }
+  enc.pressure = Math.min(ENCOUNTER_PRESSURE_MAX, enc.pressure + ENCOUNTER_INCREMENT[type]);
+  // Evento especial (baú/portal) tem prioridade: pressão já atualizada,
+  // mas nenhum sorteio neste movimento.
+  if (special) return { encounter: false, rolled: false, reason: "special" };
+  const chance = encounterChance(enc.pressure);
+  const roll = rng(); // exatamente um sorteio por movimento elegível
+  const encounter = roll * 100 < chance;
+  if (encounter) enc.pressure = 0; // zera no disparo
+  return { encounter, rolled: true, reason: encounter ? "encounter" : "none", chance, roll };
+}
+// Tabela de encontros existente: andares 1-2 três tipos, 3-4 quatro, 5+ todos.
+export function enemyPoolForFloor(floor, enemies = ENEMIES) {
+  const n = Math.min(enemies.length, 2 + Math.ceil(Math.max(1, floor || 1) / 2));
+  return enemies.slice(0, n);
+}
+export function pickEncounterEnemy(floor, rng = Math.random, enemies = ENEMIES) {
+  const pool = enemyPoolForFloor(floor, enemies);
+  return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
+}
+// Reivindica a resolução de um encontro exatamente uma vez. Na primeira
+// vez: marca resolvido, limpa o pendente, zera pressão e arma a proteção
+// de 4 movimentos (o chamador grava recompensas e isto na mesma escrita).
+// Repetição do mesmo id retorna false sem tocar em nada.
+export function claimEncounterResolution(enc, encounterId) {
+  normalizeEncounter(enc);
+  if (encounterId && enc.lastResolvedId === encounterId) return false;
+  if (encounterId) enc.lastResolvedId = encounterId;
+  if (enc.pending && (!encounterId || enc.pending.id === encounterId)) enc.pending = null;
+  enc.pressure = 0;
+  enc.protection = POST_BATTLE_PROTECTION_STEPS;
+  return true;
 }
 
 /* ---------- usar item do inventário ---------- */

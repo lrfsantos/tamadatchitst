@@ -437,9 +437,10 @@ verde), conferindo CACHE e marcadores no código servido.
 1. **Fase 0:** **aprovada pelo proprietário em 2026-12-28, aguardando esta
    auditoria independente** antes da promoção. Pendente só o reteste manual do
    sono v19 (em andamento) como evidência final.
-2. **Fase 1A (nova direção):** não iniciada; encontro aleatório tipo Pokémon +
-   masmorra detalhada/puzzles, sem inimigo em tempo real (seção 18). Especificação
-   detalhada a fechar com a auditora antes de implementar.
+2. **Fase 1A (nova direção):** implementada (v26, seção 19) conforme
+   especificação da auditora e publicada no teste com autorização explícita,
+   aguardando auditoria e reteste no aparelho. Masmorra detalhada/puzzles
+   seguem fora desta fase.
 3. **Promoção ao principal:** nada foi transferido ao `lrfsantos/tamadatchi`
    (main intocada em `d7ec263`); na promoção, corrigir junto a limpeza de cache
    do SW principal (seção 16), por decisão do dono.
@@ -455,3 +456,46 @@ verde), conferindo CACHE e marcadores no código servido.
    sentido: revisão fica para a Fase 2, sem alteração agora.
 7. Fog of war/câmera próxima, andares com ida e volta por portal/porta, salas
    especiais risco×recompensa: registrados no `ROADMAP.md`, não implementados.
+
+## 19. Fase 1A — encontros aleatórios (v26, publicado no teste)
+
+Publicado somente em `lrfsantos/tamadatchitst` (main) com autorização
+explícita, aguardando auditoria. Repositório principal não tocado.
+
+- **Pressão invisível** em `S.encounter` (`pressure`, `protection`, `pending`,
+  `lastResolvedId`), regra pura em `js/rules.js`: normal +8, perigosa +12,
+  segura +0 e zera; `chance = min(30, 2 + 0,28 × pressão)`, sem arredondar,
+  um sorteio por movimento válido elegível, pressão zera no disparo.
+- **Ordem exata**: movimento válido confirmado (colisão não conta) ->
+  proteção (consome 1, inclusive em segura/especial) -> região segura ->
+  incremento -> evento especial (baú/portal tem prioridade, sem sorteio) ->
+  sorteio único.
+- **Regiões**: classificação lógica explícita apenas (`regionTypeAt`);
+  sem configuração, "normal". Nenhuma região segura/perigosa foi inventada
+  na geração atual.
+- **Inimigos visíveis removidos**: geração não cria, render não desenha,
+  vagância e colisão-encontro removidas; saves antigos têm `enemies`
+  migrado para vazio e batalha antiga em andamento se recupera pelos
+  campos do `battleRun`. Assets/dados de inimigos preservados.
+- **Pendente antes da batalha**: id único, inimigo da tabela existente por
+  andar, andar, região, posição de retorno (após o movimento) e molde da
+  batalha persistidos antes de `startBattle`; reload/adoção recupera o
+  mesmo encontro sem novo sorteio.
+- **Exatamente uma vez**: `claimEncounterResolution` marca
+  `lastResolvedId`, limpa o pendente, zera a pressão e arma proteção de 4
+  movimentos; recompensas/penalidades gravam na mesma escrita final
+  `save("local")`, respeitando `_rev`/instância/adoção remota existentes.
+- **Resultados**: vitória e fuga bem-sucedida retornam à posição registrada;
+  fuga falha mantém a batalha sem proteção; derrota preserva o fluxo
+  existente (início do andar + acordar no lar). Proteção de 4 movimentos
+  válidos após qualquer batalha concluída.
+- **Versão v26** (`?v=26`, cache `umbra-pals-test-v26`). Sistemas congelados intactos
+  (`OFFLINE_RATE=0`, sono 10 min, teto offline 12h, portal uma vez, treino
+  um resultado por sessão, layout/arte, ferramentas de teste).
+- **Testes**: novo `tests/fase1a.mjs` (puros + integração com `app.js` real:
+  disparo/reload, colisão, regiões, baú/portal, vitória/proteção, fuga
+  sucesso/falha, derrota, recuperação de pendente, resolvido descartado,
+  aba velha). Suíte completa verde: smoke, fase0, integration-battle A–E,
+  test-baseline, integration-tabs E1–E6, fase1a. Servidor local respondeu
+  `index.html` 200 com `app.js?v=26`. Não testado em aparelho real nem em
+  duas abas reais nesta rodada; harness é simulação Node.

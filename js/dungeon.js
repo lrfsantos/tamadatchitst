@@ -1,5 +1,5 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, OW_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES } from "./art.js?v=25";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS } from "./art.js?v=26";
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -38,12 +38,10 @@ export function generateDungeon(floor, rng = Math.random) {
         !(x === exit.x && y === exit.y)) freeTiles.push({ x, y });
   }
   const pick = () => freeTiles.splice(Math.floor(rng() * freeTiles.length), 1)[0];
-  const enemyCount = Math.min(4 + floor, 9);
+  // Fase 1A: sem inimigos visíveis no mapa — encontros são aleatórios e
+  // invisíveis (pressão em js/rules.js). O campo fica vazio por
+  // compatibilidade com saves/serialização existentes.
   const enemies = [];
-  for (let i = 0; i < enemyCount && freeTiles.length; i++) {
-    const p = pick();
-    enemies.push({ x: p.x, y: p.y, px: p.x, py: p.y, seed: rng() * 10, alive: true });
-  }
   const chests = [];
   for (let i = 0; i < 3 && freeTiles.length; i++) {
     const p = pick();
@@ -163,12 +161,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
       }
     }
   };
-  const entities = [];
-  d.enemies.forEach((e, i) => { if (e.alive) entities.push({ y: e.py, draw: () => {
-    const key = OW_BY_ENEMY[enemyArts[i].id] || OW_BY_KIND[enemyArts[i].kind];
-    if (!drawSprite(ctx, key, X(e.px) + tw / 2, Y(e.py) + th * 0.98, th * 1.5, { t: t + e.seed, bob: th * 0.05, float: FLOAT_ENEMIES.has(enemyArts[i].id) }))
-      drawMonster(ctx, X(e.px) + tw / 2, Y(e.py) + th * 0.95, th * 1.55, { ...enemyArts[i], stage: 0, t: t + e.seed, mood: "ok" });
-  } }); });
+  const entities = []; // Fase 1A: nenhum inimigo visível é desenhado
   entities.push({ y: player.py, draw: () => {
     // treinadorzinho (você) atrás do monstro
     const cx = X(player.px) + tw / 2, cy = Y(player.py) + th * 0.95;

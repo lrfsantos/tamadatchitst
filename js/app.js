@@ -1,14 +1,16 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=25";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=25";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=25";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=26";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=26";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=26";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js?v=25";
+  normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
+  claimEncounterResolution,
+} from "./rules.js?v=26";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -79,6 +81,7 @@ function newGame(lineId, name) {
     floor: 1, wins: 0, chestsOpened: 0,
     sleep: null, lastSeenAt: Date.now(), dungeonRun: null, battleRun: null,
     logs: { dungeon: [], battle: [] }, pet: { day: "", count: 0 },
+    encounter: { pressure: 0, protection: 0, pending: null, lastResolvedId: null },
   };
 }
 /* Outra aba/instância do jogo aberta (comum no celular) salvava a cada
@@ -108,18 +111,19 @@ function adoptStored(stored) {
   if (!("dungeonRun" in S)) S.dungeonRun = null;
   if (!("battleRun" in S)) S.battleRun = null;
   if (!S.pet || typeof S.pet !== "object") S.pet = { day: "", count: 0 };
+  S.encounter = normalizeEncounter(S.encounter);
   normalizeLogs(S);
   const restored = restoreDungeonRun(S.dungeonRun);
   dungeon = restored ? restored.dungeon : null;
   player = restored ? restored.player : null;
-  enemyArts = dungeon ? dungeon.enemies.map(e => e.kind) : [];
+  enemyArts = []; // Fase 1A: sem inimigos visíveis
   inBattle = false; battle = null;
   $("#battle-modal").classList.add("hidden");
   showGame(false);
   renderLogs();
   const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
   if (savedBattle) { switchTab("dungeon"); startBattle(savedBattle.foe, savedBattle); }
-  else render();
+  else if (!recoverPendingEncounter()) render();
   } finally {
     // Adotar é leitura, não alteração local: mesmo se a reconstrução
     // falhar, a flag não pode ficar presa bloqueando saves legítimos.
@@ -169,6 +173,7 @@ function load() {
     if (!("dungeonRun" in s)) s.dungeonRun = null;
     if (!("battleRun" in s)) s.battleRun = null;
     if (!s.pet || typeof s.pet !== "object") s.pet = { day: "", count: 0 };
+    s.encounter = normalizeEncounter(s.encounter);
     normalizeLogs(s);
     // tempo com o jogo fechado: necessidades congeladas (OFFLINE_RATE),
     // mas o sono completa; save antigo sem lastSeenAt não é punido
@@ -601,13 +606,9 @@ function gateMessage(reason) {
 function startFloor() {
   dungeon = generateDungeon(S.floor);
   player = { x: dungeon.start.x, y: dungeon.start.y, px: dungeon.start.x, py: dungeon.start.y };
-  enemyArts = dungeon.enemies.map(() => {
-    const pool = ENEMIES.slice(0, Math.min(ENEMIES.length, 2 + Math.ceil(S.floor / 2)));
-    return { ...pool[randInt(0, pool.length - 1)] };
-  });
-  dungeon.enemies.forEach((e, i) => { e.kind = enemyArts[i]; });
+  enemyArts = []; // Fase 1A: encontros invisíveis, nada vagando no mapa
   clearLog("dungeon");
-  dlog(`🗝️ Você e ${S.name} descem ao andar ${dungeon.floor}. Ache o portal, abra baús, evite ou vença as sombras.`);
+  dlog(`🗝️ Você e ${S.name} descem ao andar ${dungeon.floor}. Ache o portal, abra baús — sombras podem surgir a qualquer passo.`);
   save(); updateHud(); updateDungeonButton();
 }
 function enterDungeon() {
@@ -623,7 +624,7 @@ function enterDungeon() {
   const restored = restoreDungeonRun(S.dungeonRun);
   if (restored && !restored.dungeon.portalClaimed) {
     dungeon = restored.dungeon; player = restored.player;
-    enemyArts = dungeon.enemies.map(e => e.kind);
+    enemyArts = [];
     dlog(`🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
     save(); updateHud(); updateDungeonButton(); return;
   }
@@ -644,12 +645,20 @@ function move(dx, dy) {
     if (Date.now() - lastSleepNudge > 2500) blockedBySleep();
     return;
   }
+  // Encontro pendente sem batalha (reload entre registrar e batalhar):
+  // recupera a mesma batalha em vez de andar e gerar outra.
+  if (S.encounter && S.encounter.pending) { recoverPendingEncounter(); return; }
   const nx = player.x + dx, ny = player.y + dy;
-  if (!isWalkable(dungeon, nx, ny)) return;
-  player.x = nx; player.y = ny;
+  if (!isWalkable(dungeon, nx, ny)) return; // colisão: nada muda
+  player.x = nx; player.y = ny; // movimento válido confirmado
   S.energy = clamp(S.energy - 0.35); S.hunger = clamp(S.hunger - 0.2);
 
   const chest = dungeon.chests.find(c => !c.opened && c.x === nx && c.y === ny);
+  const portal = nx === dungeon.exit.x && ny === dungeon.exit.y;
+  const region = regionTypeAt(dungeon, nx, ny);
+  // Proteção -> região segura -> pressão -> evento especial -> sorteio.
+  const step = stepEncounter(S.encounter, { region, special: !!(chest || portal) });
+
   if (chest) {
     chest.opened = true; S.chestsOpened++;
     const coins = chestCoins(dungeon.floor, !!S.inv.amuleto);
@@ -658,7 +667,7 @@ function move(dx, dy) {
     else dlog(`Baú! +${coins} moedas.`);
     gainXp(5);
   }
-  if (nx === dungeon.exit.x && ny === dungeon.exit.y) {
+  if (portal) {
     const bonus = claimPortal(dungeon); // uma vez só, mesmo se não puder descer
     if (bonus !== null) {
       S.coins += bonus; S.floor++;
@@ -667,23 +676,55 @@ function move(dx, dy) {
     }
     save(); enterDungeon(); render(); return;
   }
-  const foe = dungeon.enemies.find(e => e.alive && e.x === nx && e.y === ny);
-  if (foe) { startBattle(foe); save(); render(); return; }
-  // sombras vagam de vez em quando
-  if (Math.random() < 0.4) {
-    for (const e of dungeon.enemies) {
-      if (!e.alive || Math.random() < 0.55) continue;
-      const dirs = [[1,0],[-1,0],[0,1],[0,-1]].sort(() => Math.random() - 0.5);
-      for (const [ex, ey] of dirs) {
-        const tx = e.x + ex, ty = e.y + ey;
-        if (isWalkable(dungeon, tx, ty) && !(tx === player.x && ty === player.y) &&
-            !dungeon.enemies.some(o => o.alive && o !== e && o.x === tx && o.y === ty)) {
-          e.x = tx; e.y = ty; break;
-        }
-      }
-    }
-  }
+  if (step.encounter) { beginRandomEncounter(region); render(); return; }
   save(); render();
+}
+
+/* Fase 1A: registra e persiste o encontro pendente (id, inimigo sorteado
+   da tabela existente, andar, região, posição de retorno = posição após
+   o movimento e o molde da batalha) ANTES de iniciar a batalha, para um
+   reload recuperar o mesmo encontro sem novo sorteio. */
+function encounterTemplate(base, floor) {
+  const scale = 1 + (floor - 1) * 0.22;
+  return {
+    name: base.name, kind: base.kind, colors: base.colors, enemyId: base.id,
+    hp: Math.round(base.hp * scale), maxHp: Math.round(base.hp * scale),
+    atk: Math.round(base.atk * scale), def: base.def, spd: base.spd,
+    xp: Math.round(base.xp * scale),
+    coins: Math.round(randInt(base.coins[0], base.coins[1]) * scale * (S.inv.amuleto ? 1.25 : 1)),
+    phase: "player",
+  };
+}
+function beginRandomEncounter(region) {
+  const base = pickEncounterEnemy(dungeon.floor);
+  const id = `enc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const pending = {
+    id, enemyId: base.id, floor: dungeon.floor, region,
+    returnPos: { x: player.x, y: player.y },
+    template: encounterTemplate(base, dungeon.floor),
+  };
+  S.encounter.pending = pending;
+  S.encounter.pressure = 0;
+  save(); // pendente persistido antes da batalha
+  if (!S.encounter.pending || S.encounter.pending.id !== id) return; // outra aba assumiu
+  startPendingBattle(pending);
+}
+function startPendingBattle(pending) {
+  const t = pending.template || {};
+  const foe = { alive: true, encounterId: pending.id,
+    kind: { id: pending.enemyId, name: t.name, kind: t.kind, colors: t.colors } };
+  switchTab("dungeon");
+  startBattle(foe, { ...t, foe, encounterId: pending.id,
+    returnPos: pending.returnPos, shakeMine: 0, shakeFoe: 0, busy: false });
+}
+// Reload/adoção com pendente e sem battleRun: retoma o mesmo encontro.
+function recoverPendingEncounter() {
+  if (!S || !dungeon || inBattle) return false;
+  S.encounter = normalizeEncounter(S.encounter);
+  const pending = S.encounter.pending;
+  if (!pending || S.battleRun) return false;
+  startPendingBattle(pending);
+  return true;
 }
 
 /* ---------- batalha ---------- */
@@ -703,6 +744,8 @@ function startBattle(foe, saved = null) {
       coins: Math.round(randInt(base.coins[0], base.coins[1]) * scale * (S.inv.amuleto ? 1.25 : 1)),
     };
   }
+  battle.encounterId = battle.encounterId || foe.encounterId || null;
+  battle.returnPos = battle.returnPos || foe.returnPos || null;
   $("#battle-title").textContent = `Um ${battle.name} selvagem bloqueia o caminho!`;
   $("#battle-modal").classList.remove("hidden");
   if (!saved) {
@@ -739,17 +782,31 @@ function endBattle(result) {
   inBattle = false;
   if (S) S.battleRun = null;
   $("#battle-modal").classList.add("hidden");
+  // Resolução exatamente uma vez: reivindica o encontro (marca resolvido,
+  // limpa o pendente, zera a pressão e arma 4 movimentos de proteção).
+  // Recompensas/penalidades e essa marca gravam na mesma escrita final.
+  S.encounter = normalizeEncounter(S.encounter);
+  const encounterId = battle.encounterId || (S.encounter.pending && S.encounter.pending.id) || null;
+  const returnPos = battle.returnPos ||
+    (S.encounter.pending && S.encounter.pending.returnPos) || null;
+  if (!claimEncounterResolution(S.encounter, encounterId)) {
+    battle = null; save("local"); render(); return; // já processado: nada repete
+  }
   if (result === "win") {
     battle.foe.alive = false; S.wins++;
     S.coins += battle.coins; S.bond = clamp(S.bond + 3); S.happy = clamp(S.happy + 6);
     gainXp(battle.xp);
     dlog(`Vitória sobre ${battle.name}! +${battle.coins} moedas, +${battle.xp} XP.`);
     if (Math.random() < 0.3) { S.inv.fruta = (S.inv.fruta || 0) + 1; dlog("A sombra derrubou uma Fruta da Penumbra."); }
+    if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
   } else if (result === "flee") {
     dlog(`🏃 Vocês recuaram do ${battle.name}.`);
-    returnToFloorStart(dungeon, player);
+    // Fuga bem-sucedida de encontro: volta à posição registrada.
+    // Batalha antiga sem registro mantém o retorno ao início do andar.
+    if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
+    else returnToFloorStart(dungeon, player);
   } else if (result === "lose") {
-    returnToFloorStart(dungeon, player); // nunca acordar em cima do inimigo
+    returnToFloorStart(dungeon, player); // derrota: fluxo existente preservado
     S.hp = Math.max(1, Math.ceil(S.maxHp * 0.25)); S.happy = clamp(S.happy - 15);
     const lost = Math.min(S.coins, 20); S.coins -= lost;
     leaveDungeon(`${S.name} desmaiou e acordou no lar. Perdeu ${lost} moedas. Descanse e tente de novo.`);
@@ -914,12 +971,11 @@ function frame(now) {
 
     if (dungeon && player) {
       // interpolação suave do movimento
-      for (const e of [player, ...dungeon.enemies]) {
+      for (const e of [player]) {
         e.px += (e.x - e.px) * 0.22; e.py += (e.y - e.py) * 0.22;
       }
       const dc = $("#dungeon-canvas");
-      drawDungeon(dc.getContext("2d"), dungeon, player, monsterArt(),
-        dungeon.enemies.map(e => ({ id: e.kind.id, kind: e.kind.kind, colors: e.kind.colors })), t);
+      drawDungeon(dc.getContext("2d"), dungeon, player, monsterArt(), [], t);
     }
     if (inBattle && battle) {
       const bc = $("#battle-canvas"), bctx = bc.getContext("2d");
@@ -967,7 +1023,7 @@ const devTools = {
     toast("🧪 Acordado, energia cheia");
   },
   floor() {
-    if (inBattle) return toast("🧪 Termine a batalha antes de pular o andar");
+    if (inBattle || (S.encounter && S.encounter.pending)) return toast("🧪 Termine a batalha antes de pular o andar");
     S.floor++;
     S.dungeonRun = null;
     if (dungeon) startFloor();
@@ -1049,7 +1105,7 @@ if (S) {
   const restored = restoreDungeonRun(S.dungeonRun);
   if (restored) {
     dungeon = restored.dungeon; player = restored.player;
-    enemyArts = dungeon.enemies.map(e => e.kind);
+    enemyArts = [];
   }
   showGame(false);
   renderLogs();
@@ -1057,12 +1113,13 @@ if (S) {
   if (savedBattle) {
     switchTab("dungeon");
     startBattle(savedBattle.foe, savedBattle);
-  } else if (S.battleRun) { S.battleRun = null; save(); }
+  } else if (S.battleRun) { S.battleRun = null; if (!recoverPendingEncounter()) save(); }
+  else recoverPendingEncounter();
 } else showStarter();
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=25", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=26", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });

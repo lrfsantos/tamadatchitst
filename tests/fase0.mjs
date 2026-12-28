@@ -31,16 +31,17 @@ const noPoop = () => 0.99;
   console.log("1 treino OK");
 }
 
-// 2) Andar salvo: baús abertos e inimigos vencidos sobrevivem a sair/recarregar
+// 2) Andar salvo: baús abertos sobrevivem a sair/recarregar; inimigos
+// visíveis de save antigo são migrados para fora (Fase 1A)
 {
   const d = generateDungeon(3);
   const player = { x: d.start.x, y: d.start.y, px: d.start.x, py: d.start.y };
   d.chests[0].opened = true;
-  d.enemies[0].alive = false;
+  d.enemies.push({ x: 1, y: 1, alive: true }); // save antigo com inimigo visível
   const saved = JSON.parse(JSON.stringify(serializeDungeonRun(d, player))); // como no localStorage
   const back = restoreDungeonRun(saved);
   assert.equal(back.dungeon.chests[0].opened, true, "baú continua aberto");
-  assert.equal(back.dungeon.enemies[0].alive, false, "inimigo continua vencido");
+  assert.deepEqual(back.dungeon.enemies, [], "inimigo visível migrado para fora do mapa");
   assert.deepEqual(back.dungeon.grid, d.grid, "mesmo mapa");
   assert.equal(back.dungeon.floor, 3);
   assert.equal(restoreDungeonRun(null), null);
@@ -155,8 +156,7 @@ import { returnToFloorStart, serializeBattle, restoreBattle, applyItemUse } from
 // A2) Derrota: volta ao início do andar, não fica no tile do inimigo
 {
   const d = generateDungeon(1);
-  const foe = d.enemies[0];
-  const player = { x: foe.x, y: foe.y, px: foe.x, py: foe.y };
+  const player = { x: d.exit.x, y: d.exit.y, px: d.exit.x, py: d.exit.y };
   assert.equal(returnToFloorStart(d, player), true);
   assert.deepEqual([player.x, player.y, player.px, player.py],
     [d.start.x, d.start.y, d.start.x, d.start.y]);
@@ -167,7 +167,7 @@ import { returnToFloorStart, serializeBattle, restoreBattle, applyItemUse } from
 // A3) Batalha salva e retomada após recarregar (mesmo inimigo e HPs)
 {
   const d = generateDungeon(2);
-  const foe = d.enemies[1];
+  const foe = { x: 3, y: 3, alive: true }; d.enemies.push(foe); // batalha antiga com inimigo no mapa
   const battle = { foe, shakeMine: 1, shakeFoe: 0, busy: true, phase: "enemy-pending", name: "Vigília de Lume",
     kind: "eye", colors: { body: "#241d45" }, hp: 7, maxHp: 26, atk: 10,
     def: 2, spd: 9, xp: 19, coins: 12 };

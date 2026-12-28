@@ -13,9 +13,8 @@ for (let i = 0; i < 200; i++) {
   const d = generateDungeon(1 + (i % 8));
   assert.ok(isWalkable(d, d.start.x, d.start.y), "início em chão");
   assert.ok(isWalkable(d, d.exit.x, d.exit.y), "portal em chão");
-  assert.ok(d.enemies.length >= 4, "inimigos presentes");
+  assert.equal(d.enemies.length, 0, "Fase 1A: sem inimigos visíveis no mapa");
   assert.equal(d.chests.length, 3, "3 baús");
-  for (const e of d.enemies) assert.ok(isWalkable(d, e.x, e.y), "inimigo em chão");
   // BFS: todo chão alcançável a partir do início
   const seen = new Set([`${d.start.x},${d.start.y}`]);
   const queue = [d.start];
