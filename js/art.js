@@ -1,4 +1,4 @@
-import { SPRITES } from "./sprites.js?v=10";
+import { SPRITES } from "./sprites.js?v=11";
 // Arte procedural em canvas — sprites desenhados por código, designs originais.
 // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
 // x,y = centro da base (pés). size = altura aproximada. t = tempo p/ animação.
@@ -363,3 +363,37 @@ export const BT_BY_ENEMY = {
   olhudo: ["bt_vigilia_idle", "bt_vigilia_action"],
   raposombra: ["ow_fox", "ow_fox"],
 };
+
+/* ---------- tiles da masmorra (texturas da IA de arte) ---------- */
+export function tileImg(key) { return spriteImg(key); }
+// textura recortada com deslocamento por seed (evita repetição idêntica)
+export function drawTexture(ctx, key, x, y, w, h, seed = 0) {
+  const im = spriteImg(key);
+  if (!im) return false;
+  const sw = im.naturalWidth * 0.55, sh = im.naturalHeight * 0.55;
+  const sx = ((seed * 37) % 40) / 100 * im.naturalWidth;
+  const sy = ((seed * 53) % 40) / 100 * im.naturalHeight;
+  ctx.save(); ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(im, sx, sy, sw, sh, x, y, w, h);
+  ctx.restore();
+  return true;
+}
+const patternCache = {};
+// padrão repetível sem emenda: imagem espelhada 2x2
+export function floorPattern(ctx, key, period) {
+  const im = spriteImg(key);
+  if (!im) return null;
+  const p = Math.max(24, Math.round(period));
+  const ck = key + "@" + p;
+  if (patternCache[ck]) return patternCache[ck];
+  const c = document.createElement("canvas");
+  c.width = c.height = p * 2;
+  const g = c.getContext("2d");
+  for (const [dx, dy, fx, fy] of [[0,0,1,1],[p,0,-1,1],[0,p,1,-1],[p,p,-1,-1]]) {
+    g.save(); g.translate(dx + (fx < 0 ? p : 0), dy + (fy < 0 ? p : 0)); g.scale(fx, fy);
+    g.drawImage(im, 0, 0, p, p); g.restore();
+  }
+  const pat = ctx.createPattern(c, "repeat");
+  patternCache[ck] = pat;
+  return pat;
+}

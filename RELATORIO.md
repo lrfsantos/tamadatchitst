@@ -644,3 +644,17 @@ declarada aprovada.
 - Parede x chão: chão mais claro com grade, parede quase preta com topo
   claro. Tiles da IA de arte registrados no ROADMAP.
 - Testes: test-baseline, fase0, smoke e node --check verdes.
+
+## Tiles da masmorra (arte da outra IA)
+
+Integrados os 9 tiles enviados pelo dono: chão claro/escuro, parede de tijolo,
+parede de pedra escura, canto 2.5D, porta/arco, escada descendo/subindo e portal.
+Processados em WebP 256px (art-processed/tile-*.webp) e embutidos como data URI
+em js/sprites.js (tile_*). Mapa: chão com padrão repetível espelhado sem emenda
++ variação escura determinística; face da parede com tijolo (canto nas quinas)
+e topo claro; miolo da parede com pedra escura escurecida; portal com imagem
+girando sobre a escada descendo; escada subindo no início; arco decorativo raro
+em parede frontal. Fallback procedural preservado se a imagem não carregar.
+Versão v11 / CACHE umbra-pals-test-v11. Testes smoke, fase0 e test-baseline
+verdes; renderização simulada em Node com 269 drawImage. Não testado clique a
+clique no Motorola nesta rodada.

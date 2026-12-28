@@ -1,5 +1,5 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { drawMonster, drawSprite, OW_BY_KIND, OW_BY_ENEMY } from "./art.js?v=10";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, OW_BY_ENEMY } from "./art.js?v=11";
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -64,14 +64,27 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
   const wallH = th * 0.95;
   const X = x => x * tw, Y = y => 26 + y * th;
 
-  // chão
+  // chão: textura de lajotas repetível (fallback procedural)
+  const pat = floorPattern(ctx, "tile_floor_light", tw * 2.2);
+  if (pat) {
+    ctx.save(); ctx.beginPath();
+    for (let y = 0; y < d.H; y++) for (let x = 0; x < d.W; x++)
+      if (d.grid[y][x] === TILE.FLOOR) ctx.rect(X(x), Y(y), tw + 1, th + 1);
+    ctx.clip(); ctx.fillStyle = pat; ctx.fillRect(0, 0, w, h); ctx.restore();
+  }
   for (let y = 0; y < d.H; y++) for (let x = 0; x < d.W; x++) {
     if (d.grid[y][x] !== TILE.FLOOR) continue;
-    ctx.fillStyle = (x + y) % 2 ? "#4a4478" : "#403a6b";
-    ctx.fillRect(X(x), Y(y), tw + 1, th + 1);
-    ctx.strokeStyle = "rgba(190,180,255,.35)"; ctx.lineWidth = 1; ctx.strokeRect(X(x)+.5, Y(y)+.5, tw, th); ctx.fillStyle = "rgba(255,255,255,.10)";
-    ctx.fillRect(X(x), Y(y), tw + 1, 2);
+    if (!pat) { ctx.fillStyle = (x + y) % 2 ? "#4a4478" : "#403a6b"; ctx.fillRect(X(x), Y(y), tw + 1, th + 1); }
+    // variação escura em alguns tiles (determinística)
+    if ((x * 31 + y * 17) % 7 === 0) {
+      ctx.save(); ctx.globalAlpha = 0.5;
+      drawTexture(ctx, "tile_floor_dark", X(x), Y(y), tw + 1, th + 1, x * 3 + y);
+      ctx.restore();
+    }
+    ctx.strokeStyle = "rgba(20,16,44,.45)"; ctx.lineWidth = 1; ctx.strokeRect(X(x)+.5, Y(y)+.5, tw, th);
   }
+  // escada de subida no início (entrada do andar)
+  drawTexture(ctx, "tile_stairs_up", X(d.start.x) - tw * 0.12, Y(d.start.y) - th * 0.55, tw * 1.24, th * 1.6, 5);
   // portal de saída
   {
     const cx = X(d.exit.x) + tw / 2, cy = Y(d.exit.y) + th / 2;
@@ -81,8 +94,22 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
     ctx.fillStyle = "#3fd0c9";
     ctx.beginPath(); ctx.ellipse(cx, cy, tw * 0.62, th * 0.72, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
-    ctx.strokeStyle = "#3fd0c9"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(cx, cy - wallH * 0.32, tw * 0.34, wallH * 0.52, 0, 0, Math.PI * 2); ctx.stroke();
+    // escada descendo sob o portal + imagem do portal girando devagar
+    drawTexture(ctx, "tile_stairs_down", X(d.exit.x) - tw * 0.15, Y(d.exit.y) - th * 0.4, tw * 1.3, th * 1.45, 9);
+    const pim = tileImg("tile_portal");
+    if (pim) {
+      const r = tw * 0.52 * pulse;
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(cx, cy - wallH * 0.3, r, r * 1.15, 0, 0, Math.PI * 2); ctx.clip();
+      ctx.translate(cx, cy - wallH * 0.3); ctx.rotate(t * 0.35);
+      ctx.drawImage(pim, -r * 1.25, -r * 1.25, r * 2.5, r * 2.5);
+      ctx.restore();
+      ctx.strokeStyle = "rgba(120,220,255,.85)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(cx, cy - wallH * 0.3, r, r * 1.15, 0, 0, Math.PI * 2); ctx.stroke();
+    } else {
+      ctx.strokeStyle = "#3fd0c9"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(cx, cy - wallH * 0.32, tw * 0.34, wallH * 0.52, 0, 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.fillStyle = "#bff5f1"; ctx.font = `700 ${Math.max(11, th * 0.42)}px system-ui`;
     ctx.textAlign = "center"; ctx.fillText("portal", cx, Y(d.exit.y) - 4);
     ctx.textAlign = "left";
@@ -114,13 +141,25 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
       const px = X(x), py = Y(y);
       ctx.fillStyle = "#07060f"; ctx.fillRect(px, py, tw + 1, th + 1);
       if (front) {
-        ctx.fillStyle = "#14102a"; ctx.fillRect(px, py + th - wallH, tw + 1, wallH); // face
-        ctx.fillStyle = "#8f7fe8"; ctx.fillRect(px, py + th - wallH, tw + 1, 4);      // topo
-        ctx.fillStyle = "rgba(0,0,0,.28)";
-        ctx.fillRect(px, py + th - wallH * 0.45, tw + 1, 2);
-        ctx.fillRect(px + ((x * 7) % 3) * tw / 3, py + th - wallH, 2, wallH);
+        const sideOpen = (x > 0 && d.grid[y][x - 1] === TILE.FLOOR) || (x + 1 < d.W && d.grid[y][x + 1] === TILE.FLOOR);
+        // face: tijolo (canto 2.5D nas quinas), topo claro de pedra
+        if (!drawTexture(ctx, sideOpen ? "tile_wall_corner" : "tile_wall_brick", px, py + th - wallH, tw + 1, wallH, x * 5 + y * 11)) {
+          ctx.fillStyle = "#14102a"; ctx.fillRect(px, py + th - wallH, tw + 1, wallH);
+        }
+        ctx.fillStyle = "rgba(8,6,20,.18)"; ctx.fillRect(px, py + th - wallH, tw + 1, wallH);
+        if (!drawTexture(ctx, "tile_floor_light", px, py + th - wallH, tw + 1, Math.max(4, th * 0.16), x + y)) {
+          ctx.fillStyle = "#8f7fe8"; ctx.fillRect(px, py + th - wallH, tw + 1, 4);
+        }
+        ctx.fillStyle = "rgba(220,210,255,.55)"; ctx.fillRect(px, py + th - wallH, tw + 1, 2); // borda do topo
+        // porta/arco decorativa rara em parede frontal contínua
+        if ((x * 13 + y * 29) % 23 === 0 && x > 0 && x + 1 < d.W &&
+            d.grid[y][x - 1] === TILE.WALL && d.grid[y][x + 1] === TILE.WALL)
+          drawTexture(ctx, "tile_door", px - tw * 0.1, py + th - wallH - th * 0.5, tw * 1.2, wallH + th * 0.5, 3);
       } else {
-        ctx.fillStyle = "#0b0918"; ctx.fillRect(px, py, tw + 1, th + 1);
+        if (!drawTexture(ctx, "tile_wall_stone", px, py, tw + 1, th + 1, x * 7 + y * 3)) {
+          ctx.fillStyle = "#0b0918"; ctx.fillRect(px, py, tw + 1, th + 1);
+        }
+        ctx.fillStyle = "rgba(5,4,14,.62)"; ctx.fillRect(px, py, tw + 1, th + 1); // miolo escuro
       }
     }
   };
