@@ -2,10 +2,9 @@
 
 > Este documento é o plano. O protótipo, a estabilização da Fase 0 e os tiles
 > básicos já estão implementados no ambiente de teste (ver [README.md](README.md)
-> e [RELATORIO.md](RELATORIO.md)); as fases abaixo ainda não começaram — a
-> Fase 1A (mundo vivo) segue não iniciada, aguardando a decisão formal sobre
-> a Fase 0. Cada fase só começa depois que a anterior estiver divertida de
-> verdade, testada com gente de verdade.
+> e [RELATORIO.md](RELATORIO.md)); a Fase 0 está em validação/aprovação para
+> eventual promoção, e a Fase 1A ainda não começou. As fases abaixo são
+> planejamento; cada marco exige implementação, auditoria e testes reais.
 
 ## Direção de arte (decisão do dono)
 
@@ -99,21 +98,6 @@ recrutar e colecionar > evoluir ou renascer mais forte.
 
 **Pronta quando:** cuidar de jeitos diferentes gera monstros diferentes, em **uma** linha.
 
-- **Progressão evolutiva com sentido (regra de design do dono).** Diferente de Digimon, onde qualquer um pode virar qualquer outro conforme a influência dos dados, aqui cada linha evolui de forma biologicamente/tematicamente coerente: cada estágio é uma versão maior, mais madura e mais fantástica do mesmo ser — por exemplo, cachorro → lobo → cerberus. Ramificações por afinidade e formas de erro de cuidado continuam existindo, mas dentro da mesma criatura/tema (o lobo treinado demais, o lobo negligenciado), nunca uma troca arbitrária de espécie. E com imaginação: progressões que façam sentido sem repetir as linhas de milhões de jogos que já existem.
-- Histórico de cuidado salvo; evolução por afinidade ponderada (atributos, disciplina, vínculo, peso, dieta, erros de cuidado, histórico de batalhas, descobertas na masmorra).
-- "Pronto para evoluir" separado do gatilho da evolução (lugar, comida rara, inimigo alfa, crise de vida baixa).
-- Formas de erro de cuidado com utilidade própria: treinado demais (canhão de vidro), alimentado demais (tanque pesado), sujo (imune a veneno), negligenciado (selvagem/feral).
-- Doença, machucado, remédio, elogio e bronca, peso, idade.
-- Diário de linhagem, silhuetas parciais, bússola de afinidade, sinais visuais no corpo antes de evoluir, boatos.
-- **Evoluções especiais por item e por condição (pedido do dono).** Além da progressão natural, itens e condições especiais abrem ramificações novas — sempre dentro do tema da criatura, nunca troca arbitrária de espécie:
-  - **Item especial:** usar um item raro numa linha abre um ramo novo dela — por exemplo, um item androide no cachorro faz ele virar um cachorro robô (e dali uma linha mecânica do mesmo ser); uma pedra do fogo no lagartinho faz ele virar um dragão e **abre a linha de dragão** a partir dele. O item é o gatilho; a forma nova continua sendo aquela criatura, transformada pelo item, com estágios seguintes próprios.
-  - **Condição emocional:** o estado da relação com o Tamer também evolui — muito feliz e vinculado ao Tamer pode abrir a forma luminosa/companheira da linha; muito triste, negligenciado ou com vínculo baixo pode abrir a forma sombria/feral da mesma criatura. Felicidade, tristeza e vínculo alto/baixo entram como condições de evolução, ao lado de atributos e cuidado.
-  - Essas ramificações são descobertas (boatos, silhuetas parciais, diário de linhagem), não uma lista entregue de bandeja: o jogador experimenta itens e jeitos de cuidar e descobre caminhos novos da mesma linha.
-
-## Fase 2 — Cuidado e evolução
-
-**Pronta quando:** cuidar de jeitos diferentes gera monstros diferentes, em **uma** linha.
-
 - **Progressão evolutiva com sentido (regra de design do dono).** Diferente de
   Digimon, onde qualquer um pode virar qualquer outro conforme a influência
   dos dados, aqui cada linha evolui de forma biologicamente/tematicamente
@@ -180,20 +164,6 @@ Esta fase expande o combate por turnos existente; não deve ser antecipada como 
 - Aprender habilidades observando ou sobrevivendo a elas; espaços de habilidade anatômicos.
 - Reações elementais do terreno e chefes com padrões/mecânicas próprios.
 - Temperamento a partir de disciplina × vínculo (veterano, guardião, mercenário, caótico); desobediência sempre mostra o motivo.
-
-## Fase 4 — Combate
-
-**Pronta quando:** há mais de uma boa estratégia por luta.
-
-- Tipos, papéis claros (tanque, controle, canhão de vidro, suporte), silhuetas
-  distintas.
-- Temperamento a partir de disciplina × vínculo (veterano, guardião,
-  mercenário, caótico); desobediência sempre mostra o motivo.
-- Recurso de atenção para dar ordens; chamados no tempo certo diante dos
-  sinais (telegraphs) do inimigo.
-- Aprender habilidades observando ou sobrevivendo a elas; espaços de habilidade
-  anatômicos.
-- Reações elementais do terreno; chefes.
 
 ## Fase 5 — Tamer e casinha
 
