@@ -24,8 +24,13 @@ após esta auditoria independente. A Fase 1A (mundo vivo) não foi iniciada.
 | Toast sem bloquear movimentação (v15) | `71c4498` | main |
 | Relatório consolidado | `0bfa2ba` | main |
 | Batalha retoma com aba velha (v16) | `d2eab86` | main |
+| Relatório 6/6 + harness versionado | `d460de4` | main |
+| Adoção remota sem republicação (v17) | `50676d8` | main |
+| Log espelhado entre abas (v18) | `754cf3e` | main |
 
-Versão atual publicada: assets `?v=16`, CACHE `umbra-pals-test-v16`.
+Versão atual publicada: assets `?v=18`, CACHE `umbra-pals-test-v18`.
+Pages verificado servindo v18 (`index.html`, `sw.js` e `js/app.js` com
+`renderLogs`; `app.js` servido byte a byte igual ao local).
 
 ## 1. Estabilização final do ambiente de teste (branch `fix/test-baseline`)
 
@@ -189,6 +194,52 @@ branch atual `main` do teste e tiles básicos já integrados (v11);
 README/RELATORIO consistentes: correção de turno integrada, Fase 1A não iniciada,
 promoção ao principal só com auditoria e aprovação explícita do proprietário.
 
+## 13. Concorrência entre abas — adoção sem republicação (v17, `50676d8`)
+
+A auditoria independente identificou recursão potencial: adotar estado de outra
+aba restaurava a batalha via `startBattle()`, que chamava `save()` e republicava
+uma revisão nova; a outra aba adotava e republicava de volta. O harness de duas
+instâncias reproduziu o loop antes da correção (mais de 60 eventos `storage`
+sem estabilizar, 31 saves de cada lado).
+
+Correção: origem explícita em `save(origin)` — `"remote"` durante a adoção
+(sem revisão nova, sem `setItem`, sem evento de volta) e `"local"` para ação
+legítima/resolução produzida na instância. `adoptStored()` protegido por
+`try/finally`. Harness `tests/integration-tabs.mjs` com duas instâncias
+independentes do `js/app.js` real, storage compartilhado e eventos propagados
+só para a instância oposta; cenários E1–E5 aprovados (adoção sem recursão,
+ação após adoção nos dois sentidos, resposta inimiga única com timers das duas
+instâncias e reload, vitória fatal com recompensa única, aba antiga sem
+sobrescrever). Limitação: simulação Node de duas instâncias, não duas abas
+reais de navegador — limitação depois coberta pela validação manual abaixo.
+
+**Validação manual em duas abas reais, aprovada pelo dono (2026-12-28):**
+save novo, duas abas do mesmo navegador; a aba 2 acompanhou completamente a
+aba 1 (andar numa refletia na outra e vice-versa), recarregar as abas no meio
+da batalha manteve tela/HP/estado, recompensa uma vez, sem alternância
+infinita. Único detalhe observado: o log de batalha só aparecia na aba onde a
+batalha aconteceu — corrigido na v18 (seção 14). O dono aprovou a validação
+em duas abas e autorizou a correção do log seguida deste relatório.
+
+## 14. Log de batalha/masmorra espelhado entre abas (v18, `754cf3e`)
+
+Causa: `dlog()`/`blog()` escreviam só no DOM da aba local; quem adotava o
+estado reconstruía a batalha com log vazio/linha de retomada, sem o histórico.
+
+Correção: as últimas 30 linhas de cada log vivem no save (`S.logs.dungeon` /
+`S.logs.battle`, normalizadas na carga e na adoção, saves antigos ganham o
+campo sem perda). `dlog()`/`blog()` anexam ao save e renderizam (com escape de
+HTML); adoção e carga inicial apenas renderizam o log recebido — adotar
+continua sendo leitura, sem revisão nova nem evento de volta. Batalha nova
+limpa o log de batalha e grava a linha inicial; batalha retomada preserva o
+histórico espelhado (linha de retomada só em save antigo sem log). Andar novo
+limpa o log da masmorra; vitória/fuga/derrota registram no log da masmorra
+antes do save local da resolução.
+
+Novo cenário E6 no harness de duas instâncias: log inicial igual nas duas,
+ataque de A aparece no log de B sem B republicar revisão, resposta produzida
+em B aparece no log de A, log da masmorra igual, fila de eventos vazia.
+
 ## Testes executados (rodada atual, todos verdes)
 
 ```
@@ -216,6 +267,15 @@ A3 bater-e-sair sem turno infinito OK
 D ferramentas de teste OK
 E dormindo sem masmorra (zZz + mensagem) OK
 F toast sem bloquear movimentação OK
+
+$ node tests/integration-tabs.mjs
+E1 adoção sem recursão OK
+E2 ação após adoção OK (sincroniza A->B e B->A)
+E3 resposta única OK
+E4 vitória fatal OK (wins=1 coins=112)
+E5 aba antiga OK (rev estável)
+E6 log espelhado OK
+INTEGRATION-TABS OK cenários E1-E6
 ```
 
 Publicado verificado a cada rodada: Pages servindo a versão nova (não só workflow
@@ -229,9 +289,14 @@ verde), conferindo CACHE e marcadores no código servido.
   que um não apaga o cache do outro).
 - **Aparelho real:** roteiro manual 6/6 aprovado pelo dono no Motorola (seção 11),
   incluindo ferramentas, sono, toast, batalha retomando após a v16, vitória fatal
-  e offline. Não testado: sono de 10 minutos em tempo real de ponta a ponta.
+  e offline. Validação manual em duas abas reais aprovada pelo dono na v17
+  (seção 13). A correção do log (v18) foi verificada no Pages servido e no
+  harness E6; reteste manual do log espelhado nas duas abas ainda não registrado.
+  Não testado: sono de 10 minutos em tempo real de ponta a ponta.
 - **Navegador automatizado:** não há Chromium/Playwright neste ambiente; integração
   foi via `app.js` real em Node com DOM/timers controlados, não clique real.
+  O harness de duas instâncias simula a semântica de `storage`, não substitui
+  duas abas reais — essa parte foi coberta manualmente pelo dono (seção 13).
 - HP negativo exibido no último pixel do inimigo (cosmético, relatado pelo dono).
 - Evoluções sem sprite próprio (sprite base escalado); poses de cuidado estáticas;
   Tamer ainda desenhado por código (bonequinho amarelo); baú aberto procedural;
@@ -239,7 +304,9 @@ verde), conferindo CACHE e marcadores no código servido.
 
 ## Pendências e decisões
 
-1. **Fase 0:** decisão de aprovação do proprietário após esta auditoria. Não declarada aprovada.
+1. **Fase 0:** aguardando decisão formal do proprietário após esta auditoria.
+   Correção de concorrência aprovada na revisão estática/automatizada e na
+   validação manual em duas abas pelo dono; Fase 0 **não** declarada aprovada.
 2. **Fase 1A (mundo vivo):** não iniciada; pré-condições e especificação já registradas
    (inimigos em tempo real, parceiro seguindo, pausas corretas, save compatível).
 3. **Promoção ao principal:** nada foi transferido ao `lrfsantos/tamadatchi`; fluxo
