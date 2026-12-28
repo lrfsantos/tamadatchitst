@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v24/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v25/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v24");
+  const testCache = stores.get("umbra-pals-test-v25");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=24", "js/sprites.js?v=24", "js/rules.js?v=24",
-                   "js/art.js?v=24", "js/data.js?v=24", "js/dungeon.js?v=24", "style.css?v=24",
+  for (const a of ["index.html", "js/app.js?v=25", "js/sprites.js?v=25", "js/rules.js?v=25",
+                   "js/art.js?v=25", "js/data.js?v=25", "js/dungeon.js?v=25", "style.css?v=25",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -271,7 +271,7 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(html, /id="sleep-zzz"/, "zZz sobre o monstro no HTML");
   assert.match(css, /@keyframes zzz-float/, "animação zZz no CSS");
   assert.match(app, /name === "dungeon" && S && isSleeping\(S\)/, "aba Masmorra barrada dormindo");
-  assert.match(app, /preciso acordar para me mover/, "mensagem clara ao tentar explorar dormindo");
+  assert.match(app, /estou dormindo\. Toque em Acordar/, "mensagem clara ao tentar explorar dormindo");
   assert.match(app, /data-action="play"\], \[data-action="train"\], \[data-action="feed"\], \[data-action="bath"\], \[data-action="clean"\]/, "cuidados desabilitados dormindo");
   assert.match(app, /care = \{[\s\S]*play\(\) \{\s*if \(isSleeping\(S\)\)/, "brincar bloqueado na ação");
   assert.match(app, /train\(\) \{\s*if \(isSleeping\(S\)\)/, "treinar bloqueado na ação");
@@ -290,4 +290,30 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(toastRule, /top:/, "toast no topo, longe das setas");
   assert.doesNotMatch(toastRule, /bottom:/, "toast fora da área dos controles");
   console.log("F toast sem bloquear movimentação OK");
+}
+
+// G) Balão passageiro + carinho: fala em reação/ação/necessidade e some;
+// tocar no bichinho dá mini bônus de vínculo com limite anti-farm.
+{
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  assert.match(html, /id="speech" class="speech" aria-live="polite" aria-hidden="true"><\/div>/,
+    "balão começa escondido, sem texto constante");
+  assert.match(css, /\.speech\{[^}]*opacity:0/, "balão invisível por padrão");
+  assert.match(css, /\.speech\.show\{opacity:1\}/, "balão só aparece com .show");
+  assert.match(app, /speechTimer = setTimeout\(\(\) => \{\s*el\.classList\.remove\("show"\)/,
+    "balão some sozinho após alguns segundos");
+  assert.ok(!app.includes("A gente vai explorar hoje?"), "sem convite de masmorra em loop");
+  for (const k of ["greet","feed","play","bath","clean_done","train_good","need_hunger","pet"])
+    assert.match(app, new RegExp(`${k}: \\[`), `frases variadas: ${k}`);
+  assert.match(app, /function nudgeNeeds\(\)/, "necessidade baixa avisa");
+  assert.match(app, /90000/, "aviso de necessidade com pausa longa");
+  assert.match(html, /Toque nele para fazer carinho/, "carinho anunciado no canvas");
+  assert.match(app, /function petMonster\(/, "carinho implementado");
+  assert.match(app, /S\.pet\.count < 5/, "anti-farm: bônus no máximo 5x/dia");
+  assert.match(app, /now - lastPetBonusAt >= 4000/, "anti-farm: 4s entre bônus");
+  assert.match(app, /S\.bond = clamp\(S\.bond \+ 1\)/, "carinho sobe vínculo");
+  assert.match(app, /burst\("heart", bonus \? 14 : 6, x, y\)/, "coração no ponto do toque");
+  console.log("G balão passageiro + carinho OK");
 }

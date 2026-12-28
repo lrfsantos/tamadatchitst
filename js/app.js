@@ -1,14 +1,14 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=24";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=24";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=24";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=25";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=25";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=25";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js?v=24";
+} from "./rules.js?v=25";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -78,7 +78,7 @@ function newGame(lineId, name) {
     inv: { fruta: 3, pocao: 2 },
     floor: 1, wins: 0, chestsOpened: 0,
     sleep: null, lastSeenAt: Date.now(), dungeonRun: null, battleRun: null,
-    logs: { dungeon: [], battle: [] },
+    logs: { dungeon: [], battle: [] }, pet: { day: "", count: 0 },
   };
 }
 /* Outra aba/instância do jogo aberta (comum no celular) salvava a cada
@@ -107,6 +107,7 @@ function adoptStored(stored) {
   if (!("sleep" in S)) S.sleep = null;
   if (!("dungeonRun" in S)) S.dungeonRun = null;
   if (!("battleRun" in S)) S.battleRun = null;
+  if (!S.pet || typeof S.pet !== "object") S.pet = { day: "", count: 0 };
   normalizeLogs(S);
   const restored = restoreDungeonRun(S.dungeonRun);
   dungeon = restored ? restored.dungeon : null;
@@ -114,7 +115,7 @@ function adoptStored(stored) {
   enemyArts = dungeon ? dungeon.enemies.map(e => e.kind) : [];
   inBattle = false; battle = null;
   $("#battle-modal").classList.add("hidden");
-  showGame();
+  showGame(false);
   renderLogs();
   const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
   if (savedBattle) { switchTab("dungeon"); startBattle(savedBattle.foe, savedBattle); }
@@ -167,6 +168,7 @@ function load() {
     if (!("sleep" in s)) s.sleep = null;
     if (!("dungeonRun" in s)) s.dungeonRun = null;
     if (!("battleRun" in s)) s.battleRun = null;
+    if (!s.pet || typeof s.pet !== "object") s.pet = { day: "", count: 0 };
     normalizeLogs(s);
     // tempo com o jogo fechado: necessidades congeladas (OFFLINE_RATE),
     // mas o sono completa; save antigo sem lastSeenAt não é punido
@@ -181,7 +183,84 @@ function toast(msg) {
   const el = $("#toast"); el.textContent = msg; el.classList.remove("hidden");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
 }
-function say(msg) { $("#speech").textContent = msg; }
+/* Balão passageiro: só aparece em reação/ação/necessidade, fala e some,
+   deixando apreciar a arte, o fundo e as estrelas. Sem convite em loop. */
+const PHRASES = {
+  greet: ["Oi! Que bom te ver.", "Olá! Dormiu bem?", "Oi! O céu está bonito hoje.", "Que bom que você voltou!", "Oi! Senti sua falta.", "Olá! Vamos cuidar de mim?"],
+  feed: ["Nhac! Obrigado!", "Mmm… que gostoso!", "Nhac, nhac… adoro!", "Barriga feliz!", "Obrigado! Estava com fome.", "Que delícia! Tem mais depois?"],
+  feed_cake: ["BOLO ESTELAR! Melhor dia!", "Bolo! Bolo! Bolo!", "Mmm… sabor de estrela!", "Esse bolo brilha de gostoso!"],
+  feed_full: ["Estou cheio… guarda pra depois?", "Ufa… não cabe mais nada.", "Barriga cheia, obrigado!", "Depois eu como, prometo."],
+  feed_none: ["Não tem comida na mochila…", "A mochila está vazia de comida.", "Tem alguma frutinha aí?"],
+  poop: ["Ops… fiz cocô. Limpa pra mim?", "Desculpa… sujou aqui.", "Eca… pode limpar, por favor?", "Fiz cocô. Foi mal!"],
+  play: ["De novo, de novo!", "Haha! Adoro brincar!", "Mais uma vez, vai!", "Que divertido!", "Pula, pula, pula!", "Você brinca muito bem!"],
+  play_toy: ["O novelo infinito nunca acaba!", "Novelo! Meu favorito!", "Rola, rola, rola…", "Esse novelo é mágico!"],
+  play_tired: ["Tô exausto… preciso descansar.", "Sem fôlego… um cochilo?", "Cansado demais pra brincar agora."],
+  sleep_start: ["Vou dormir 10 minutinhos… zZ", "Boa noite… me acorda se precisar.", "Cochilo agora. zZz", "Olhos pesando… até já."],
+  wake_early: ["Acordei! Já deu pra recuperar um pouco.", "Oi de novo! Cochilo bom.", "Acordei… ainda meio sonolento.", "Pronto, voltei!"],
+  wake_full: ["Acordei! Cochilo completo, energia de volta!", "Energia total! Que sono bom!", "Acordei novinho em folha!", "Dormi tudo! Pronto pra tudo!"],
+  sleep_blocked: ["ZzZ… estou dormindo.", "ZzZ… depois do cochilo.", "ZzZ… me acorda se precisar.", "ZzZ… só mais um pouquinho."],
+  bath: ["Espuma! Bolhas! Adoro banho!", "Bolhas por todo lado!", "Que banho gostoso!", "Plim, plim… limpinho!", "Água quentinha, que delícia!"],
+  bath_clean: ["Já estou limpinho e cheiroso!", "Banho de novo? Já estou limpo!", "Cheiroso que só eu!"],
+  clean_done: ["Obrigado! Agora sim, cheiroso de novo.", "Lar limpinho, coração feliz!", "Obrigado por limpar!", "Agora sim, tudo cheiroso!"],
+  clean_none: ["Está tudo limpinho por aqui!", "Nada pra limpar, está tudo bem!", "O chão está brilhando!"],
+  clean_want_bath: ["O chão está limpo… mas eu queria um banho.", "Limpar não precisa… banho, sim!", "Que tal um banho em vez disso?"],
+  train_tired: ["Sem energia pra treinar. Descanso ou elixir?", "Cansado demais pra treinar agora.", "Primeiro descanso, depois treino."],
+  train_hungry: ["Barriga vazia não treina ninguém…", "Com fome não dá pra treinar.", "Um lanchinho antes do treino?"],
+  train_good: ["Bom treino! Estou mais forte!", "Isso! Senti a força crescer!", "Treino feito! Ufa!", "Cada dia mais forte!"],
+  train_perfect: ["PERFEITO! Que treino!", "Acertei em cheio! Estou voando!", "Treino perfeito! Obrigado!"],
+  train_miss: ["Errei… mas valeu o esforço.", "Quase! Na próxima eu acerto.", "Ops… tenta de novo comigo?"],
+  item_potion: ["Aaaah, melhorou.", "Poção boa… obrigado!", "Já estou me sentindo melhor."],
+  item_elixir: ["Energia total!", "Uau! Energia de sobra!", "Elixir poderoso! Obrigado!"],
+  need_hunger: ["Minha barriga está roncando…", "Estou com fome… tem comida?", "Fome… uma frutinha cairia bem."],
+  need_happy: ["Estou meio tristinho… brinca comigo?", "Preciso de um carinho…", "Que tal brincarmos um pouco?"],
+  need_energy: ["Estou ficando com sono…", "Energia acabando… um descanso?", "Olhos pesando por aqui…"],
+  need_clean: ["Estou me sentindo sujinho…", "Um banho cairia bem…", "Eca, preciso me limpar."],
+  need_poop: ["Tem cocô aqui… limpa pra mim?", "O cheiro está ruim… pode limpar?"],
+  levelup: ["Subi de nível! Estou mais forte!", "Nível novo! Obrigado por cuidar de mim!", "Cresci um pouquinho!"],
+  pet: ["Hehe… carinho bom!", "Mmm… adoro carinho!", "Isso, aí mesmo!", "Ronron… digo, obrigado!", "Carinho é meu favorito!", "Hehe, faz cócegas!", "Te amo também!", "Mais um pouquinho?"],
+  pet_enough: ["Hehe, já ganhei carinho bastante hoje!", "Obrigado! Agora deixa eu apreciar as estrelas.", "Carinho guardado no coração!"],
+};
+let speechTimer = null, lastPhrase = {};
+function say(msg, secs = 4.2) {
+  const el = $("#speech");
+  el.textContent = msg;
+  el.classList.add("show");
+  el.setAttribute("aria-hidden", "false");
+  clearTimeout(speechTimer);
+  speechTimer = setTimeout(() => {
+    el.classList.remove("show");
+    el.setAttribute("aria-hidden", "true");
+  }, secs * 1000);
+}
+function sayPhrase(key, secs) {
+  const list = PHRASES[key] || [];
+  if (!list.length) return;
+  let i = Math.floor(Math.random() * list.length);
+  if (list.length > 1 && i === lastPhrase[key]) i = (i + 1) % list.length;
+  lastPhrase[key] = i;
+  say(list[i], secs);
+}
+/* Necessidade baixa fala uma vez, com pausa longa entre avisos do mesmo
+   tipo — nada de balão constante. Só no lar e acordado. */
+const needNudgeAt = {};
+function nudgeNeeds() {
+  if (!S || isSleeping(S)) return;
+  if ($("#tab-home").classList.contains("hidden")) return;
+  if ($("#speech").classList.contains("show")) return;
+  const now = Date.now();
+  const checks = [
+    ["need_poop", S.poops >= 2], ["need_hunger", S.hunger < 22],
+    ["need_energy", S.energy < 18], ["need_clean", S.clean < 22],
+    ["need_happy", S.happy < 22],
+  ];
+  for (const [key, low] of checks) {
+    if (low && now - (needNudgeAt[key] || 0) > 90000) {
+      needNudgeAt[key] = now;
+      sayPhrase(key);
+      return;
+    }
+  }
+}
 let lastSleepNudge = 0;
 // Dormindo não explora: fica no lar, zZz balança e a mensagem diz o que fazer.
 function blockedBySleep() {
@@ -189,17 +268,43 @@ function blockedBySleep() {
   const zzz = $("#sleep-zzz");
   if (zzz) { zzz.classList.remove("hidden", "nudge"); void zzz.offsetWidth; zzz.classList.add("nudge"); }
   const mins = Math.max(1, Math.ceil(sleepRemainingMs(S) / 60000));
-  say(`zZz… estou dormindo e preciso acordar para me mover. Toque em Acordar ou espere ${mins} min.`);
+  say(`zZz… estou dormindo. Toque em Acordar ou espere ${mins} min.`, 5);
   toast(`${S.name} está dormindo — acorde ele para explorar a masmorra.`);
   lastSleepNudge = Date.now();
 }
 function setMood(m, secs = 2.5) { mood = m; moodUntil = performance.now() + secs * 1000; }
 function setPose(p, secs = 2.8) { pose = p; poseUntil = performance.now() + secs * 1000; }
-function burst(kind, n = 14) {
+function burst(kind, n = 14, cx = 0.5, cy = 0.48) {
   for (let i = 0; i < n; i++) particles.push({
-    kind, x: rand(0.35, 0.65), y: rand(0.35, 0.6),
+    kind, x: cx + rand(-0.15, 0.15), y: cy + rand(-0.13, 0.12),
     vx: rand(-0.05, 0.05), vy: rand(-0.16, -0.05), life: 1,
   });
+}
+/* Carinho: tocar no bichinho sobe o vínculo um pouquinho, com coração e
+   frase. Anti-farm: bônus no máximo 5x por dia (+1 vínculo e +2
+   felicidade cada), com 4s entre bônus; depois disso só reação. */
+let lastPetBonusAt = 0, lastPetPhraseAt = 0;
+function petMonster(x = 0.5, y = 0.55) {
+  if (!S) return;
+  if (isSleeping(S)) { sayPhrase("sleep_blocked"); return; }
+  const now = Date.now();
+  const day = new Date(now).toDateString();
+  if (!S.pet || typeof S.pet !== "object") S.pet = { day: "", count: 0 };
+  if (S.pet.day !== day) S.pet = { day, count: 0 };
+  const bonus = S.pet.count < 5 && now - lastPetBonusAt >= 4000;
+  setMood("happy", 2.2); setPose("play", 1.2);
+  burst("heart", bonus ? 14 : 6, x, y);
+  if (bonus) {
+    lastPetBonusAt = now; lastPetPhraseAt = now;
+    S.pet.count++;
+    S.bond = clamp(S.bond + 1);
+    S.happy = clamp(S.happy + 2);
+    sayPhrase("pet");
+    save(); render();
+  } else if (now - lastPetPhraseAt > 20000) {
+    lastPetPhraseAt = now;
+    sayPhrase(S.pet.count >= 5 ? "pet_enough" : "pet");
+  }
 }
 
 function gainXp(n) {
@@ -209,7 +314,7 @@ function gainXp(n) {
     S.maxHp += 4; S.hp = Math.min(S.maxHp, S.hp + 10);
     S.atk += 1; S.def += 1; if (S.level % 2 === 0) S.spd += 1;
     toast(`⭐ ${S.name} subiu para o nível ${S.level}!`);
-    burst("star", 20);
+    burst("star", 20); sayPhrase("levelup");
   }
 }
 function canEvolve() {
@@ -315,7 +420,7 @@ function useFromInventory(id) {
   }
   const it = ITEMS[id];
   toast(`${it.name} usado!`);
-  say(id === "elixir" ? "Energia total!" : id === "pocao" ? "Aaaah, melhorou." : "Nhac! Obrigado!");
+  sayPhrase(id === "elixir" ? "item_elixir" : id === "pocao" ? "item_potion" : "feed");
   setMood("happy", 2.5); burst("heart", 10);
   save(); render();
 }
@@ -328,16 +433,16 @@ function useItem(id) {
 }
 const care = {
   feed() {
-    if (isSleeping(S)) return say("ZzZ… estou dormindo. Comida depois do cochilo.");
-    if (S.hunger > 92) return say("Estou cheio… guarda pra depois?");
+    if (isSleeping(S)) return sayPhrase("sleep_blocked");
+    if (S.hunger > 92) return sayPhrase("feed_full");
     const id = S.inv.bolo && S.hunger < 45 ? "bolo" : (S.inv.fruta ? "fruta" : (S.inv.bolo ? "bolo" : null));
-    if (!id) { say("Não tem comida na mochila…"); return toast("Compre Fruta da Penumbra na lojinha (15 moedas)."); }
+    if (!id) { sayPhrase("feed_none"); return toast("Compre Fruta da Penumbra na lojinha (15 moedas)."); }
     useItem(id);
     S.hunger = clamp(S.hunger + (id === "bolo" ? 70 : 45));
     S.happy = clamp(S.happy + (id === "bolo" ? 25 : 8));
     S.bond = clamp(S.bond + 2); S.hp = Math.min(S.maxHp, S.hp + 4);
     setMood("happy", 3.2); setPose("eat", 3.2); burst("heart");
-    say(id === "bolo" ? "BOLO ESTELAR! Melhor dia!" : "Nhac! Obrigado!");
+    sayPhrase(id === "bolo" ? "feed_cake" : "feed");
     if (Math.random() < 0.45 && S.poops < 3) {
       const poopLater = () => {
         if (!S || S.poops >= 3) return;
@@ -346,55 +451,55 @@ const care = {
           return;
         }
         S.poops++; S.clean = clamp(S.clean - 12);
-        say("Ops… fiz cocô. 💩 Limpa pra mim?");
+        sayPhrase("poop");
         save(); render();
       };
       setTimeout(poopLater, 3400);
     }
   },
   play() {
-    if (isSleeping(S)) return say("ZzZ… estou dormindo. Me acorda se precisar.");
-    if (S.energy < 10) return say("Tô exausto… preciso descansar.");
+    if (isSleeping(S)) return sayPhrase("sleep_blocked");
+    if (S.energy < 10) return sayPhrase("play_tired");
     const toy = !!S.inv.novelo;
     S.energy = clamp(S.energy - 12); S.hunger = clamp(S.hunger - 6);
     S.happy = clamp(S.happy + (toy ? 26 : 16));
     S.bond = clamp(S.bond + (toy ? 6 : 4));
     gainXp(4); setMood("happy", 3.5); setPose("play", 3.5); burst("heart", 18);
-    say(toy ? "O novelo infinito nunca acaba!" : "De novo, de novo!");
+    sayPhrase(toy ? "play_toy" : "play");
   },
   rest() {
     if (S.sleep) {
       wakeUp(S);
-      setMood("ok", 2); say("Acordei! Já deu pra recuperar um pouco.");
+      setMood("ok", 2); sayPhrase("wake_early");
       return;
     }
     startSleep(S);
     setMood("sleep", 4);
-    say("Vou dormir 10 minutinhos… me acorda se precisar. zZ");
+    sayPhrase("sleep_start");
   },
   bath() {
-    if (isSleeping(S)) return say("ZzZ… banho depois que eu acordar.");
-    if (S.clean > 94) return say("Já estou limpinho e cheiroso!");
+    if (isSleeping(S)) return sayPhrase("sleep_blocked");
+    if (S.clean > 94) return sayPhrase("bath_clean");
     S.clean = clamp(S.clean + 55); S.happy = clamp(S.happy + 10);
     S.bond = clamp(S.bond + 3); S.energy = clamp(S.energy - 4);
     setMood("happy", 3.5); setPose("bath", 3.5); burst("bubble", 18);
-    say("Espuma! Bolhas! Adoro banho! 🛁");
+    sayPhrase("bath");
   },
   clean() {
-    if (isSleeping(S)) return say("ZzZ… limpeza depois que eu acordar.");
+    if (isSleeping(S)) return sayPhrase("sleep_blocked");
     if (S.poops <= 0) {
-      if (S.clean < 60) return say("O chão está limpo… mas eu queria um banho. 🛁");
-      setPose("clean", 2); return say("Está tudo limpinho por aqui! ✨");
+      if (S.clean < 60) return sayPhrase("clean_want_bath");
+      setPose("clean", 2); return sayPhrase("clean_none");
     }
     S.poops = 0; S.clean = clamp(S.clean + 25);
     S.happy = clamp(S.happy + 8); S.bond = clamp(S.bond + 3);
     setMood("happy", 3); setPose("clean", 3); burst("sparkle", 16);
-    say("Obrigado! Agora sim, cheiroso de novo. ✨");
+    sayPhrase("clean_done");
   },
   train() {
-    if (isSleeping(S)) return say("ZzZ… treino depois do cochilo.");
-    if (S.energy < 18) return say("Sem energia pra treinar. Descanso ou elixir?");
-    if (S.hunger < 15) return say("Barriga vazia não treina ninguém…");
+    if (isSleeping(S)) return sayPhrase("sleep_blocked");
+    if (S.energy < 18) return sayPhrase("train_tired");
+    if (S.hunger < 15) return sayPhrase("train_hungry");
     openTrain();
   },
 };
@@ -435,9 +540,10 @@ function hitTrain() {
   if (result.gain > 0) {
     $("#train-result").textContent = result.gain === 3 ? "🎯 PERFEITO! Atributo +3!" : `Bom treino! Atributo +${result.gain}.`;
     setMood("happy", 3); setPose("train", 3); burst("star", 16);
+    sayPhrase(result.gain === 3 ? "train_perfect" : "train_good");
   } else {
     $("#train-result").textContent = "Errou a zona… mas valeu o esforço (+2 XP).";
-    setMood("sad", 1.6);
+    setMood("sad", 1.6); sayPhrase("train_miss");
   }
   save(); render();
   const id = result.sessionId;
@@ -451,7 +557,7 @@ function evolve(force = false) {
   S.maxHp += 14; S.hp = S.maxHp; S.atk += 4; S.def += 3; S.spd += 2;
   S.happy = 100; S.bond = clamp(S.bond + 10);
   setMood("happy", 5); setPose("evolve", 5); burst("star", 42); burst("heart", 22);
-  say(`Eu era ${before}… agora sou ${species().name}, ${species().title}!`);
+  say(`Eu era ${before}… agora sou ${species().name}, ${species().title}!`, 6);
   toast(`✨ ${before} evoluiu para ${species().name}!`);
   save(); render();
 }
@@ -709,10 +815,10 @@ function applyTab(name) {
   for (const n of SCREENS)
     $(`#tab-${n}`).classList.toggle("hidden", n !== name);
 }
-function showGame() {
+function showGame(greet = true) {
   $("#starter-screen").classList.add("hidden");
   $("#game-screen").classList.remove("hidden");
-  say(`Oi! Sou ${S.name}. A gente vai explorar hoje?`);
+  if (greet) sayPhrase("greet");
   render();
 }
 let starterChoice = LINES[0].id;
@@ -775,7 +881,8 @@ function frame(now) {
     if (now - lastTick >= 1000) {
       lastTick = now;
       const { woke } = applyElapsed(S, Date.now());
-      if (woke) say("Acordei! Cochilo completo, energia de volta!");
+      if (woke) sayPhrase("wake_full");
+      nudgeNeeds();
       save(); render();
     }
     const m = isSleeping(S) ? "sleep"
@@ -856,7 +963,7 @@ const devTools = {
   },
   wake() {
     wakeUp(S); S.energy = 100;
-    setMood("ok", 2); say("Acordei! Energia total!");
+    setMood("ok", 2); sayPhrase("wake_full");
     toast("🧪 Acordado, energia cheia");
   },
   floor() {
@@ -886,6 +993,15 @@ document.querySelectorAll("[data-goto]").forEach(b => b.addEventListener("click"
 document.querySelectorAll("[data-action]").forEach(b =>
   b.addEventListener("click", () => { care[b.dataset.action](); save(); render(); }));
 $("#evolve-btn").addEventListener("click", () => evolve());
+$("#home-canvas").addEventListener("pointerdown", e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  // só no bichinho (centro do palco), não no fundo inteiro
+  if (((x - 0.5) / 0.36) ** 2 + ((y - 0.62) / 0.36) ** 2 <= 1) petMonster(x, y);
+});
+$("#home-canvas").addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); petMonster(); }
+});
 document.querySelectorAll("[data-dev]").forEach(b =>
   b.addEventListener("click", () => {
     if (!S && b.dataset.dev !== "wipe") return;
@@ -935,7 +1051,7 @@ if (S) {
     dungeon = restored.dungeon; player = restored.player;
     enemyArts = dungeon.enemies.map(e => e.kind);
   }
-  showGame();
+  showGame(false);
   renderLogs();
   const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
   if (savedBattle) {
@@ -946,7 +1062,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=24", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=25", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });
