@@ -1,13 +1,13 @@
-// Service worker do ambiente de TESTE — namespace isolado do projeto
-// principal, que divide a mesma origem github.io. Nunca apaga nem lê
-// caches de fora do prefixo "umbra-pals-test-".
+// Service worker do ambiente de TESTE — namespace isolado. Rede-primeiro
+// para código (nunca servir app.js velho com correção nova no servidor);
+// cache só como reserva offline.
 const CACHE_PREFIX = "umbra-pals-test-";
-const CACHE = "umbra-pals-test-v9";
+const CACHE = "umbra-pals-test-v10";
 const ASSETS = [
-  ".", "index.html", "style.css", "manifest.webmanifest",
+  ".", "index.html", "style.css?v=10", "manifest.webmanifest",
   "icon.svg",
-  "js/app.js", "js/data.js", "js/art.js", "js/sprites.js",
-  "js/dungeon.js", "js/rules.js",
+  "js/app.js?v=10", "js/data.js?v=10", "js/art.js?v=10", "js/sprites.js?v=10",
+  "js/dungeon.js?v=10", "js/rules.js?v=10",
 ];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -23,15 +23,22 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
+  const url = new URL(e.request.url);
+  const code = e.request.mode === "navigate" || /\.(?:html|js|css|webmanifest)$/.test(url.pathname);
   e.respondWith(
-    caches.open(CACHE).then(cache =>
-      cache.match(e.request, { ignoreSearch: true }).then(hit =>
-        hit || fetch(e.request).then(res => {
-          const copy = res.clone();
-          cache.put(e.request, copy);
+    caches.open(CACHE).then(async cache => {
+      if (code) {
+        try {
+          const res = await fetch(e.request, { cache: "no-store" });
+          cache.put(e.request, res.clone());
           return res;
-        }).catch(() => cache.match("index.html"))
-      )
-    )
+        } catch { return (await cache.match(e.request, { ignoreSearch: true })) || cache.match("index.html"); }
+      }
+      const hit = await cache.match(e.request, { ignoreSearch: true });
+      if (hit) return hit;
+      const res = await fetch(e.request);
+      cache.put(e.request, res.clone());
+      return res;
+    })
   );
 });

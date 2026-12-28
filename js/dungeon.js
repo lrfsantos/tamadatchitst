@@ -1,5 +1,5 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { drawMonster, drawSprite, OW_BY_KIND, OW_BY_ENEMY } from "./art.js";
+import { drawMonster, drawSprite, OW_BY_KIND, OW_BY_ENEMY } from "./art.js?v=10";
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -67,9 +67,9 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
   // chão
   for (let y = 0; y < d.H; y++) for (let x = 0; x < d.W; x++) {
     if (d.grid[y][x] !== TILE.FLOOR) continue;
-    ctx.fillStyle = (x + y) % 2 ? "#2a2450" : "#251f47";
+    ctx.fillStyle = (x + y) % 2 ? "#4a4478" : "#403a6b";
     ctx.fillRect(X(x), Y(y), tw + 1, th + 1);
-    ctx.fillStyle = "rgba(255,255,255,.045)";
+    ctx.strokeStyle = "rgba(190,180,255,.35)"; ctx.lineWidth = 1; ctx.strokeRect(X(x)+.5, Y(y)+.5, tw, th); ctx.fillStyle = "rgba(255,255,255,.10)";
     ctx.fillRect(X(x), Y(y), tw + 1, 2);
   }
   // portal de saída
@@ -112,15 +112,15 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
       if (d.grid[y][x] !== TILE.WALL) continue;
       const front = y + 1 < d.H && d.grid[y + 1][x] === TILE.FLOOR;
       const px = X(x), py = Y(y);
-      ctx.fillStyle = "#17142c"; ctx.fillRect(px, py, tw + 1, th + 1);
+      ctx.fillStyle = "#07060f"; ctx.fillRect(px, py, tw + 1, th + 1);
       if (front) {
-        ctx.fillStyle = "#3a2f73"; ctx.fillRect(px, py + th - wallH, tw + 1, wallH); // face
-        ctx.fillStyle = "#4a3d8f"; ctx.fillRect(px, py + th - wallH, tw + 1, 5);      // topo
+        ctx.fillStyle = "#14102a"; ctx.fillRect(px, py + th - wallH, tw + 1, wallH); // face
+        ctx.fillStyle = "#8f7fe8"; ctx.fillRect(px, py + th - wallH, tw + 1, 4);      // topo
         ctx.fillStyle = "rgba(0,0,0,.28)";
         ctx.fillRect(px, py + th - wallH * 0.45, tw + 1, 2);
         ctx.fillRect(px + ((x * 7) % 3) * tw / 3, py + th - wallH, 2, wallH);
       } else {
-        ctx.fillStyle = "#1e1a3d"; ctx.fillRect(px, py, tw + 1, th + 1);
+        ctx.fillStyle = "#0b0918"; ctx.fillRect(px, py, tw + 1, th + 1);
       }
     }
   };

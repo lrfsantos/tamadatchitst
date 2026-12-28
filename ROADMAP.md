@@ -39,6 +39,11 @@ recrutar e colecionar > evoluir ou renascer mais forte.
 
 ## Fase 1 — Mundo vivo
 
+- **Tiles de masmorra da IA de arte (pedido do dono, 27/12/2026):** pedir
+  tiles de parede e chão (e variações por tema) para montar os mapas com
+  tiles de verdade, parede e chão inconfundíveis. Até lá, contraste
+  reforçado no desenho por código.
+
 **Pronta quando:** a masmorra reage sem o jogador tocar, e dá para ir e voltar.
 
 - **Prioridade percebida no teste do dono (27/12/2026): inimigos em tempo

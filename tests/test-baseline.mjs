@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v9/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v10/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -124,7 +124,7 @@ const reload = (battle, d) =>
     stores.set(n, new Map([["index.html", `de:${n}`]]));
   const handlers = {};
   const sandbox = {
-    console,
+    console, URL,
     fetch: async () => { throw new Error("offline"); },
     caches: {
       open: async name => { if (!stores.has(name)) stores.set(name, new Map()); return mkCache(name); },
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v9");
+  const testCache = stores.get("umbra-pals-test-v10");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js", "js/sprites.js", "js/rules.js",
-                   "js/art.js", "js/data.js", "js/dungeon.js", "style.css",
+  for (const a of ["index.html", "js/app.js?v=10", "js/sprites.js?v=10", "js/rules.js?v=10",
+                   "js/art.js?v=10", "js/data.js?v=10", "js/dungeon.js?v=10", "style.css?v=10",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -157,11 +157,11 @@ const reload = (battle, d) =>
   assert.equal(stores.get("umbra-pals-v8").get("index.html"), "de:umbra-pals-v8");
   // offline depois da instalação: responde do próprio cache
   let responded;
-  handlers.fetch({ request: { method: "GET", url: "index.html" },
+  handlers.fetch({ request: { method: "GET", url: "https://lrfsantos.github.io/tamadatchitst/index.html", mode: "navigate" },
     respondWith: p => { responded = p; } });
   assert.equal(await responded, "asset:index.html", "offline serve do cache de teste");
   // navegação offline sem hit cai para o index do próprio cache
-  handlers.fetch({ request: { method: "GET", url: "rota-qualquer" },
+  handlers.fetch({ request: { method: "GET", url: "https://lrfsantos.github.io/tamadatchitst/rota-qualquer", mode: "navigate" },
     respondWith: p => { responded = p; } });
   assert.equal(await responded, "asset:index.html");
   console.log("C service worker isolado OK (simulação)");

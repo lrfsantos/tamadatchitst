@@ -1,14 +1,14 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=10";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=10";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=10";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js";
+} from "./rules.js?v=10";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -475,7 +475,7 @@ function startBattle(foe, saved = null) {
     // resposta pendente executa uma vez antes de liberar os controles.
     if (battle.hp <= 0) endBattle("win");
     else if (S.hp <= 0) endBattle("lose");
-    else if (battle.phase === "enemy-pending") setTimeout(foeTurn, 650);
+    else if (battle.phase === "enemy-pending") setTimeout(foeTurn, 350);
     else if (battle.phase === "flee-pending") setTimeout(() => endBattle("flee"), 500);
   }
 }
@@ -525,7 +525,8 @@ function foeTurn() {
 }
 function battleAction(action) {
   if (!battle || battle.busy || battle.phase !== "player") return;
-  battle.busy = true; renderBattle();
+  battle.busy = true;
+  setBattlePhase(battle, "enemy-pending"); save(); renderBattle();
   const after = () => { setBattlePhase(battle, "enemy-pending"); save(); setTimeout(foeTurn, 650); };
   const invalid = msg => { blog(msg); setBattlePhase(battle, "player"); renderBattle(); save(); };
   if (action === "attack" || action === "skill") {
@@ -743,5 +744,8 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=10", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
+
+window.addEventListener("pagehide", () => { if (S) save(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && S) save(); });

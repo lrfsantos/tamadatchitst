@@ -630,3 +630,17 @@ ataque -> save -> reload -> ataque extra bloqueado -> resposta inimiga,
 repetido 3 ciclos. Para o dono testar a correção no aparelho, é preciso
 merge da branch na main do teste (decisão do dono/auditoria) — Fase 0 não
 declarada aprovada.
+
+## Turno infinito no aparelho + contraste parede/chão (27/12/2026, noite)
+
+- Dono reproduziu no Motorola mesmo após merge v9: bater e sair devolvia o
+  turno. Causa: service worker antigo cache-first + cache HTTP do sw.js
+  segurando código velho no Brave; a correção existia no servidor, não no
+  aparelho.
+- Correção na marra: SW rede-primeiro para código (cache só offline),
+  CACHE umbra-pals-test-v10, assets versionados ?v=10, registro do SW com
+  updateViaCache none + update(), fase enemy-pending gravada antes do dano,
+  save em pagehide/visibilitychange, resposta pendente retomada em 350ms.
+- Parede x chão: chão mais claro com grade, parede quase preta com topo
+  claro. Tiles da IA de arte registrados no ROADMAP.
+- Testes: test-baseline, fase0, smoke e node --check verdes.
