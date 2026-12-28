@@ -1,14 +1,14 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=13";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=13";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=13";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=14";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=14";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=14";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js?v=13";
+} from "./rules.js?v=14";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -69,6 +69,17 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
 }
 function say(msg) { $("#speech").textContent = msg; }
+let lastSleepNudge = 0;
+// Dormindo não explora: fica no lar, zZz balança e a mensagem diz o que fazer.
+function blockedBySleep() {
+  applyTab("home");
+  const zzz = $("#sleep-zzz");
+  if (zzz) { zzz.classList.remove("hidden", "nudge"); void zzz.offsetWidth; zzz.classList.add("nudge"); }
+  const mins = Math.max(1, Math.ceil(sleepRemainingMs(S) / 60000));
+  say(`zZz… estou dormindo e preciso acordar para me mover. Toque em Acordar ou espere ${mins} min.`);
+  toast(`${S.name} está dormindo — acorde ele para explorar a masmorra.`);
+  lastSleepNudge = Date.now();
+}
 function setMood(m, secs = 2.5) { mood = m; moodUntil = performance.now() + secs * 1000; }
 function setPose(p, secs = 2.8) { pose = p; poseUntil = performance.now() + secs * 1000; }
 function burst(kind, n = 14) {
@@ -146,6 +157,8 @@ function render() {
     : "<span>🌙</span>Descansar";
   document.querySelectorAll('[data-action="play"], [data-action="train"]')
     .forEach(b => { b.disabled = sleeping; });
+  const zzz = $("#sleep-zzz");
+  if (zzz) zzz.classList.toggle("hidden", !sleeping);
   const devInfo = $("#dev-info");
   if (devInfo) devInfo.textContent =
     `🪙 ${S.coins} · ❤️ ${Math.ceil(S.hp)}/${S.maxHp} · ⚡ ${Math.round(S.energy)} · Nv. ${S.level} (XP ${S.xp}/${xpNeed(S.level)}) · estágio ${S.stage + 1}/3 · andar ${S.floor}${isSleeping(S) ? " · dormindo" : ""}`;
@@ -374,7 +387,7 @@ function startFloor() {
   save(); updateHud(); updateDungeonButton();
 }
 function enterDungeon() {
-  if (isSleeping(S)) { toast("Seu monstro está dormindo — acorde ele ou espere o cochilo acabar."); return; }
+  if (isSleeping(S)) { blockedBySleep(); return; }
   // andar aberto com portal já resgatado: tentar descer (sem repetir bônus)
   if (dungeon && dungeon.portalClaimed) {
     const gate = canEnterFreshFloor(S);
@@ -402,7 +415,11 @@ function leaveDungeon(msg) {
   switchTab("home"); render();
 }
 function move(dx, dy) {
-  if (!dungeon || inBattle || (S && isSleeping(S))) return;
+  if (!dungeon || inBattle) return;
+  if (S && isSleeping(S)) {
+    if (Date.now() - lastSleepNudge > 2500) blockedBySleep();
+    return;
+  }
   const nx = player.x + dx, ny = player.y + dy;
   if (!isWalkable(dungeon, nx, ny)) return;
   player.x = nx; player.y = ny;
@@ -562,6 +579,10 @@ function battleAction(action) {
 /* ---------- telas / abas ---------- */
 const SCREENS = ["home", "dungeon", "shop", "menu", "status", "story", "settings", "dev"];
 function switchTab(name) {
+  if (name === "dungeon" && S && isSleeping(S) && !inBattle) { blockedBySleep(); return; }
+  applyTab(name);
+}
+function applyTab(name) {
   const navName = ["status", "story", "settings", "dev"].includes(name) ? "menu" : name;
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === navName));
   for (const n of SCREENS)
@@ -796,7 +817,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=13", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=14", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });

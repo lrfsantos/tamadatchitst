@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v13/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v14/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v13");
+  const testCache = stores.get("umbra-pals-test-v14");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=13", "js/sprites.js?v=13", "js/rules.js?v=13",
-                   "js/art.js?v=13", "js/data.js?v=13", "js/dungeon.js?v=13", "style.css?v=13",
+  for (const a of ["index.html", "js/app.js?v=14", "js/sprites.js?v=14", "js/rules.js?v=14",
+                   "js/art.js?v=14", "js/data.js?v=14", "js/dungeon.js?v=14", "style.css?v=14",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -260,4 +260,20 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(app, /S\.coins \+= 1000/, "+1000 moedas");
   assert.match(app, /"dev"\]/, "tela dev registrada");
   console.log("D ferramentas de teste OK");
+}
+
+// E) Dormindo não abre a masmorra: aba bloqueada com zZz + mensagem,
+// treinar/brincar continuam bloqueados.
+{
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  assert.match(html, /id="sleep-zzz"/, "zZz sobre o monstro no HTML");
+  assert.match(css, /@keyframes zzz-float/, "animação zZz no CSS");
+  assert.match(app, /name === "dungeon" && S && isSleeping\(S\)/, "aba Masmorra barrada dormindo");
+  assert.match(app, /preciso acordar para me mover/, "mensagem clara ao tentar explorar dormindo");
+  assert.match(app, /data-action="play"\], \[data-action="train"\]/, "brincar/treinar desabilitados dormindo");
+  assert.match(app, /care = \{[\s\S]*play\(\) \{\s*if \(isSleeping\(S\)\)/, "brincar bloqueado na ação");
+  assert.match(app, /train\(\) \{\s*if \(isSleeping\(S\)\)/, "treinar bloqueado na ação");
+  console.log("E dormindo sem masmorra (zZz + mensagem) OK");
 }
