@@ -28,7 +28,7 @@ recrutar e colecionar > evoluir ou renascer mais forte.
 ## Agora (antes de qualquer fase)
 
 - Desenvolvimento e auditoria acontecem no repositório de teste
-  `tamadatchitst`, branch `fix/test-baseline` (endereço de teste próprio,
+  `tamadatchitst`, branch `main` (endereço de teste próprio,
   save separado), antes de qualquer promoção ao projeto principal
   `tamadatchi`. Nada entra no principal sem auditoria independente e
   aprovação do dono.
@@ -39,10 +39,10 @@ recrutar e colecionar > evoluir ou renascer mais forte.
 
 ## Fase 1 — Mundo vivo
 
-- **Tiles de masmorra da IA de arte (pedido do dono, 27/12/2026):** pedir
-  tiles de parede e chão (e variações por tema) para montar os mapas com
-  tiles de verdade, parede e chão inconfundíveis. Até lá, contraste
-  reforçado no desenho por código.
+- **Tiles de masmorra da IA de arte (pedido do dono, 27/12/2026):** tiles
+  básicos já integrados na v11 (chão, parede, canto, porta, escadas, portal).
+  Restam variações por tema e o segundo lote (água, lava, grama, ponte,
+  baú aberto, armadilha, restauração, tocha).
 
 **Pronta quando:** a masmorra reage sem o jogador tocar, e dá para ir e voltar.
 

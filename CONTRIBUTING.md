@@ -12,7 +12,8 @@ a partir deste repositório. Para não quebrar o jogo nem o trabalho dos outros:
 1. Leia o [README.md](README.md) (visão, estrutura e roadmap).
 2. Rode o jogo localmente: `python3 -m http.server 8000` → `http://localhost:8000`.
 3. Rode os testes: `node tests/smoke.mjs`, `node tests/fase0.mjs` e
-   `node tests/test-baseline.mjs` (precisam passar antes e depois).
+   `node tests/test-baseline.mjs` e `node tests/integration-battle.mjs`
+   (precisam passar antes e depois).
 
 ## Regras do projeto
 
@@ -27,7 +28,7 @@ a partir deste repositório. Para não quebrar o jogo nem o trabalho dos outros:
   projeto principal — nunca importar o save de produção).
   Se mudar o formato, migre o save antigo em vez de apagar o progresso do jogador.
 - **Service worker isolado:** o cache usa o namespace `umbra-pals-test-`
-  (ex.: `umbra-pals-test-v9`). Ao publicar, suba a versão dentro desse
+  (ex.: `umbra-pals-test-v16`). Ao publicar, suba a versão dentro desse
   namespace. A limpeza só apaga caches `umbra-pals-test-*` antigos — nunca
   caches do projeto principal, que divide a mesma origem `github.io`.
 - **Premium sem pagamento real** até o dono decidir: a vitrine é só visual.

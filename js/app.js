@@ -1,14 +1,14 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=15";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=15";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=15";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=16";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=16";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=16";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js?v=15";
+} from "./rules.js?v=16";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -39,9 +39,58 @@ function newGame(lineId, name) {
     sleep: null, lastSeenAt: Date.now(), dungeonRun: null, battleRun: null,
   };
 }
+/* Outra aba/instância do jogo aberta (comum no celular) salvava a cada
+   segundo por cima do estado novo e apagava o battleRun: a batalha
+   "cancelava" ao sair e voltar. Cada save leva revisão + instância;
+   quem está velho adota o estado novo em vez de sobrescrever. */
+const INSTANCE_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+let lastRev = 0, adopting = false;
+function peekStored() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    const s = raw ? JSON.parse(raw) : null;
+    return (s && LINES.some(l => l.id === s.lineId)) ? s : null;
+  } catch { return null; }
+}
+function newerFromOther(stored) {
+  return !!(stored && stored._instance && stored._instance !== INSTANCE_ID &&
+    (stored._rev || 0) > lastRev);
+}
+function adoptStored(stored) {
+  adopting = true;
+  S = stored; lastRev = stored._rev || 0;
+  if (typeof S.clean !== "number") S.clean = 85;
+  if (typeof S.poops !== "number") S.poops = 0;
+  if (!("sleep" in S)) S.sleep = null;
+  if (!("dungeonRun" in S)) S.dungeonRun = null;
+  if (!("battleRun" in S)) S.battleRun = null;
+  const restored = restoreDungeonRun(S.dungeonRun);
+  dungeon = restored ? restored.dungeon : null;
+  player = restored ? restored.player : null;
+  enemyArts = dungeon ? dungeon.enemies.map(e => e.kind) : [];
+  inBattle = false; battle = null;
+  $("#battle-modal").classList.add("hidden");
+  showGame();
+  const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
+  if (savedBattle) { switchTab("dungeon"); startBattle(savedBattle.foe, savedBattle); }
+  else render();
+  adopting = false;
+}
+function syncFromStorage() {
+  if (!S || adopting) return;
+  const stored = peekStored();
+  if (newerFromOther(stored)) adoptStored(stored);
+}
 function save() {
-  if (S && dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
-  if (S) S.battleRun = (inBattle && battle && dungeon) ? serializeBattle(battle, dungeon) : null;
+  if (!S) return;
+  if (!adopting) {
+    const stored = peekStored();
+    if (newerFromOther(stored)) { adoptStored(stored); return; }
+  }
+  if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
+  S.battleRun = (inBattle && battle && dungeon) ? serializeBattle(battle, dungeon) : null;
+  lastRev = Math.max(lastRev, S._rev || 0) + 1;
+  S._rev = lastRev; S._instance = INSTANCE_ID; S._savedAt = Date.now();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch {}
 }
 function load() {
@@ -59,6 +108,7 @@ function load() {
     // tempo com o jogo fechado: necessidades congeladas (OFFLINE_RATE),
     // mas o sono completa; save antigo sem lastSeenAt não é punido
     applyElapsed(s, Date.now(), Math.random, { offline: true });
+    lastRev = s._rev || 0;
     return s;
   } catch { return null; }
 }
@@ -546,8 +596,11 @@ function foeTurn() {
 }
 function battleAction(action) {
   if (!battle || battle.busy || battle.phase !== "player") return;
+  const mine = battle;
   battle.busy = true;
-  setBattlePhase(battle, "enemy-pending"); save(); renderBattle();
+  setBattlePhase(battle, "enemy-pending"); save();
+  if (battle !== mine) return; // outra instância avançou: estado adotado, sem golpe extra
+  renderBattle();
   const after = () => { setBattlePhase(battle, "enemy-pending"); save(); setTimeout(foeTurn, 650); };
   const invalid = msg => { blog(msg); setBattlePhase(battle, "player"); renderBattle(); save(); };
   if (action === "attack" || action === "skill") {
@@ -817,8 +870,13 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=15", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=16", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden && S) save(); });
+window.addEventListener("pageshow", syncFromStorage);
+window.addEventListener("storage", e => { if (e.key === SAVE_KEY) syncFromStorage(); });
+document.addEventListener("visibilitychange", () => {
+  if (!S) return;
+  if (document.hidden) save(); else syncFromStorage();
+});
