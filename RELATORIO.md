@@ -1,6 +1,6 @@
 # RELATÓRIO CONSOLIDADO — UMBRA PALS (para auditoria independente)
 
-Data: 2026-12-27. Repositório de teste: `lrfsantos/tamadatchitst`, branch `main`
+Data: 2026-12-28. Repositório de teste: `lrfsantos/tamadatchitst`, branch `main`
 (publicado em https://lrfsantos.github.io/tamadatchitst/). Repositório principal
 `lrfsantos/tamadatchi` **não foi tocado** em nenhuma rodada abaixo.
 
@@ -22,8 +22,10 @@ após esta auditoria independente. A Fase 1A (mundo vivo) não foi iniciada.
 | Ferramentas de teste/admin (v13) | `7194d4c` | main |
 | Dormindo × masmorra (v14) | `b4e8340` | main |
 | Toast sem bloquear movimentação (v15) | `71c4498` | main |
+| Relatório consolidado | `0bfa2ba` | main |
+| Batalha retoma com aba velha (v16) | `d2eab86` | main |
 
-Versão atual publicada: assets `?v=15`, CACHE `umbra-pals-test-v15`.
+Versão atual publicada: assets `?v=16`, CACHE `umbra-pals-test-v16`.
 
 ## 1. Estabilização final do ambiente de teste (branch `fix/test-baseline`)
 
@@ -145,6 +147,48 @@ Bug do dono: mensagem de nível concluído aparecia sobre os comandos e impedia
 speedrun (esperar sumir para andar). Correção: toast com `pointer-events: none`
 e fora da área dos controles; movimento liberado durante a exibição.
 
+## 10. Batalha cancelada ao sair — aba velha sobrescrevendo o save (v16, `d2eab86`)
+
+No roteiro manual, item 4: ao bater e reiniciar/sair da tela, a batalha cancelava
+e o dono voltava à masmorra como se ela nunca tivesse começado. Causa: outra
+aba/instância do jogo aberta no celular salvava a cada segundo por cima do estado
+novo, com `battleRun: null`, apagando a batalha em andamento. O harness de aba
+única nunca pegaria isso.
+
+Correção: cada save leva revisão (`_rev`) + id da instância; instância velha, ao
+tentar salvar, adota o estado mais novo em vez de sobrescrever, retomando a
+batalha com a resposta pendente; sincronização ao voltar para a tela (`pageshow`,
+`visibilitychange` visível, evento `storage`); guarda no `battleAction` para
+nenhum golpe extra se o estado for adotado no meio do clique.
+
+## 11. Roteiro manual no Motorola — 6/6 aprovado pelo dono
+
+Executado pelo proprietário no aparelho real (2026-12-27/28), link de teste:
+
+1. **Ferramentas de teste** — aprovadas, todas funcionam.
+2. **Sono** — tentar masmorra dormindo bloqueia com zZz e mensagem. Aprovado.
+3. **Toast** — concluir andar e andar com a mensagem na tela, sem travar. Aprovado.
+4. **Batalha** — inicialmente reprovado (batalha cancelava ao sair; causa na
+   seção 10). Após a correção v16 e fechar abas antigas, retestado pelo dono:
+   "Deu certo, ele volta na batalha." Aprovado.
+5. **Vitória fatal** — matou, saiu, voltou e o inimigo tinha sumido, sem
+   contra-ataque. Aprovado.
+6. **PWA/offline** — abrir, modo avião, reabrir e carregar sem internet. Aprovado.
+
+## 12. Harness de integração versionado e documentação da rodada final
+
+O harness que antes vivia fora do repositório foi versionado como
+`tests/integration-battle.mjs`: executa o `js/app.js` real em Node com DOM,
+`localStorage` e timers controlados; "recarregar" descarta timers e sobe o app de
+novo sobre o mesmo save. Cenários A–E (ataque+reload, vitória fatal, derrota
+fatal, poções, aba velha adotando batalha pendente), todos verdes.
+
+Documentação corrigida na rodada final: `ROADMAP.md` seção "Agora" reflete a
+branch atual `main` do teste e tiles básicos já integrados (v11);
+`CONTRIBUTING.md` com exemplo de cache atual e harness na lista de testes.
+README/RELATORIO consistentes: correção de turno integrada, Fase 1A não iniciada,
+promoção ao principal só com auditoria e aprovação explícita do proprietário.
+
 ## Testes executados (rodada atual, todos verdes)
 
 ```
@@ -155,6 +199,14 @@ $ node tests/fase0.mjs
 1 treino OK / 2 andar salvo OK / 3 portal OK / 4 sono OK / 5 tempo fechado OK
 A1 offline congelado OK / A2 derrota volta ao início OK
 A3 batalha retomada OK / A4 usar item OK
+
+$ node tests/integration-battle.mjs
+A OK ataque normal+reload (1 resposta)
+B OK vitória fatal+reload (coins 100->112, wins=1)
+C OK derrota fatal+reload (HP final 11, coins 80)
+D OK poção válida/sem efeito/sem estoque+reload
+E OK aba velha adota batalha pendente (1 resposta)
+INTEGRATION OK cenários A-E
 
 $ node tests/test-baseline.mjs
 A turno de batalha OK / B poção em batalha OK
@@ -175,10 +227,9 @@ verde), conferindo CACHE e marcadores no código servido.
   **não** foi testado com dois service workers reais na mesma origem. Não declarar
   comprovado sem teste real (abrir teste e principal no mesmo navegador e confirmar
   que um não apaga o cache do outro).
-- **Aparelho real:** validados pelo dono no Motorola o bug do turno (corrigido),
-  golpe fatal, tiles no mapa e layout. Não testados clique a clique no aparelho:
-  v13 (ferramentas), v14 (dormindo) e v15 (toast) nesta sequência; PWA/offline
-  de ponta a ponta; sono de 10 minutos em tempo real.
+- **Aparelho real:** roteiro manual 6/6 aprovado pelo dono no Motorola (seção 11),
+  incluindo ferramentas, sono, toast, batalha retomando após a v16, vitória fatal
+  e offline. Não testado: sono de 10 minutos em tempo real de ponta a ponta.
 - **Navegador automatizado:** não há Chromium/Playwright neste ambiente; integração
   foi via `app.js` real em Node com DOM/timers controlados, não clique real.
 - HP negativo exibido no último pixel do inimigo (cosmético, relatado pelo dono).
