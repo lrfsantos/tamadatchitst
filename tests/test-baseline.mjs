@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v29/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v30/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v29");
+  const testCache = stores.get("umbra-pals-test-v30");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=29", "js/sprites.js?v=29", "js/rules.js?v=29",
-                   "js/art.js?v=29", "js/data.js?v=29", "js/dungeon.js?v=29", "style.css?v=29",
+  for (const a of ["index.html", "js/app.js?v=30", "js/sprites.js?v=30", "js/rules.js?v=30",
+                   "js/art.js?v=30", "js/data.js?v=30", "js/dungeon.js?v=30", "style.css?v=30",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -338,6 +338,20 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(css, /\.dungeon-panel \.dungeon-empty\{[^}]*flex:1 1 auto/, "hall preenche a área vazia");
   assert.match(css, /\.dungeon-enter\{[^}]*min-height:64px/, "botão grande para o dedão");
   assert.match(html, /id="dungeon-transition"/, "véu de transição existe");
-  assert.match(app, /function playDungeonTransition\(\)/, "transição ao entrar implementada");
+  assert.match(app, /function playDungeonTransitionNow\(\)/, "transição ao entrar implementada");
   console.log("H masmorra sem andar: hall + botão no dedão + transição OK");
+}
+
+// I) E2 Web Locks (v30): intenções transacionais, tombstone, degradado
+{
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="locks-warning"/, "banner de modo degradado existe");
+  assert.match(app, /navigator\.locks\.request\(LOCK_NAME/, "Web Lock por save");
+  assert.match(app, /const LOCK_NAME = `\$\{SAVE_KEY\}:write`/, "lock namespaced pela chave");
+  assert.match(app, /_deleted: true/, "reset grava tombstone");
+  assert.doesNotMatch(app, /localStorage\.removeItem/, "sem removeItem como reset");
+  assert.doesNotMatch(app, /addEventListener\("pagehide"/, "pagehide não escreve");
+  assert.match(app, /locks-unavailable/, "sem Web Locks bloqueia escrita");
+  console.log("I E2 Web Locks + tombstone + degradado OK");
 }

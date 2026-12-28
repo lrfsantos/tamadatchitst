@@ -81,6 +81,8 @@ globalThis.localStorage = {
   removeItem: k => store.delete(k),
 };
 globalThis.window = { addEventListener() {}, devicePixelRatio: 1 };
+// Web Locks síncrono determinístico: callback roda na hora (E2 v30)
+Object.defineProperty(globalThis, "navigator", { value: { locks: { request: (name, cb) => Promise.resolve(cb()) } }, configurable: true });
 globalThis.location = { protocol: "file:" };
 globalThis.confirm = () => true;
 
@@ -232,8 +234,10 @@ console.log(`C recuperação do mesmo encontro OK (id=${recoveredId})`);
 // Resolução com falha de gravação: efeito em memória bloqueia até o
 // retry confirmar; reload não reprocessa e proteção não é consumida
 seed(pendingBattle({ hp: 1 })); await boot();
-setRng([], 0.99); failSet = true;
-battleBtns.attack.click(); flushTimers(); // golpe fatal -> endBattle -> save falha
+setRng([], 0.99);
+battleBtns.attack.click(); // golpe fatal gravado
+failSet = true;
+flushTimers(); // foeTurn vê vitória -> endBattle -> gravação da resolução falha
 s = readSave();
 assert.deepEqual([s.coins, s.wins, s.encounter.protection], [100, 0, 0],
   "resolução: nada persistido enquanto setItem falha");

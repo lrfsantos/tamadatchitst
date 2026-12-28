@@ -580,3 +580,106 @@ explícita, aguardando nova auditoria. Repositório principal não tocado.
   abre e mapa que assenta do zoom. É só apresentação — a entrada é
   imediata, sem atraso nem mudança de regra; movimento reduzido do
   sistema desliga as animações.
+
+## 23. Fase 1A — arquitetura E2 com Web Locks (v30)
+
+Base: v29 (`e1f49be`), incluindo a mudança cosmética da entrada da
+masmorra registrada nas seções 21 (v28: sem andar ativo some a caixa
+preta/log/dpad vazios) e 22 (v29: hall com névoa, botão de entrar
+grande no alcance do dedão e transição curta de 0,65s). A E2 não altera
+essa apresentação, fórmulas, pressão/proteção, combate, recompensas ou
+sistemas congelados.
+
+### O que mudou
+
+- **Intenções dentro do lock.** Toda operação que altera o save
+  (movimento/encontro, batalha/resolução, cuidado, loja, itens, treino,
+  evolução, carinho, masmorra, ferramentas de teste, tick, criação,
+  reset) executa como intenção em `transact()`: fila local na aba,
+  `navigator.locks.request("umbra-pals-test-save-v1:write")` (nome
+  namespaced pela chave, porque principal e teste dividem a origem
+  `lrfsantos.github.io`), releitura do armazenamento, adoção do estado
+  vencedor se divergiu, revalidação das pré-condições sobre o estado
+  vigente, mutação, gravação e readback conferindo conteúdo/revisão/
+  instância. Não basta travar o `setItem`: mutar antes do lock gravaria
+  estado obsoleto de forma serializada.
+- **UI só depois do commit.** Efeitos de UI da intenção (toast, balão,
+  render, modal) são enfileirados e só aparecem após a confirmação; em
+  rollback são descartados com a mutação. Adoção é dividida em trocar
+  estado (dentro do lock) e reconstruir UI/batalha (depois), porque Web
+  Lock não é reentrante.
+- **Movimento + encontro na mesma transação.** Passo, pressão/proteção,
+  evento especial (baú/portal) e criação do pendente gravam numa escrita
+  só; a batalha só abre depois do commit confirmado e verificado
+  (`verifyPersistedEncounter`). Resolução idem: claim, recompensa/
+  penalidade, proteção de 4 e retorno na mesma escrita; quem perde a
+  disputa adota o vencedor sem efeitos.
+- **Falha de gravação.** Snapshot restaurado e intenção capturada
+  preservada para retry idêntico (movimento/baú/portal/encontro, ação de
+  batalha com dano/fuga já sorteados, resolução com sorteio da fruta),
+  sem re-sortear, sem outro id/inimigo e sem consumir movimento/proteção.
+  Falha nunca é sucesso.
+- **Reset/wipe com tombstone e geração.** Nada de `removeItem()`:
+  grava `{_deleted:true, _generation:n+1, _rev, _instance, _savedAt}`
+  sob o mesmo lock. Outras abas reconhecem o apagamento e voltam ao
+  starter; intenção de geração antiga adota o estado novo e aborta sem
+  tocar o monstro novo. Novo personagem só nasce reconhecendo o
+  tombstone (ou a ausência de save) e carrega a geração dele; se outra
+  aba já criou, adota o dela.
+- **Tick material.** O tick de 1s é uma intenção que só grava com
+  mudança material (inteiro exibido de necessidade/HP, cocô, acordar);
+  sem mudança, rollback e nenhuma revisão por rotina. Nenhum estado
+  sujo fora de transação.
+- **`pagehide`/`visibilitychange` não escrevem.** Nenhuma mutação é
+  reconhecida na UI antes do commit, então não há o que checkpointar:
+  fechar no meio de uma transação descarta a ação não reconhecida (o
+  navegador libera o lock, sem lock órfão); depois do `setItem`, o
+  estado é íntegro. Ao voltar a ficar visível, só sincroniza/adoção.
+- **Desempate de revisão.** Ordem total (geração, revisão, horário,
+  instância) para convergência fora do lock e no empate divergente:
+  vencedor remoto é adotado antes da intenção; perdedor remoto é
+  reparado regravando o estado vencedor.
+- **Sem Web Locks: somente leitura visível.** Banner permanente
+  (`#locks-warning`), botão de começar desabilitado e toda operação que
+  alteraria o save bloqueada com aviso. Sem lock artesanal, sem
+  BroadcastChannel como lock e sem reivindicar garantia de concorrência
+  nesse modo. IndexedDB segue como alternativa futura se a garantia
+  precisar valer em navegador sem Web Locks.
+- Saves existentes: mesma chave e campos, com `_generation` novo
+  (legado = 0). Versão v30 (`?v=30`, cache `umbra-pals-test-v30`).
+
+### Testes
+
+Automatizados (simulação Node, lock manager manual determinístico em
+`tests/fase1a-e2.mjs`, duas instâncias do `app.js` real com intenções
+enfileiradas antes de qualquer gravação):
+
+- E2-1 resolução simultânea do mesmo `encounterId`: uma recompensa, uma
+  proteção, um retorno.
+- E2-2 criação simultânea de encontro: um pendente, um inimigo, uma
+  batalha, um passo.
+- E2-3 movimento simultâneo: segundo passo revalida sobre a posição
+  adotada, sem sobrescrita.
+- E2-4 escritor antigo (cuidado) × escritor novo (dev coins): ambos
+  preservados.
+- E2-5 empate divergente de revisão: vencedor adotado, perdedor reparado.
+- E2-6 reset com outra aba aberta, novo personagem após tombstone e
+  intenção de geração antiga abortada.
+- E2-7 falha de gravação na ação de batalha: retry idêntico sem
+  re-sortear (contagem de RNG).
+- E2-8 tick sem mudança material: nenhuma escrita/revisão.
+- E2-9 sem Web Locks: banner visível e nenhuma escrita.
+- E2-10 fechamento de aba durante a disputa: lock liberado, só a aba
+  sobrevivente grava.
+
+Suíte completa verde: smoke, fase0, integration-battle A–E,
+test-baseline A–I, integration-tabs E1–E8, fase1a, fase1a-persistencia
+e fase1a-e2 1–10. Harnesses existentes ganharam Web Locks falso
+síncrono/compartilhado; o cenário de resolução bloqueada passou a falhar
+só na gravação da resolução (antes falhava já na ação, que agora também
+é transacional e tem retry próprio coberto em E2-7).
+
+Não testado nesta rodada: aparelho real (Motorola), duas abas reais,
+Safari/iOS e fechamento real de aba no meio de uma transação — a
+simulação Node não substitui essas evidências. Fase 1A segue aguardando
+auditoria independente; nada promovido ao principal.

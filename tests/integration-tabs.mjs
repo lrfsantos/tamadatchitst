@@ -35,6 +35,19 @@ export function floorPattern(){return null;} export function tileImg(){return nu
 const SAVE_KEY = "umbra-pals-test-save-v1";
 const EVENT_LIMIT = 60; // teto anti-loop: passar disso = recursão adoção↔save
 let store, queue, instances, log;
+// Web Locks compartilhado entre instâncias: exclusão mútua real com fila;
+// callback síncrono quando livre (determinístico), enfileira quando ocupado.
+const lockManager = { held: false, waiters: [],
+  request(name, cb) {
+    if (this.held) return new Promise(res => this.waiters.push({ cb, res }));
+    this.held = true;
+    try { return Promise.resolve(cb()); }
+    finally {
+      this.held = false;
+      const next = this.waiters.shift();
+      if (next) queueMicrotask(() => this.request(name, next.cb).then(next.res));
+    }
+  } };
 
 function makeEl() {
   return {
@@ -109,6 +122,7 @@ function activate(inst, fn) {
   globalThis.requestAnimationFrame = () => {};
   globalThis.cancelAnimationFrame = () => {};
   globalThis.location = { protocol: "file:" };
+  Object.defineProperty(globalThis, "navigator", { value: { locks: lockManager }, configurable: true });
   globalThis.confirm = () => true;
   return fn();
 }

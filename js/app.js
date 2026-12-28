@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=29";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=29";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=29";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=30";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=30";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=30";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -10,7 +10,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=29";
+} from "./rules.js?v=30";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -43,7 +43,7 @@ function normalizeLogs(state = S) {
 }
 const escapeLog = msg => String(msg).replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function renderLog(kind) {
+function renderLogNow(kind) {
   const el = $(kind === "battle" ? "#battle-log" : "#dungeon-log");
   if (!el) return;
   el.innerHTML = normalizeLogs()[kind].map(m => `<p>${escapeLog(m)}</p>`).join("");
@@ -84,137 +84,344 @@ function newGame(lineId, name) {
     encounter: { pressure: 0, protection: 0, pending: null, lastResolvedId: null },
   };
 }
-/* Outra aba/instância do jogo aberta (comum no celular) salvava a cada
-   segundo por cima do estado novo e apagava o battleRun: a batalha
-   "cancelava" ao sair e voltar. Cada save leva revisão + instância;
-   quem está velho adota o estado novo em vez de sobrescrever. */
+/* ---------- E2: transações com Web Locks ----------
+   Toda operação que altera o save é uma INTENÇÃO executada dentro do
+   lock nomeado pela chave do save: reler o armazenamento, adotar estado
+   vencedor se divergiu, revalidar pré-condições sobre o estado vigente,
+   mutar, gravar e confirmar por readback — nessa ordem. Mutar antes do
+   lock e só travar o setItem gravaria estado obsoleto de forma
+   serializada; por isso nenhum chamador muta fora de transact().
+   Sem Web Locks: modo degradado somente leitura, visível, sem lock
+   artesanal e sem reivindicar garantia de concorrência. */
 const INSTANCE_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+const LOCK_NAME = `${SAVE_KEY}:write`;
+const locksAvailable = typeof navigator !== "undefined" &&
+  !!(navigator.locks && typeof navigator.locks.request === "function");
 let lastRev = 0, adopting = false;
-/* Persistência do encontro/resolução não confirmada (setItem falhou):
-   o estado fica em memória, a movimentação bloqueia e tentar andar de
-   novo repete a gravação do MESMO encontro/resolução — sem novo sorteio,
-   sem outro id/inimigo e sem consumir o movimento que disparou. */
-let persistBlocked = null; // { kind: "encounter" | "resolution", id }
-function peekStored() {
+let knownGeneration = 0;      // geração/época do save conhecido por esta aba
+let lastKnownRaw = null;      // último conteúdo confirmado/adotado por esta aba
+let inTx = false, txDirty = false, txForceWrite = false, txUiQueue = [];
+let txClearDungeonRun = false;
+let txBusy = false; const txQueue = [];
+/* Persistência bloqueada (gravação falhou): snapshot restaurado e a
+   intenção capturada fica aqui para retry seguro — mesmo id/inimigo/
+   resultado/sorteios, sem consumir movimento e sem re-sortear. */
+let persistBlocked = null; // { kind, id, ...intenção capturada }
+const clone = v => v == null ? v : JSON.parse(JSON.stringify(v));
+function uiEffect(fn) { if (inTx) txUiQueue.push(fn); else fn(); }
+function showLocksWarning() {
+  const el = $("#locks-warning");
+  if (el) el.classList.toggle("hidden", locksAvailable);
+}
+function readStored() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    const s = raw ? JSON.parse(raw) : null;
-    return (s && LINES.some(l => l.id === s.lineId)) ? s : null;
-  } catch { return null; }
+    if (!raw) return { raw: null, parsed: null };
+    return { raw, parsed: JSON.parse(raw) };
+  } catch { return { raw: undefined, parsed: null, corrupt: true }; }
 }
-function newerFromOther(stored) {
-  return !!(stored && stored._instance && stored._instance !== INSTANCE_ID &&
-    (stored._rev || 0) > lastRev);
+const isTombstone = s => !!(s && s._deleted === true);
+const isValidState = s => !!(s && !isTombstone(s) && LINES.some(l => l.id === s.lineId));
+const generationOf = s => Number.isFinite(s?._generation) ? s._generation : 0;
+/* Ordem total para desempate/convergência fora do lock e no empate de
+   revisão: geração, revisão, horário e instância. */
+function stateTuple(s) {
+  return [generationOf(s), s?._rev || 0, s?._savedAt || 0, String(s?._instance || "")];
 }
-function adoptStored(stored) {
-  adopting = true;
-  try {
-  persistBlocked = null; // estado remoto mais novo prevalece sobre o bloqueio local
-  S = stored; lastRev = stored._rev || 0;
-  if (typeof S.clean !== "number") S.clean = 85;
-  if (typeof S.poops !== "number") S.poops = 0;
-  if (!("sleep" in S)) S.sleep = null;
-  if (!("dungeonRun" in S)) S.dungeonRun = null;
-  if (!("battleRun" in S)) S.battleRun = null;
-  if (!S.pet || typeof S.pet !== "object") S.pet = { day: "", count: 0 };
-  S.encounter = normalizeEncounter(S.encounter);
-  normalizeLogs(S);
+function tupleGreater(a, b) {
+  const ta = stateTuple(a), tb = stateTuple(b);
+  for (let i = 0; i < ta.length; i++) {
+    if (ta[i] > tb[i]) return true;
+    if (ta[i] < tb[i]) return false;
+  }
+  return false;
+}
+function normalizeState(s) {
+  if (typeof s.clean !== "number") s.clean = 85;
+  if (typeof s.poops !== "number") s.poops = 0;
+  if (!("sleep" in s)) s.sleep = null;
+  if (!("dungeonRun" in s)) s.dungeonRun = null;
+  if (!("battleRun" in s)) s.battleRun = null;
+  if (!s.pet || typeof s.pet !== "object") s.pet = { day: "", count: 0 };
+  s.encounter = normalizeEncounter(s.encounter);
+  normalizeLogs(s);
+  return s;
+}
+/* Adoção dividida em duas metades (Web Lock não é reentrante):
+   setStateFromStored troca o estado (pode rodar dentro do lock);
+   rebuildAdopted reconstrói UI/batalha (só depois do commit/lock). */
+function setStateFromStored(stored, raw) {
+  persistBlocked = null;
+  S = normalizeState(stored);
+  lastRev = stored._rev || 0;
+  knownGeneration = generationOf(stored);
+  lastKnownRaw = raw ?? JSON.stringify(stored);
   const restored = restoreDungeonRun(S.dungeonRun);
   dungeon = restored ? restored.dungeon : null;
   player = restored ? restored.player : null;
-  enemyArts = []; // Fase 1A: sem inimigos visíveis
+  enemyArts = [];
   inBattle = false; battle = null;
+}
+function setDeletedState(tombstone, raw) {
+  persistBlocked = null;
+  S = null; dungeon = null; player = null; enemyArts = [];
+  inBattle = false; battle = null;
+  lastRev = tombstone?._rev || 0;
+  knownGeneration = generationOf(tombstone);
+  lastKnownRaw = raw ?? (tombstone ? JSON.stringify(tombstone) : null);
+}
+function rebuildAdopted() {
   $("#battle-modal").classList.add("hidden");
+  if (!S) { showStarter(); return; }
   showGame(false);
   renderLogs();
   const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
   if (savedBattle) { switchTab("dungeon"); startBattle(savedBattle.foe, savedBattle); }
   else if (!recoverPendingEncounter()) render();
-  } finally {
-    // Adotar é leitura, não alteração local: mesmo se a reconstrução
-    // falhar, a flag não pode ficar presa bloqueando saves legítimos.
-    adopting = false;
-  }
+}
+function adoptStored(stored, raw) {
+  adopting = true;
+  try { setStateFromStored(stored, raw); rebuildAdopted(); }
+  finally { adopting = false; }
 }
 function syncFromStorage() {
-  if (!S || adopting) return;
-  const stored = peekStored();
-  if (newerFromOther(stored)) adoptStored(stored);
+  if (adopting || inTx || txBusy) return; // a transação relê e adota dentro do lock
+  const { raw, parsed } = readStored();
+  if (raw === lastKnownRaw) return;
+  if (isTombstone(parsed)) {
+    if (generationOf(parsed) >= knownGeneration) {
+      setDeletedState(parsed, raw); rebuildAdopted();
+      toast("O progresso foi apagado em outra aba.");
+    }
+    return;
+  }
+  if (!isValidState(parsed)) {
+    if (raw == null && (S || lastKnownRaw)) { // removido por versão antiga
+      setDeletedState({ _deleted: true, _generation: knownGeneration + 1, _rev: lastRev + 1 }, null);
+      rebuildAdopted();
+    }
+    return;
+  }
+  const known = lastKnownRaw ? JSON.parse(lastKnownRaw) : null;
+  if (!known || tupleGreater(parsed, known)) adoptStored(parsed, raw);
+  // empate divergente em que o local vence: a próxima transação repara
+  // o armazenamento regravando o estado vencedor.
 }
-/* Origem explícita da gravação:
-   - "local": ação do usuário ou mudança produzida pela lógica nesta
-     instância; gera revisão nova e avisa as outras abas.
-   - "remote": restauração de estado produzido por outra instância
-     (adoção). NÃO republica: sem revisão nova, sem setItem, sem evento
-     de volta — senão as abas alternam revisões para sempre
-     (adoptStored -> startBattle -> save -> storage -> adoptStored...).
-   Resolução produzida durante a adoção (vitória/derrota já decidida no
-   estado adotado) é mudança local e grava via save("local") no endBattle. */
-/* Retorna resultado explícito: { ok, reason, rev, instance, stored }.
-   "local" só é ok depois de gravar E ler de volta conferindo revisão,
-   instância e conteúdo idêntico ao serializado. Falha de setItem, leitura
-   divergente ou estado remoto mais novo retornam ok:false — quem depende
-   da gravação (encontro pendente, resolução) não pode presumir sucesso.
-   Os demais chamadores ignoram o retorno, como antes. */
-function save(origin = adopting ? "remote" : "local") {
-  if (!S) return { ok: false, reason: "no-state" };
-  if (origin === "remote") {
-    // só mantém a serialização em memória coerente com o estado adotado
-    if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
-    if (inBattle && battle && dungeon) S.battleRun = serializeBattle(battle, dungeon);
-    return { ok: true, reason: "remote", rev: lastRev, instance: INSTANCE_ID };
-  }
-  const stored = peekStored();
-  if (newerFromOther(stored)) {
-    adoptStored(stored);
-    return { ok: false, reason: "newer-remote", rev: lastRev, stored };
-  }
-  if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
-  S.battleRun = (inBattle && battle && dungeon) ? serializeBattle(battle, dungeon) : null;
-  lastRev = Math.max(lastRev, S._rev || 0) + 1;
-  S._rev = lastRev; S._instance = INSTANCE_ID; S._savedAt = Date.now();
-  const raw = JSON.stringify(S);
+function snapshotState() {
+  return clone({ S, dungeon, player, battle, inBattle, persistBlocked,
+    lastRev, knownGeneration, lastKnownRaw });
+}
+function restoreSnapshot(snap) {
+  S = snap.S; dungeon = snap.dungeon; player = snap.player;
+  battle = snap.battle; inBattle = snap.inBattle;
+  persistBlocked = snap.persistBlocked;
+  lastRev = snap.lastRev; knownGeneration = snap.knownGeneration;
+  lastKnownRaw = snap.lastKnownRaw;
+}
+function materialOf(state) {
+  if (!state) return null;
+  const c = { ...state };
+  delete c._rev; delete c._instance; delete c._savedAt; delete c.lastSeenAt;
+  return JSON.stringify(c);
+}
+function writeConfirmed(obj) {
+  const raw = JSON.stringify(obj);
   try { localStorage.setItem(SAVE_KEY, raw); }
-  catch { return { ok: false, reason: "storage-error", rev: lastRev, instance: INSTANCE_ID }; }
-  // Readback: confirma que o que ficou gravado é exatamente esta escrita.
-  let readBack = null, readRaw = null;
+  catch { return { ok: false, reason: "storage-error" }; }
+  let readRaw = null, readBack = null;
   try {
     readRaw = localStorage.getItem(SAVE_KEY);
     readBack = readRaw ? JSON.parse(readRaw) : null;
-  } catch { return { ok: false, reason: "readback-error", rev: lastRev, instance: INSTANCE_ID }; }
-  if (!readBack || readBack._rev !== lastRev || readBack._instance !== INSTANCE_ID || readRaw !== raw) {
-    // Outra instância gravou entre o setItem e a leitura: o estado dela
-    // prevalece; nunca sobrescrever silenciosamente um estado mais recente.
-    if (newerFromOther(readBack)) adoptStored(readBack);
-    return { ok: false, reason: "superseded", rev: lastRev, instance: INSTANCE_ID, stored: readBack };
+  } catch { return { ok: false, reason: "readback-error" }; }
+  if (!readBack || readRaw !== raw || readBack._rev !== obj._rev ||
+      readBack._instance !== INSTANCE_ID)
+    return { ok: false, reason: "superseded", stored: readBack, raw: readRaw };
+  return { ok: true, stored: readBack, raw };
+}
+/* Dentro da transação, save() só marca a intenção como suja: a escrita
+   única acontece no commit, depois da mutação completa. Fora dela,
+   save() é checkpoint transacional (não carrega mutação própria). */
+function save(origin) {
+  if (inTx) { txDirty = true; return { ok: true, reason: "in-transaction", stored: S }; }
+  if (origin === "remote" || adopting) {
+    if (S && dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
+    if (S && inBattle && battle && dungeon) S.battleRun = serializeBattle(battle, dungeon);
+    return { ok: true, reason: "remote", rev: lastRev, instance: INSTANCE_ID };
   }
-  return { ok: true, reason: "saved", rev: lastRev, instance: INSTANCE_ID, stored: readBack };
+  return transact("checkpoint", () => { txForceWrite = true; }, { quiet: true });
+}
+function executeTx(job) {
+  const { name, intent, opts } = job;
+  const storedInfo = readStored();
+  const stored = storedInfo.parsed;
+  let adopted = false, repair = false, abort = null;
+  if (storedInfo.corrupt) {
+    if (opts.kind !== "create") abort = "storage-corrupt";
+  } else if (isTombstone(stored)) {
+    if (opts.kind === "create") {
+      knownGeneration = generationOf(stored); lastRev = stored._rev || 0;
+      lastKnownRaw = storedInfo.raw;
+    } else if (opts.kind === "reset" && generationOf(stored) === knownGeneration) {
+      setDeletedState(stored, storedInfo.raw); adopted = true; abort = "already-deleted";
+    } else {
+      setDeletedState(stored, storedInfo.raw); adopted = true; abort = "deleted";
+    }
+  } else if (isValidState(stored)) {
+    if (opts.kind === "create") {
+      setStateFromStored(stored, storedInfo.raw); adopted = true; abort = "already-exists";
+    } else if (generationOf(stored) !== job.capturedGeneration) {
+      // Save de outra geração (reset + novo personagem em outra aba):
+      // adota e NÃO aplica a intenção antiga sobre o monstro novo.
+      setStateFromStored(stored, storedInfo.raw); adopted = true; abort = "generation-changed";
+    } else if (storedInfo.raw !== lastKnownRaw) {
+      const known = lastKnownRaw ? JSON.parse(lastKnownRaw) : null;
+      if (!known || tupleGreater(stored, known)) {
+        setStateFromStored(stored, storedInfo.raw); adopted = true;
+      } else repair = true; // armazenamento atrasado: local vence e repara
+    }
+  } else if (storedInfo.raw == null) {
+    if (opts.kind === "create") { /* primeiro personagem */ }
+    else if (S || lastKnownRaw) {
+      setDeletedState({ _deleted: true, _generation: knownGeneration + 1, _rev: lastRev + 1 }, null);
+      adopted = true; abort = "deleted";
+    } else abort = "no-state";
+  } else if (opts.kind !== "create") abort = "storage-corrupt";
+
+  const snap = snapshotState();
+  let value, result;
+  txUiQueue = [];
+  if (abort) {
+    result = { ok: false, reason: abort, adopted, changed: false };
+  } else {
+    inTx = true; txDirty = false; txForceWrite = false; txClearDungeonRun = false;
+    try { value = intent(); }
+    catch (err) {
+      inTx = false; txUiQueue = []; restoreSnapshot(snap);
+      result = { ok: false, reason: "intent-error", error: String(err), adopted, changed: false };
+    }
+    if (!result) {
+      inTx = false;
+      if (value && value.rollback) {
+        txUiQueue = []; restoreSnapshot(snap);
+        result = { ok: true, reason: value.reason || "no-change", adopted,
+          changed: false, value };
+      } else if (opts.kind === "reset") {
+        const tombstone = value?.tombstone;
+        const written = tombstone ? writeConfirmed(tombstone) : { ok: false, reason: "no-tombstone" };
+        if (!written.ok) {
+          txUiQueue = []; restoreSnapshot(snap);
+          result = { ok: false, reason: written.reason, adopted, changed: false, value };
+        } else {
+          setDeletedState(tombstone, written.raw);
+          result = { ok: true, reason: "deleted", adopted, changed: true,
+            stored: tombstone, value };
+        }
+      } else if (!S) {
+        result = { ok: true, reason: "no-state", adopted, changed: false, value };
+      } else {
+        if (txClearDungeonRun) S.dungeonRun = null;
+        else if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
+        // Fora de batalha ativa, preserva o battleRun salvo (retomada);
+        // quem encerra a batalha zera explicitamente na intenção.
+        if (inBattle && battle && dungeon) S.battleRun = serializeBattle(battle, dungeon);
+        const known = lastKnownRaw ? JSON.parse(lastKnownRaw) : null;
+        const material = txForceWrite || repair ||
+          materialOf(S) !== materialOf(isValidState(known) ? known : null);
+        if (!material) {
+          result = { ok: true, reason: "no-change", adopted, changed: false, stored: S, value };
+        } else {
+          S._generation = knownGeneration;
+          S._rev = Math.max(lastRev, stored?._rev || 0, S._rev || 0) + 1;
+          S._instance = INSTANCE_ID; S._savedAt = Date.now(); S.lastSeenAt = Date.now();
+          const written = writeConfirmed(S);
+          if (!written.ok) {
+            txUiQueue = []; restoreSnapshot(snap);
+            result = { ok: false, reason: written.reason, adopted, changed: false, value };
+          } else {
+            lastRev = S._rev; lastKnownRaw = written.raw;
+            result = { ok: true, reason: "saved", adopted, changed: true,
+              rev: lastRev, stored: written.stored, value };
+          }
+        }
+      }
+    }
+  }
+  // UI só depois da confirmação (ou da adoção/abort): efeitos enfileirados
+  // durante a intenção são descartados em rollback/falha de gravação.
+  const ui = txUiQueue; txUiQueue = [];
+  try {
+    if (result.ok || adopted) for (const fn of ui) fn();
+    if (adopted && !opts.skipRebuild) rebuildAdopted();
+    if (opts.after) opts.after(result);
+  } catch (err) { result.uiError = String(err); }
+  return result;
+}
+function pumpTx() {
+  if (txBusy || inTx || !txQueue.length) return;
+  const job = txQueue.shift();
+  txBusy = true;
+  let finished = false;
+  const finish = result => {
+    if (finished) return;
+    finished = true; txBusy = false;
+    job.resolve(result);
+    pumpTx();
+    if (!txBusy && !txQueue.length) syncFromStorage();
+  };
+  try {
+    const maybe = navigator.locks.request(LOCK_NAME, () => {
+      const result = executeTx(job);
+      job.syncResult = result; // lock síncrono (testes): conclui na hora
+      return result;
+    });
+    if (job.syncResult !== undefined) finish(job.syncResult);
+    else if (maybe && typeof maybe.then === "function")
+      maybe.then(finish, err => finish({ ok: false, reason: "lock-error", error: String(err) }));
+    else finish(maybe);
+  } catch (err) {
+    finish({ ok: false, reason: "lock-error", error: String(err) });
+  }
+}
+/* Enfileira a intenção na própria aba (ordem local, sem reentrância) e
+   pede o Web Lock compartilhado entre abas. Intenção aninhada (chamada
+   de dentro de outra) executa na mesma transação. */
+function transact(name, intent, opts = {}) {
+  if (inTx) {
+    const value = intent();
+    return Promise.resolve({ ok: true, reason: "nested", value });
+  }
+  if (!locksAvailable) {
+    showLocksWarning();
+    if (!opts.quiet)
+      toast("Este navegador não suporta Web Locks: o jogo está em modo somente leitura e nada será salvo.");
+    return Promise.resolve({ ok: false, reason: "locks-unavailable", changed: false });
+  }
+  return new Promise(resolve => {
+    txQueue.push({ name, intent, opts, resolve, capturedGeneration: knownGeneration });
+    pumpTx();
+  });
 }
 function load() {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    const s = JSON.parse(raw);
-    if (!s || !LINES.some(l => l.id === s.lineId)) return null;
-    // saves antigos ganham os campos novos sem perder nada
-    if (typeof s.clean !== "number") s.clean = 85;
-    if (typeof s.poops !== "number") s.poops = 0;
-    if (!("sleep" in s)) s.sleep = null;
-    if (!("dungeonRun" in s)) s.dungeonRun = null;
-    if (!("battleRun" in s)) s.battleRun = null;
-    if (!s.pet || typeof s.pet !== "object") s.pet = { day: "", count: 0 };
-    s.encounter = normalizeEncounter(s.encounter);
-    normalizeLogs(s);
-    // tempo com o jogo fechado: necessidades congeladas (OFFLINE_RATE),
-    // mas o sono completa; save antigo sem lastSeenAt não é punido
-    applyElapsed(s, Date.now(), Math.random, { offline: true });
-    lastRev = s._rev || 0;
-    return s;
-  } catch { return null; }
+  const { raw, parsed } = readStored();
+  if (isTombstone(parsed)) {
+    knownGeneration = generationOf(parsed); lastRev = parsed._rev || 0;
+    lastKnownRaw = raw;
+    return null;
+  }
+  if (!isValidState(parsed)) return null;
+  const s = normalizeState(parsed);
+  // tempo com o jogo fechado: necessidades congeladas (OFFLINE_RATE),
+  // mas o sono completa; a confirmação desta mutação é a primeira
+  // transação (checkpoint de inicialização), dentro do lock.
+  applyElapsed(s, Date.now(), Math.random, { offline: true });
+  lastRev = s._rev || 0;
+  knownGeneration = generationOf(s);
+  lastKnownRaw = raw;
+  return s;
 }
 
 let toastTimer;
-function toast(msg) {
+function toastNow(msg) {
   const el = $("#toast"); el.textContent = msg; el.classList.remove("hidden");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
 }
@@ -256,7 +463,7 @@ const PHRASES = {
   pet_enough: ["Hehe, já ganhei carinho bastante hoje!", "Obrigado! Agora deixa eu apreciar as estrelas.", "Carinho guardado no coração!"],
 };
 let speechTimer = null, lastPhrase = {};
-function say(msg, secs = 4.2) {
+function sayNow(msg, secs = 4.2) {
   const el = $("#speech");
   el.textContent = msg;
   el.classList.add("show");
@@ -307,9 +514,9 @@ function blockedBySleep() {
   toast(`${S.name} está dormindo — acorde ele para explorar a masmorra.`);
   lastSleepNudge = Date.now();
 }
-function setMood(m, secs = 2.5) { mood = m; moodUntil = performance.now() + secs * 1000; }
-function setPose(p, secs = 2.8) { pose = p; poseUntil = performance.now() + secs * 1000; }
-function burst(kind, n = 14, cx = 0.5, cy = 0.48) {
+function setMoodNow(m, secs = 2.5) { mood = m; moodUntil = performance.now() + secs * 1000; }
+function setPoseNow(p, secs = 2.8) { pose = p; poseUntil = performance.now() + secs * 1000; }
+function burstNow(kind, n = 14, cx = 0.5, cy = 0.48) {
   for (let i = 0; i < n; i++) particles.push({
     kind, x: cx + rand(-0.15, 0.15), y: cy + rand(-0.13, 0.12),
     vx: rand(-0.05, 0.05), vy: rand(-0.16, -0.05), life: 1,
@@ -320,6 +527,10 @@ function burst(kind, n = 14, cx = 0.5, cy = 0.48) {
    felicidade cada), com 4s entre bônus; depois disso só reação. */
 let lastPetBonusAt = 0, lastPetPhraseAt = 0;
 function petMonster(x = 0.5, y = 0.55) {
+  if (!S) return;
+  return transact("pet", () => petMonsterIntent(x, y));
+}
+function petMonsterIntent(x, y) {
   if (!S) return;
   if (isSleeping(S)) { sayPhrase("sleep_blocked"); return; }
   const now = Date.now();
@@ -335,7 +546,7 @@ function petMonster(x = 0.5, y = 0.55) {
     S.bond = clamp(S.bond + 1);
     S.happy = clamp(S.happy + 2);
     sayPhrase("pet");
-    save(); render();
+    render();
   } else if (now - lastPetPhraseAt > 20000) {
     lastPetPhraseAt = now;
     sayPhrase(S.pet.count >= 5 ? "pet_enough" : "pet");
@@ -357,7 +568,7 @@ function canEvolve() {
 }
 
 /* ---------- renderização da interface ---------- */
-function render() {
+function renderNow() {
   if (!S) return;
   $("#coins").textContent = S.coins;
   $("#monster-title").textContent = `${S.name}`;
@@ -437,14 +648,17 @@ function renderShop() {
     b.addEventListener("click", () => buy(b.dataset.buy)));
 }
 function buy(id) {
+  return transact("buy", () => {
   const it = ITEMS[id];
   if (S.coins < it.price) return toast("Moedas insuficientes — explore uma masmorra!");
   S.coins -= it.price; S.inv[id] = (S.inv[id] || 0) + 1;
   toast(`${it.name} na mochila!`);
-  save(); render();
+  render();
+  });
 }
 
 function useFromInventory(id) {
+  return transact("use-item", () => {
   const r = applyItemUse(S, id);
   if (!r.ok) {
     toast({ "full-hp": "A vida já está cheia — guarda a poção.",
@@ -457,7 +671,8 @@ function useFromInventory(id) {
   toast(`${it.name} usado!`);
   sayPhrase(id === "elixir" ? "item_elixir" : id === "pocao" ? "item_potion" : "feed");
   setMood("happy", 2.5); burst("heart", 10);
-  save(); render();
+  render();
+  });
 }
 
 /* ---------- cuidar ---------- */
@@ -479,7 +694,7 @@ const care = {
     setMood("happy", 3.2); setPose("eat", 3.2); burst("heart");
     sayPhrase(id === "bolo" ? "feed_cake" : "feed");
     if (Math.random() < 0.45 && S.poops < 3) {
-      const poopLater = () => {
+      const poopLater = () => transact("poop", () => {
         if (!S || S.poops >= 3) return;
         if (isSleeping(S)) { // dormindo não faz cocô nem pede limpeza: espera acordar
           setTimeout(poopLater, Math.min(sleepRemainingMs(S) + 500, 30000));
@@ -487,8 +702,8 @@ const care = {
         }
         S.poops++; S.clean = clamp(S.clean - 12);
         sayPhrase("poop");
-        save(); render();
-      };
+        render();
+      }, { quiet: true });
       setTimeout(poopLater, 3400);
     }
   },
@@ -570,6 +785,7 @@ function hitTrain() {
   if (!result) return; // um resultado só por abertura do modal
   cancelAnimationFrame(trainAnim);
   $("#train-hit").disabled = true;
+  return transact("train-result", () => {
   applyTrainResult(S, result);
   gainXp(result.xp);
   if (result.gain > 0) {
@@ -580,11 +796,14 @@ function hitTrain() {
     $("#train-result").textContent = "Errou a zona… mas valeu o esforço (+2 XP).";
     setMood("sad", 1.6); sayPhrase("train_miss");
   }
-  save(); render();
-  const id = result.sessionId;
-  trainCloseTimer = setTimeout(() => closeTrain(id), 1300);
+  render();
+  }, { after: () => {
+    const id = result.sessionId;
+    trainCloseTimer = setTimeout(() => closeTrain(id), 1300);
+  } });
 }
 function evolve(force = false) {
+  return transact("evolve", () => {
   if (!force && !canEvolve()) return;
   if (S.stage >= 2) return;
   const before = species().name;
@@ -594,17 +813,18 @@ function evolve(force = false) {
   setMood("happy", 5); setPose("evolve", 5); burst("star", 42); burst("heart", 22);
   say(`Eu era ${before}… agora sou ${species().name}, ${species().title}!`, 6);
   toast(`✨ ${before} evoluiu para ${species().name}!`);
-  save(); render();
+  render();
+  });
 }
 
 /* ---------- masmorra ---------- */
-function updateHud() {
+function updateHudNow() {
   const hud = $("#dungeon-hud");
   if (!dungeon || !S) { hud.classList.add("hidden"); return; }
   hud.classList.remove("hidden");
   hud.innerHTML = `Andar ${dungeon.floor} · ${ico("icon_heart")} ${Math.ceil(S.hp)}/${S.maxHp} · ${ico("icon_energy")} ${Math.round(S.energy)} · ${ico("icon_coin")} ${S.coins} · ${ico("icon_trophy")} ${S.wins}`;
 }
-function playDungeonTransition() {
+function playDungeonTransitionNow() {
   const wrap = $("#dungeon-wrap");
   if (!wrap) return;
   wrap.classList.remove("entering");
@@ -612,7 +832,7 @@ function playDungeonTransition() {
   wrap.classList.add("entering");
   setTimeout(() => wrap.classList.remove("entering"), 700);
 }
-function updateDungeonButton() {
+function updateDungeonButtonNow() {
   const btn = $("#enter-dungeon");
   if (!btn || !S) return;
   let label, gateFloor = S.floor, gateText = "Nenhum andar em andamento. Desça quando estiver pronto.";
@@ -657,89 +877,148 @@ function gateMessage(reason) {
     ? "Seu monstro está muito machucado — descanse ou use uma poção."
     : "Sem energia para explorar — descanse no lar.");
 }
-function startFloor() {
+function startFloorIntent() {
   dungeon = generateDungeon(S.floor);
   player = { x: dungeon.start.x, y: dungeon.start.y, px: dungeon.start.x, py: dungeon.start.y };
   enemyArts = []; // Fase 1A: encontros invisíveis, nada vagando no mapa
   clearLog("dungeon");
   dlog(`🗝️ Você e ${S.name} descem ao andar ${dungeon.floor}. Ache o portal, abra baús — sombras podem surgir a qualquer passo.`);
-  save(); updateHud(); updateDungeonButton(); playDungeonTransition();
+  updateHud(); updateDungeonButton(); playDungeonTransition();
+  return { started: true, floor: dungeon.floor };
+}
+function startFloor() {
+  return transact("start-floor", () => {
+    if (isSleeping(S)) { blockedBySleep(); return { started: false }; }
+    const gate = canEnterFreshFloor(S);
+    if (!gate.ok) { gateMessage(gate.reason); return { started: false }; }
+    return startFloorIntent();
+  });
 }
 function enterDungeon() {
-  if (persistBlocked) { retryPersistBlocked(); render(); return; }
+  if (persistBlocked) { retryPersistBlocked(); return; }
+  if (!S) return;
   if (isSleeping(S)) { blockedBySleep(); return; }
-  // andar aberto com portal já resgatado: tentar descer (sem repetir bônus)
-  if (dungeon && dungeon.portalClaimed) {
+  return transact("enter-dungeon", () => {
+    if (isSleeping(S)) { blockedBySleep(); return { entered: false }; }
+    if (S.encounter?.pending || S.battleRun) return { entered: false, recover: true };
+    // andar aberto com portal já resgatado: descer sem repetir bônus
+    if (dungeon && dungeon.portalClaimed) {
+      const gate = canEnterFreshFloor(S);
+      if (!gate.ok) { gateMessage(gate.reason); return { entered: false }; }
+      return startFloorIntent();
+    }
+    if (dungeon) return { entered: true, resumed: true };
+    const restored = restoreDungeonRun(S.dungeonRun);
+    if (restored && !restored.dungeon.portalClaimed) {
+      dungeon = restored.dungeon; player = restored.player;
+      enemyArts = [];
+      dlog(`🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
+      updateHud(); updateDungeonButton(); playDungeonTransition();
+      return { entered: true, resumed: true };
+    }
     const gate = canEnterFreshFloor(S);
-    if (!gate.ok) { gateMessage(gate.reason); return; }
-    startFloor(); return;
-  }
-  if (dungeon) return; // andar em andamento não é recriado
-  // retomar o andar salvo (baús/inimigos como estavam) até cruzar o portal
-  const restored = restoreDungeonRun(S.dungeonRun);
-  if (restored && !restored.dungeon.portalClaimed) {
-    dungeon = restored.dungeon; player = restored.player;
-    enemyArts = [];
-    dlog(`🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
-    save(); updateHud(); updateDungeonButton(); playDungeonTransition(); return;
-  }
-  const gate = canEnterFreshFloor(S);
-  if (!gate.ok) { gateMessage(gate.reason); return; }
-  startFloor();
+    if (!gate.ok) { gateMessage(gate.reason); return { entered: false }; }
+    return startFloorIntent();
+  }, { after: result => {
+    if (result.ok && result.value?.recover) recoverPendingEncounter();
+    render();
+  } });
 }
 function leaveDungeon(msg) {
-  save(); // o estado do andar fica salvo até cruzar o portal
+  // Sem escrita: o andar já está serializado no último commit.
   dungeon = null; player = null;
   updateDungeonButton();
   if (msg) toast(msg);
   switchTab("home"); render();
 }
+/* Movimento + pressão/proteção + evento especial + criação do encontro
+   na MESMA transação: não existe passo gravado sem o pendente
+   correspondente, e a batalha só abre depois do commit confirmado. */
 function move(dx, dy) {
-  if (persistBlocked) { retryPersistBlocked(); render(); return; }
-  if (!dungeon || inBattle) return;
-  if (S && isSleeping(S)) {
+  if (persistBlocked) { retryPersistBlocked(); return; }
+  if (!dungeon || inBattle || !S) return;
+  if (isSleeping(S)) {
     if (Date.now() - lastSleepNudge > 2500) blockedBySleep();
     return;
   }
-  // Encontro pendente sem batalha (reload entre registrar e batalhar):
-  // recupera a mesma batalha em vez de andar e gerar outra.
-  if (S.encounter && S.encounter.pending) { recoverPendingEncounter(); return; }
-  const nx = player.x + dx, ny = player.y + dy;
-  if (!isWalkable(dungeon, nx, ny)) return; // colisão: nada muda
-  player.x = nx; player.y = ny; // movimento válido confirmado
-  S.energy = clamp(S.energy - 0.35); S.hunger = clamp(S.hunger - 0.2);
-
-  const chest = dungeon.chests.find(c => !c.opened && c.x === nx && c.y === ny);
-  const portal = nx === dungeon.exit.x && ny === dungeon.exit.y;
-  const region = regionTypeAt(dungeon, nx, ny);
-  // Proteção -> região segura -> pressão -> evento especial -> sorteio.
-  const step = stepEncounter(S.encounter, { region, special: !!(chest || portal) });
-
-  if (chest) {
-    chest.opened = true; S.chestsOpened++;
-    const coins = chestCoins(dungeon.floor, !!S.inv.amuleto);
-    S.coins += coins;
-    if (Math.random() < 0.45) { const it = Math.random() < 0.5 ? "pocao" : "fruta"; S.inv[it] = (S.inv[it] || 0) + 1; dlog(`Baú! +${coins} moedas e ${ITEMS[it].name}.`); }
-    else dlog(`Baú! +${coins} moedas.`);
-    gainXp(5);
-  }
-  if (portal) {
-    const bonus = claimPortal(dungeon); // uma vez só, mesmo se não puder descer
-    if (bonus !== null) {
-      S.coins += bonus; S.floor++;
-      dlog(`Portal! +${bonus} moedas de bônus. Próximo andar: ${S.floor}.`);
-      toast(`Andar concluído! +${bonus} moedas.`);
+  if (S.encounter?.pending || S.battleRun) { recoverPendingEncounter(); return; }
+  let captured = null;
+  return transact("move", () => {
+    if (!dungeon || !player || inBattle || S.battleRun) return { moved: false };
+    if (isSleeping(S)) { blockedBySleep(); return { moved: false }; }
+    if (S.encounter?.pending) return { moved: false, recover: true };
+    const nx = player.x + dx, ny = player.y + dy;
+    if (!isWalkable(dungeon, nx, ny)) return { moved: false }; // colisão: nada muda
+    player.x = nx; player.y = ny; // movimento válido confirmado
+    S.energy = clamp(S.energy - 0.35); S.hunger = clamp(S.hunger - 0.2);
+    const chest = dungeon.chests.find(c => !c.opened && c.x === nx && c.y === ny);
+    const portal = nx === dungeon.exit.x && ny === dungeon.exit.y;
+    const region = regionTypeAt(dungeon, nx, ny);
+    // Proteção -> região segura -> pressão -> evento especial -> sorteio.
+    const step = stepEncounter(S.encounter, { region, special: !!(chest || portal) });
+    captured = { dx, dy, nx, ny, region, portal,
+      pressure: S.encounter.pressure, protection: S.encounter.protection,
+      chest: null, portalBonus: null, pending: null };
+    if (chest) {
+      chest.opened = true; S.chestsOpened++;
+      const coins = chestCoins(dungeon.floor, !!S.inv.amuleto);
+      const item = Math.random() < 0.45 ? (Math.random() < 0.5 ? "pocao" : "fruta") : null;
+      captured.chest = { coins, item };
+      S.coins += coins;
+      if (item) { S.inv[item] = (S.inv[item] || 0) + 1; dlog(`Baú! +${coins} moedas e ${ITEMS[item].name}.`); }
+      else dlog(`Baú! +${coins} moedas.`);
+      gainXp(5);
     }
-    save(); enterDungeon(); render(); return;
-  }
-  if (step.encounter) { beginRandomEncounter(region); render(); return; }
-  save(); render();
+    if (portal) {
+      const bonus = claimPortal(dungeon); // uma vez só, mesmo se não puder descer
+      captured.portalBonus = bonus;
+      if (bonus !== null) {
+        S.coins += bonus; S.floor++;
+        dlog(`Portal! +${bonus} moedas de bônus. Próximo andar: ${S.floor}.`);
+        toast(`Andar concluído! +${bonus} moedas.`);
+      }
+      render();
+      return { moved: true, portal: true };
+    }
+    if (step.encounter) {
+      const pending = createEncounterPending(region);
+      captured.pending = pending;
+      captured.pressure = 0;
+      render();
+      return { moved: true, encounter: true, pending };
+    }
+    render();
+    return { moved: true };
+  }, { after: result => {
+    if (!result.ok) {
+      if (captured && !result.adopted) {
+        // Snapshot restaurado; intenção capturada preservada para retry
+        // idêntico (passo, baú/portal/encontro), sem novo sorteio.
+        persistBlocked = { kind: "move", id: captured.pending?.id || null, outcome: captured };
+        toast(captured.pending
+          ? "Não foi possível salvar o encontro. Toque numa seta para tentar de novo."
+          : "Não foi possível salvar o movimento. Toque numa seta para tentar de novo.");
+      }
+      render();
+      return;
+    }
+    if (result.value?.recover) { recoverPendingEncounter(); return; }
+    if (result.value?.portal) { enterDungeon(); return; }
+    if (result.value?.encounter) {
+      const pending = result.value.pending;
+      if (verifyPersistedEncounter(result.stored, pending)) startPendingBattle(pending);
+      else {
+        persistBlocked = { kind: "encounter", id: pending.id, pending,
+          dx, dy, region: pending.region };
+        toast("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
+      }
+    }
+  } });
 }
 
-/* Fase 1A: registra e persiste o encontro pendente (id, inimigo sorteado
-   da tabela existente, andar, região, posição de retorno = posição após
-   o movimento e o molde da batalha) ANTES de iniciar a batalha, para um
-   reload recuperar o mesmo encontro sem novo sorteio. */
+/* Fase 1A: pendente (id, inimigo da tabela existente, andar, região,
+   posição de retorno após o movimento e molde) criado dentro da
+   transação do movimento e confirmado no readback antes da batalha. */
 function encounterTemplate(base, floor) {
   const scale = 1 + (floor - 1) * 0.22;
   return {
@@ -751,89 +1030,141 @@ function encounterTemplate(base, floor) {
     phase: "player",
   };
 }
-function beginRandomEncounter(region) {
+function createEncounterPending(region) {
   const base = pickEncounterEnemy(dungeon.floor);
-  const id = `enc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   const pending = {
-    id, enemyId: base.id, floor: dungeon.floor, region,
+    id: `enc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    enemyId: base.id, floor: dungeon.floor, region,
     returnPos: { x: player.x, y: player.y },
     template: encounterTemplate(base, dungeon.floor),
   };
   S.encounter.pending = pending;
   S.encounter.pressure = 0;
-  // Ordem obrigatória: pendente gravado E confirmado no readback antes
-  // de a batalha começar. Sem confirmação, não há batalha.
-  const result = save();
-  if (!result.ok || !verifyPersistedEncounter(result.stored, pending)) {
-    if (S.encounter && S.encounter.pending && S.encounter.pending.id === id) {
-      // Falha de gravação: mantém o mesmo encontro em memória e bloqueia
-      // a movimentação até o retry persistir este mesmo id/inimigo.
-      persistBlocked = { kind: "encounter", id };
-      dlog("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
-      toast("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
-    }
-    return; // outra aba assumiu ou gravação falhou: batalha não começa
-  }
-  startPendingBattle(pending);
+  return pending;
 }
-/* Retry controlado da gravação bloqueada: mesmo encontro/resolução, sem
-   novo sorteio, sem outro id/inimigo e sem consumir movimento. */
+/* Retry controlado: reaplica a intenção capturada exatamente como foi
+   sorteada — mesmo encontro/resolução, sem novo sorteio, sem outro
+   id/inimigo e sem consumir movimento/proteção. */
 function retryPersistBlocked() {
-  if (!persistBlocked || !S) return false;
-  const { kind, id } = persistBlocked;
-  // Já pode ter sido gravado por um save posterior (tick/cuidado) ou por
-  // outra instância: confirma no armazenamento antes de gravar de novo.
-  const stored = peekStored();
-  if (kind === "encounter") {
-    const pending = S.encounter && S.encounter.pending;
-    if (!pending || pending.id !== id) { persistBlocked = null; return false; }
-    if (verifyPersistedEncounter(stored, pending)) {
-      persistBlocked = null;
-      startPendingBattle(pending);
-      return true;
-    }
-    if (newerFromOther(stored)) { adoptStored(stored); return false; }
-    const result = save();
-    if (result.ok && verifyPersistedEncounter(result.stored, pending)) {
-      persistBlocked = null;
-      startPendingBattle(pending);
-      return true;
-    }
-    if (S.encounter && S.encounter.pending && S.encounter.pending.id === id)
-      toast("Ainda não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
-    return false;
+  if (!persistBlocked || !S) return Promise.resolve(false);
+  const blocked = persistBlocked;
+  if (blocked.kind === "move") {
+    const o = blocked.outcome;
+    return transact("retry-move", () => {
+      if (!dungeon || !player || S.battleRun) return { ready: false, recover: true };
+      if (S.encounter?.pending && S.encounter.pending.id !== o.pending?.id)
+        return { ready: false, recover: true };
+      const atOrigin = player.x === o.nx - o.dx && player.y === o.ny - o.dy;
+      const atDest = player.x === o.nx && player.y === o.ny;
+      if (!atOrigin && !atDest) return { ready: false, recover: true };
+      player.x = o.nx; player.y = o.ny; player.px = o.nx; player.py = o.ny;
+      if (atOrigin) { S.energy = clamp(S.energy - 0.35); S.hunger = clamp(S.hunger - 0.2); }
+      S.encounter.pressure = o.pressure;
+      S.encounter.protection = o.protection;
+      if (o.chest) {
+        const chest = dungeon.chests.find(c => c.x === o.nx && c.y === o.ny);
+        if (chest && !chest.opened) {
+          chest.opened = true; S.chestsOpened++;
+          S.coins += o.chest.coins;
+          if (o.chest.item) S.inv[o.chest.item] = (S.inv[o.chest.item] || 0) + 1;
+          dlog(o.chest.item
+            ? `Baú! +${o.chest.coins} moedas e ${ITEMS[o.chest.item].name}.`
+            : `Baú! +${o.chest.coins} moedas.`);
+          gainXp(5);
+        }
+      }
+      if (o.portal && !dungeon.portalClaimed) {
+        claimPortal(dungeon);
+        if (o.portalBonus !== null) {
+          S.coins += o.portalBonus; S.floor++;
+          dlog(`Portal! +${o.portalBonus} moedas de bônus. Próximo andar: ${S.floor}.`);
+          toast(`Andar concluído! +${o.portalBonus} moedas.`);
+        }
+      }
+      if (o.pending) S.encounter.pending = clone(o.pending);
+      render();
+      return { ready: true, portal: o.portal, pending: o.pending };
+    }, { after: result => {
+      if (result.ok && result.value?.ready) {
+        persistBlocked = null;
+        if (result.value.pending) {
+          if (verifyPersistedEncounter(result.stored, result.value.pending))
+            startPendingBattle(result.value.pending);
+          else persistBlocked = blocked;
+        } else if (result.value.portal) enterDungeon();
+      } else if (result.value?.recover) {
+        persistBlocked = null;
+        recoverPendingEncounter();
+      } else if (!result.adopted) {
+        toast("Ainda não foi possível salvar. Toque numa seta para tentar de novo.");
+        render();
+      }
+    } });
   }
-  // resolution: recompensa/penalidade já aplicada em memória; só falta
-  // confirmar a gravação para um reload não reprocessar o resultado.
-  if (verifyPersistedResolution(stored, id)) { persistBlocked = null; return true; }
-  if (newerFromOther(stored)) { adoptStored(stored); return false; }
-  const result = save();
-  if (result.ok && verifyPersistedResolution(result.stored, id)) {
+  if (blocked.kind === "battle-action") {
     persistBlocked = null;
-    return true;
+    return battleAction(blocked.captured.action, blocked.captured);
   }
-  if (persistBlocked && persistBlocked.id === id)
-    toast("Ainda não foi possível salvar o resultado da batalha. Toque numa seta para tentar de novo.");
-  return false;
+  if (blocked.kind === "encounter") {
+    const { pending, dx = 0, dy = 0 } = blocked;
+    if (!pending) { persistBlocked = null; return Promise.resolve(false); }
+    if (verifyPersistedEncounter(readStored().parsed, pending)) {
+      persistBlocked = null;
+      startPendingBattle(pending);
+      return Promise.resolve(true);
+    }
+    return transact("retry-encounter", () => {
+      if (S.encounter?.pending?.id === pending.id) return { ready: true };
+      if (S.encounter?.pending || S.battleRun) return { ready: false, recover: true };
+      if (!dungeon || !player) return { ready: false };
+      // Reaplica o movimento capturado sobre o estado vigente.
+      player.x = pending.returnPos.x; player.y = pending.returnPos.y;
+      player.px = pending.returnPos.x; player.py = pending.returnPos.y;
+      S.energy = clamp(S.energy - 0.35); S.hunger = clamp(S.hunger - 0.2);
+      S.encounter.pending = clone(pending);
+      S.encounter.pressure = 0;
+      render();
+      return { ready: true };
+    }, { after: result => {
+      if (result.ok && result.value?.ready &&
+          verifyPersistedEncounter(result.stored || readStored().parsed, pending)) {
+        persistBlocked = null;
+        startPendingBattle(pending);
+      } else if (result.value?.recover) {
+        persistBlocked = null;
+        recoverPendingEncounter();
+      } else if (!result.adopted) {
+        toast("Ainda não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
+        render();
+      }
+    } });
+  }
+  // resolution: reaplica o resultado capturado uma única vez
+  if (blocked.id && verifyPersistedResolution(readStored().parsed, blocked.id)) {
+    persistBlocked = null;
+    render();
+    return Promise.resolve(true);
+  }
+  persistBlocked = null; // endBattle recoloca o bloqueio se falhar de novo
+  return endBattle(blocked.result, blocked.captured || {});
 }
 function startPendingBattle(pending) {
   const t = pending.template || {};
   const foe = { alive: true, encounterId: pending.id,
     kind: { id: pending.enemyId, name: t.name, kind: t.kind, colors: t.colors } };
   switchTab("dungeon");
-  startBattle(foe, { ...t, foe, encounterId: pending.id,
-    returnPos: pending.returnPos, shakeMine: 0, shakeFoe: 0, busy: false });
+  return startBattle(foe, { ...clone(t), foe, encounterId: pending.id,
+    returnPos: clone(pending.returnPos), shakeMine: 0, shakeFoe: 0, busy: false });
 }
 // Reload/adoção com pendente e sem battleRun: retoma o mesmo encontro,
-// somente se o pendente estiver confirmado no armazenamento. Pendente só
-// em memória (gravação falhou) entra no bloqueio/retry, sem batalha.
+// somente se confirmado no armazenamento.
 function recoverPendingEncounter() {
   if (!S || !dungeon || inBattle) return false;
-  S.encounter = normalizeEncounter(S.encounter);
-  const pending = S.encounter.pending;
+  const pending = S.encounter?.pending;
   if (!pending || S.battleRun) return false;
-  if (!verifyPersistedEncounter(peekStored(), pending)) {
-    persistBlocked = { kind: "encounter", id: pending.id };
+  if (!verifyPersistedEncounter(readStored().parsed, pending)) {
+    persistBlocked = { kind: "encounter", id: pending.id, pending: clone(pending),
+      dx: 0, dy: 0, region: pending.region };
     toast("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
     return false;
   }
@@ -843,45 +1174,72 @@ function recoverPendingEncounter() {
 
 /* ---------- batalha ---------- */
 function startBattle(foe, saved = null) {
-  inBattle = true;
-  if (saved) {
-    battle = saved; // retomada após recarregar: mesmo inimigo, mesmos HPs
-  } else {
-    const scale = 1 + (dungeon.floor - 1) * 0.22;
-    const base = foe.kind;
-    battle = {
-      foe, shakeMine: 0, shakeFoe: 0, busy: false, phase: "player",
-      name: base.name, kind: base.kind, colors: base.colors, enemyId: base.id,
-      hp: Math.round(base.hp * scale), maxHp: Math.round(base.hp * scale),
-      atk: Math.round(base.atk * scale), def: base.def, spd: base.spd,
-      xp: Math.round(base.xp * scale),
-      coins: Math.round(randInt(base.coins[0], base.coins[1]) * scale * (S.inv.amuleto ? 1.25 : 1)),
-    };
-  }
-  battle.encounterId = battle.encounterId || foe.encounterId || null;
-  battle.returnPos = battle.returnPos || foe.returnPos || null;
-  $("#battle-title").textContent = `Um ${battle.name} selvagem bloqueia o caminho!`;
-  $("#battle-modal").classList.remove("hidden");
-  if (!saved) {
-    clearLog("battle");
-    blog(`⚔️ ${S.name} (Nv.${S.level}) contra ${battle.name} do andar ${dungeon.floor}.`);
-  } else if (!normalizeLogs().battle.length) {
-    // save antigo sem log persistido: linha de retomada local, sem
-    // apagar histórico espelhado quando ele existe
-    blog(`⚔️ A batalha continua: ${S.name} contra ${battle.name} do andar ${dungeon.floor}.`);
-  } else renderLog("battle");
-  renderBattle();
-  save(); // batalha em andamento fica salva desde o primeiro instante
-  if (saved) {
+  let prepared = null;
+  return transact("start-battle", () => {
+    if (!S || !dungeon) return { started: false };
+    // Revalida sobre o estado vigente: batalha já resolvida em outra aba
+    // não reabre; pendente diferente do pretendido não é substituído.
+    const encounterId = saved?.encounterId || foe.encounterId || null;
+    if (encounterId && S.encounter?.lastResolvedId === encounterId)
+      return { started: false, resolved: true };
+    if (encounterId && S.encounter?.pending && S.encounter.pending.id !== encounterId)
+      return { started: false, recover: true };
+    if (inBattle && battle && battle.encounterId === encounterId)
+      return { started: true, already: true };
+    inBattle = true;
+    if (saved) {
+      battle = saved; // retomada: mesmo inimigo, mesmos HPs
+    } else {
+      const scale = 1 + (dungeon.floor - 1) * 0.22;
+      const base = foe.kind;
+      battle = {
+        foe, shakeMine: 0, shakeFoe: 0, busy: false, phase: "player",
+        name: base.name, kind: base.kind, colors: base.colors, enemyId: base.id,
+        hp: Math.round(base.hp * scale), maxHp: Math.round(base.hp * scale),
+        atk: Math.round(base.atk * scale), def: base.def, spd: base.spd,
+        xp: Math.round(base.xp * scale),
+        coins: Math.round(randInt(base.coins[0], base.coins[1]) * scale * (S.inv.amuleto ? 1.25 : 1)),
+      };
+    }
+    battle.encounterId = battle.encounterId || foe.encounterId || null;
+    battle.returnPos = battle.returnPos || foe.returnPos || null;
+    if (!saved) {
+      clearLog("battle");
+      blog(`⚔️ ${S.name} (Nv.${S.level}) contra ${battle.name} do andar ${dungeon.floor}.`);
+    } else if (!normalizeLogs().battle.length) {
+      blog(`⚔️ A batalha continua: ${S.name} contra ${battle.name} do andar ${dungeon.floor}.`);
+    }
+    prepared = battle;
+    uiEffect(() => {
+      $("#battle-title").textContent = `Um ${battle.name} selvagem bloqueia o caminho!`;
+      $("#battle-modal").classList.remove("hidden");
+      renderLogNow("battle");
+    });
+    renderBattle();
+    return { started: true, saved: !!saved };
+  }, { after: result => {
+    if (!result.ok) {
+      const pending = S?.encounter?.pending;
+      if (pending) {
+        persistBlocked = { kind: "encounter", id: pending.id, pending: clone(pending),
+          dx: 0, dy: 0, region: pending.region };
+        toast("Não foi possível salvar a batalha. Toque numa seta para tentar de novo.");
+      }
+      render();
+      return;
+    }
+    if (result.value?.recover) { recoverPendingEncounter(); return; }
+    if (!result.value?.started || result.value.already || !battle) { render(); return; }
     // Retomada consistente: golpe fatal já dado resolve sem resposta;
     // resposta pendente executa uma vez antes de liberar os controles.
     if (battle.hp <= 0) endBattle("win");
     else if (S.hp <= 0) endBattle("lose");
     else if (battle.phase === "enemy-pending") setTimeout(foeTurn, 350);
     else if (battle.phase === "flee-pending") setTimeout(() => endBattle("flee"), 500);
-  }
+  } });
 }
-function renderBattle() {
+function renderBattleNow() {
+  if (!S || !battle) return;
   $("#battle-mine-name").textContent = `${S.name} · Nv.${S.level}`;
   $("#battle-foe-name").textContent = battle.name;
   $("#battle-mine-fill").style.width = `${clamp(S.hp / S.maxHp * 100)}%`;
@@ -890,128 +1248,195 @@ function renderBattle() {
   $("#battle-foe-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(battle.hp)}/${battle.maxHp}`;
   document.querySelectorAll("[data-battle]").forEach(b => b.disabled = battle.busy);
 }
-function endBattle(result) {
-  if (!battle || battle.ended) return; // recompensa/derrota uma vez só
-  /* Concorrência: se outra instância já resolveu este encontro (revisão
-     mais nova ou lastResolvedId gravado), adota o estado dela e não
-     aplica recompensa/penalidade/proteção de novo nesta aba velha. */
-  const encounterIdEarly = battle.encounterId ||
-    (S.encounter && S.encounter.pending && S.encounter.pending.id) || null;
-  const storedEarly = peekStored();
-  if (newerFromOther(storedEarly) ||
-      (encounterIdEarly && storedEarly && storedEarly.encounter &&
-       storedEarly.encounter.lastResolvedId === encounterIdEarly &&
-       storedEarly._instance !== INSTANCE_ID)) {
-    if (storedEarly) adoptStored(storedEarly);
-    return;
-  }
-  battle.ended = true;
-  inBattle = false;
-  if (S) S.battleRun = null;
-  $("#battle-modal").classList.add("hidden");
-  // Resolução exatamente uma vez: reivindica o encontro (marca resolvido,
-  // limpa o pendente, zera a pressão e arma 4 movimentos de proteção).
-  // Recompensas/penalidades e essa marca gravam na mesma escrita final.
-  S.encounter = normalizeEncounter(S.encounter);
-  const encounterId = battle.encounterId || (S.encounter.pending && S.encounter.pending.id) || null;
-  const returnPos = battle.returnPos ||
-    (S.encounter.pending && S.encounter.pending.returnPos) || null;
-  if (!claimEncounterResolution(S.encounter, encounterId)) {
-    battle = null; save("local"); render(); return; // já processado: nada repete
-  }
-  if (result === "win") {
-    battle.foe.alive = false; S.wins++;
-    S.coins += battle.coins; S.bond = clamp(S.bond + 3); S.happy = clamp(S.happy + 6);
-    gainXp(battle.xp);
-    dlog(`Vitória sobre ${battle.name}! +${battle.coins} moedas, +${battle.xp} XP.`);
-    if (Math.random() < 0.3) { S.inv.fruta = (S.inv.fruta || 0) + 1; dlog("A sombra derrubou uma Fruta da Penumbra."); }
-    if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
-  } else if (result === "flee") {
-    dlog(`🏃 Vocês recuaram do ${battle.name}.`);
-    // Fuga bem-sucedida de encontro: volta à posição registrada.
-    // Batalha antiga sem registro mantém o retorno ao início do andar.
-    if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
-    else returnToFloorStart(dungeon, player);
-  } else if (result === "lose") {
-    returnToFloorStart(dungeon, player); // derrota: fluxo existente preservado
-    S.hp = Math.max(1, Math.ceil(S.maxHp * 0.25)); S.happy = clamp(S.happy - 15);
-    const lost = Math.min(S.coins, 20); S.coins -= lost;
-    leaveDungeon(`${S.name} desmaiou e acordou no lar. Perdeu ${lost} moedas. Descanse e tente de novo.`);
-  }
-  battle = null;
-  const saved = save("local"); // resolução é mudança produzida aqui
-  if (encounterId && !saved.ok &&
-      !verifyPersistedResolution(peekStored(), encounterId) &&
-      S.encounter && S.encounter.lastResolvedId === encounterId) {
-    // Efeito aplicado em memória sem confirmação: bloqueia a movimentação
-    // até o retry gravar esta mesma resolução (reload não reprocessa).
-    persistBlocked = { kind: "resolution", id: encounterId };
-    toast("Não foi possível salvar o resultado da batalha. Toque numa seta para tentar de novo.");
-  }
-  render();
+/* Resolução como intenção transacional: dentro do lock, se outra
+   instância já resolveu o mesmo encounterId, adota e sai sem efeitos.
+   Recompensa/penalidade/proteção/retorno gravam na mesma escrita.
+   Falha de gravação restaura o snapshot e preserva a intenção capturada
+   (resultado + sorteio da fruta) para retry sem re-sortear. */
+function endBattle(result, captured = {}) {
+  if (!battle || battle.ended) return Promise.resolve(false);
+  const encounterId = battle.encounterId ||
+    (S.encounter?.pending && S.encounter.pending.id) || null;
+  return transact("resolve-battle", () => {
+    if (!battle || battle.ended) return { resolved: false };
+    S.encounter = normalizeEncounter(S.encounter);
+    if (encounterId && S.encounter.lastResolvedId === encounterId)
+      return { resolved: false, already: true };
+    const returnPos = battle.returnPos ||
+      (S.encounter.pending && S.encounter.pending.returnPos) || null;
+    if (!claimEncounterResolution(S.encounter, encounterId))
+      return { resolved: false, already: true };
+    battle.ended = true;
+    inBattle = false;
+    S.battleRun = null;
+    let leaveMsg = null;
+    if (result === "win") {
+      battle.foe.alive = false; S.wins++;
+      S.coins += battle.coins; S.bond = clamp(S.bond + 3); S.happy = clamp(S.happy + 6);
+      gainXp(battle.xp);
+      dlog(`Vitória sobre ${battle.name}! +${battle.coins} moedas, +${battle.xp} XP.`);
+      if (captured.fruit === undefined) captured.fruit = Math.random() < 0.3;
+      if (captured.fruit) { S.inv.fruta = (S.inv.fruta || 0) + 1; dlog("A sombra derrubou uma Fruta da Penumbra."); }
+      if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
+    } else if (result === "flee") {
+      dlog(`🏃 Vocês recuaram do ${battle.name}.`);
+      if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
+      else returnToFloorStart(dungeon, player);
+    } else if (result === "lose") {
+      returnToFloorStart(dungeon, player); // derrota: fluxo existente preservado
+      S.hp = Math.max(1, Math.ceil(S.maxHp * 0.25)); S.happy = clamp(S.happy - 15);
+      const lost = Math.min(S.coins, 20); S.coins -= lost;
+      leaveMsg = `${S.name} desmaiou e acordou no lar. Perdeu ${lost} moedas. Descanse e tente de novo.`;
+    }
+    battle = null;
+    uiEffect(() => $("#battle-modal").classList.add("hidden"));
+    render();
+    return { resolved: true, leaveMsg };
+  }, { after: tx => {
+    if (!tx.ok) {
+      if (!tx.adopted) {
+        persistBlocked = { kind: "resolution", id: encounterId, result, captured };
+        inBattle = false; // modal fecha; retry pela seta reaplica a intenção
+        $("#battle-modal").classList.add("hidden");
+        toast("Não foi possível salvar o resultado da batalha. Toque numa seta para tentar de novo.");
+      }
+      render();
+      return;
+    }
+    if (tx.value?.leaveMsg) leaveDungeon(tx.value.leaveMsg);
+    else render();
+  } });
 }
-function foeTurn() {
-  if (!battle || battle.ended) return;
-  const stored = peekStored();
-  if (newerFromOther(stored)) { adoptStored(stored); return; } // outra aba avançou/resolveu
-  if (battle.hp <= 0) return endBattle("win");
-  const r = applyEnemyTurn(battle, S); // resposta pendente: dano uma vez só
-  if (!r.acted) return;
-  const { dmg, crit } = r;
-  battle.shakeMine = 1;
-  blog(`${battle.name} ataca: ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`);
-  renderBattle();
-  if (S.hp <= 0) { S.hp = 0; battle.busy = true; renderBattle(); save(); setTimeout(() => endBattle("lose"), 700); return; }
-  renderBattle(); save();
+function foeTurn(captured = null) {
+  if (!battle || battle.ended) return Promise.resolve(false);
+  return transact("foe-turn", () => {
+    if (!battle || battle.ended) return { acted: false };
+    if (battle.hp <= 0) return { acted: false, win: true };
+    let r;
+    if (captured) {
+      // Retry com o dano já sorteado: consome a pendência e aplica o mesmo valor.
+      if (battle.phase !== "enemy-pending") return { acted: false };
+      setBattlePhase(battle, "player");
+      S.hp -= captured.dmg;
+      r = { acted: true, ...captured };
+    } else {
+      r = applyEnemyTurn(battle, S); // resposta pendente: dano uma vez só
+      if (r.acted) captured = { dmg: r.dmg, crit: r.crit };
+    }
+    if (!r.acted) return { acted: false };
+    battle.shakeMine = 1;
+    blog(`${battle.name} ataca: ${r.dmg} de dano${r.crit ? " CRÍTICO!" : ""}.`);
+    if (S.hp <= 0) { S.hp = 0; battle.busy = true; }
+    renderBattle();
+    return { acted: true, defeated: S.hp <= 0 };
+  }, { after: tx => {
+    if (!tx.ok) {
+      if (!tx.adopted && captured) setTimeout(() => foeTurn(captured), 1200);
+      return;
+    }
+    if (tx.value?.win) endBattle("win");
+    else if (tx.value?.defeated) setTimeout(() => endBattle("lose"), 700);
+  } });
 }
-function battleAction(action) {
-  if (!battle || battle.busy || battle.phase !== "player") return;
-  const mine = battle;
-  battle.busy = true;
-  setBattlePhase(battle, "enemy-pending"); save();
-  if (battle !== mine) return; // outra instância avançou: estado adotado, sem golpe extra
-  renderBattle();
-  const after = () => { setBattlePhase(battle, "enemy-pending"); save(); setTimeout(foeTurn, 650); };
-  const invalid = msg => { blog(msg); setBattlePhase(battle, "player"); renderBattle(); save(); };
-  if (action === "attack" || action === "skill") {
-    if (action === "skill" && S.energy < 12) return invalid("Sem energia para a habilidade!");
-    if (action === "skill") S.energy = clamp(S.energy - 12);
-    const { dmg, crit } = applyPlayerAttack(battle, S.atk, action === "skill" ? 1.65 : 1);
-    battle.shakeFoe = 1;
-    blog(action === "skill"
-      ? `✨ ${line().skill}! ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`
-      : `⚔️ ${S.name} ataca: ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`);
-    renderBattle(); after();
-  } else if (action === "potion") {
-    // Mesma regra pura do inventário: sem efeito, não consome nem provoca resposta.
-    const r = applyItemUse(S, "pocao");
-    if (!r.ok) return invalid(r.reason === "full-hp"
-      ? "🧪 A vida já está cheia — guarda a poção."
-      : "🧪 Sem poções na mochila!");
-    blog("🧪 Poção de Lume: +40 de vida."); renderBattle(); after();
-  } else if (action === "flee") {
-    const chance = clamp(0.45 + (S.spd - battle.spd) * 0.04, 0.15, 0.9);
-    if (Math.random() < chance) {
-      blog("🏃 Fugiram!");
-      setBattlePhase(battle, "flee-pending"); renderBattle(); save();
-      setTimeout(() => endBattle("flee"), 500);
-    } else { blog("🏃 Não conseguiu fugir!"); renderBattle(); after(); }
+function battleAction(action, captured = null) {
+  if (persistBlocked?.kind === "battle-action" && !captured) {
+    const blocked = persistBlocked;
+    persistBlocked = null;
+    return battleAction(blocked.captured.action, blocked.captured);
   }
+  if (!battle || battle.busy || battle.phase !== "player") return Promise.resolve(false);
+  const encounterId = battle.encounterId;
+  return transact("battle-action", () => {
+    if (!battle || battle.ended || battle.phase !== "player" ||
+        battle.encounterId !== encounterId) return { acted: false };
+    const invalid = msg => {
+      blog(msg); setBattlePhase(battle, "player"); battle.busy = false;
+      renderBattle();
+      return { acted: false, invalid: true };
+    };
+    if (captured) {
+      // Retry idêntico: mesmo dano/cura/fuga já sorteados, sem re-sortear.
+      if (captured.action === "attack" || captured.action === "skill") {
+        if (captured.action === "skill") S.energy = clamp(S.energy - 12);
+        battle.hp -= captured.dmg;
+        battle.shakeFoe = 1;
+        blog(captured.action === "skill"
+          ? `✨ ${line().skill}! ${captured.dmg} de dano${captured.crit ? " CRÍTICO!" : ""}.`
+          : `⚔️ ${S.name} ataca: ${captured.dmg} de dano${captured.crit ? " CRÍTICO!" : ""}.`);
+        setBattlePhase(battle, "enemy-pending");
+      } else if (captured.action === "potion") {
+        const r = applyItemUse(S, "pocao");
+        if (!r.ok) return invalid("🧪 Sem poções na mochila!");
+        blog("🧪 Poção de Lume: +40 de vida.");
+        setBattlePhase(battle, "enemy-pending");
+      } else if (captured.action === "flee") {
+        blog(captured.fleeSuccess ? "🏃 Fugiram!" : "🏃 Não conseguiu fugir!");
+        setBattlePhase(battle, captured.fleeSuccess ? "flee-pending" : "enemy-pending");
+      }
+      renderBattle();
+      return { acted: true, next: captured.next };
+    }
+    if (action === "attack" || action === "skill") {
+      if (action === "skill" && S.energy < 12) return invalid("Sem energia para a habilidade!");
+      if (action === "skill") S.energy = clamp(S.energy - 12);
+      const { dmg, crit } = applyPlayerAttack(battle, S.atk, action === "skill" ? 1.65 : 1);
+      captured = { action, dmg, crit, next: "foe" };
+      battle.shakeFoe = 1;
+      blog(action === "skill"
+        ? `✨ ${line().skill}! ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`
+        : `⚔️ ${S.name} ataca: ${dmg} de dano${crit ? " CRÍTICO!" : ""}.`);
+      setBattlePhase(battle, "enemy-pending");
+      renderBattle();
+      return { acted: true, next: "foe" };
+    }
+    if (action === "potion") {
+      const r = applyItemUse(S, "pocao");
+      if (!r.ok) return invalid(r.reason === "full-hp"
+        ? "🧪 A vida já está cheia — guarda a poção."
+        : "🧪 Sem poções na mochila!");
+      captured = { action, next: "foe" };
+      blog("🧪 Poção de Lume: +40 de vida.");
+      setBattlePhase(battle, "enemy-pending");
+      renderBattle();
+      return { acted: true, next: "foe" };
+    }
+    if (action === "flee") {
+      const chance = clamp(0.45 + (S.spd - battle.spd) * 0.04, 0.15, 0.9);
+      const fleeSuccess = Math.random() < chance;
+      captured = { action, fleeSuccess, next: fleeSuccess ? "flee" : "foe" };
+      blog(fleeSuccess ? "🏃 Fugiram!" : "🏃 Não conseguiu fugir!");
+      setBattlePhase(battle, fleeSuccess ? "flee-pending" : "enemy-pending");
+      renderBattle();
+      return { acted: true, next: captured.next };
+    }
+    return { acted: false };
+  }, { after: tx => {
+    if (!tx.ok) {
+      if (captured && !tx.adopted) {
+        persistBlocked = { kind: "battle-action", id: encounterId, captured };
+        toast("Não foi possível salvar a ação. Toque num botão da batalha para tentar de novo.");
+      }
+      render();
+      return;
+    }
+    if (tx.value?.next === "foe") setTimeout(foeTurn, 650);
+    else if (tx.value?.next === "flee") setTimeout(() => endBattle("flee"), 500);
+  } });
 }
 
 /* ---------- telas / abas ---------- */
 const SCREENS = ["home", "dungeon", "shop", "menu", "status", "story", "settings", "dev"];
-function switchTab(name) {
+function switchTabNow(name) {
   if (name === "dungeon" && S && isSleeping(S) && !inBattle) { blockedBySleep(); return; }
   applyTab(name);
 }
-function applyTab(name) {
+function applyTabNow(name) {
   const navName = ["status", "story", "settings", "dev"].includes(name) ? "menu" : name;
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === navName));
   for (const n of SCREENS)
     $(`#tab-${n}`).classList.toggle("hidden", n !== name);
 }
-function showGame(greet = true) {
+function showGameNow(greet = true) {
   $("#starter-screen").classList.add("hidden");
   $("#game-screen").classList.remove("hidden");
   if (greet) sayPhrase("greet");
@@ -1037,11 +1462,20 @@ function showStarter() {
     list.appendChild(btn);
   }
   renderStarterInfo();
-  $("#start-btn").disabled = false;
+  $("#start-btn").disabled = !locksAvailable;
+  showLocksWarning();
   $("#start-btn").onclick = () => {
-    S = newGame(starterChoice, $("#monster-name").value.trim());
-    save(); showGame();
-    toast(`🎉 ${S.name} agora é seu companheiro! Alimente, brinque, treine — depois explore a masmorra.`);
+    const lineId = starterChoice, name = $("#monster-name").value.trim();
+    // Criação somente após reconhecer o estado apagado (tombstone) ou a
+    // ausência de save; se outra aba já criou, adota o dela.
+    return transact("create", () => {
+      S = newGame(lineId, name);
+      S._generation = knownGeneration;
+      dungeon = null; player = null; inBattle = false; battle = null;
+      showGame();
+      toast(`🎉 ${S.name} agora é seu companheiro! Alimente, brinque, treine — depois explore a masmorra.`);
+      return { created: true };
+    }, { kind: "create", after: result => { if (!result.ok && !S) showStarter(); } });
   };
 }
 function renderStarterInfo() {
@@ -1073,13 +1507,29 @@ function frame(now) {
         { kind: l.kind, colors: l.colors, stage: 0, t, mood: "happy", pose: "play" });
   }
   if (S && !$("#game-screen").classList.contains("hidden")) {
-    // tempo real (mesma regra do jogo fechado), 1x por segundo
+    // Tick de 1s como intenção: só grava com mudança material (inteiro
+    // exibido, cocô, acordar). Sem mudança, rollback — nenhum estado
+    // sujo fora da transação e nenhuma revisão por rotina.
     if (now - lastTick >= 1000) {
       lastTick = now;
-      const { woke } = applyElapsed(S, Date.now());
-      if (woke) sayPhrase("wake_full");
-      nudgeNeeds();
-      save(); render();
+      if (locksAvailable && !txBusy && !txQueue.length) {
+        transact("tick", () => {
+          const before = { hunger: Math.floor(S.hunger), happy: Math.floor(S.happy),
+            energy: Math.floor(S.energy), clean: Math.floor(S.clean),
+            bond: Math.floor(S.bond), hp: Math.ceil(S.hp), poops: S.poops,
+            sleeping: !!S.sleep };
+          const { woke } = applyElapsed(S, Date.now(), () => 1);
+          const material = woke || before.sleeping !== !!S.sleep ||
+            before.poops !== S.poops || before.hp !== Math.ceil(S.hp) ||
+            before.hunger !== Math.floor(S.hunger) || before.happy !== Math.floor(S.happy) ||
+            before.energy !== Math.floor(S.energy) || before.clean !== Math.floor(S.clean) ||
+            before.bond !== Math.floor(S.bond);
+          if (!material) return { rollback: true, reason: "tick-no-change", woke: false };
+          if (woke) sayPhrase("wake_full");
+          render();
+          return { woke };
+        }, { quiet: true, after: () => nudgeNeeds() });
+      } else nudgeNeeds();
     }
     const m = isSleeping(S) ? "sleep"
       : performance.now() < moodUntil ? mood
@@ -1164,8 +1614,8 @@ const devTools = {
   floor() {
     if (inBattle || (S.encounter && S.encounter.pending)) return toast("🧪 Termine a batalha antes de pular o andar");
     S.floor++;
-    S.dungeonRun = null;
-    if (dungeon) startFloor();
+    S.dungeonRun = null; txClearDungeonRun = true;
+    if (dungeon) startFloorIntent();
     toast(`🧪 Andar ${S.floor}`);
   },
   items() {
@@ -1176,17 +1626,67 @@ const devTools = {
   bond() { S.bond = 100; toast("🧪 Vínculo 100"); },
   wipe() {
     if (!confirm("Limpar o save de teste? Monstro, moedas e progresso serão apagados deste aparelho.")) return;
-    localStorage.removeItem(SAVE_KEY); S = null; dungeon = null; player = null;
-    inBattle = false; battle = null; $("#battle-modal").classList.add("hidden");
-    $("#coins").textContent = "0"; showStarter();
+    resetSave();
   },
 };
+
+/* Efeitos de UI de uma intenção só aparecem depois do commit confirmado;
+   em rollback são descartados junto com a mutação. */
+const toast = (...a) => uiEffect(() => toastNow(...a));
+const say = (...a) => uiEffect(() => sayNow(...a));
+const burst = (...a) => uiEffect(() => burstNow(...a));
+const setMood = (...a) => uiEffect(() => setMoodNow(...a));
+const setPose = (...a) => uiEffect(() => setPoseNow(...a));
+const renderLog = (...a) => uiEffect(() => renderLogNow(...a));
+const render = (...a) => uiEffect(() => renderNow(...a));
+const renderBattle = (...a) => uiEffect(() => renderBattleNow(...a));
+const switchTab = (...a) => uiEffect(() => switchTabNow(...a));
+const applyTab = (...a) => uiEffect(() => applyTabNow(...a));
+const showGame = (...a) => uiEffect(() => showGameNow(...a));
+const updateHud = (...a) => uiEffect(() => updateHudNow(...a));
+const updateDungeonButton = (...a) => uiEffect(() => updateDungeonButtonNow(...a));
+const playDungeonTransition = (...a) => uiEffect(() => playDungeonTransitionNow(...a));
+
+/* Reset/wipe: marcador persistente de apagamento (tombstone) com
+   geração nova, gravado sob o mesmo lock — nunca removeItem(). Outras
+   abas reconhecem a geração e nenhuma ressuscita o save anterior;
+   novo personagem só nasce reconhecendo o tombstone. */
+function resetSave() {
+  return transact("reset", () => {
+    const tombstone = {
+      _deleted: true,
+      _generation: knownGeneration + 1,
+      _rev: lastRev + 1,
+      _instance: INSTANCE_ID,
+      _savedAt: Date.now(),
+    };
+    return { tombstone };
+  }, { kind: "reset", after: result => {
+    if (result.ok) {
+      $("#battle-modal").classList.add("hidden");
+      $("#dungeon-log").innerHTML = ""; $("#battle-log").innerHTML = "";
+      $("#coins").textContent = "0";
+      showStarter();
+    } else if (!result.adopted) {
+      toast("Não foi possível apagar o progresso. Tente de novo.");
+      render();
+    }
+  } });
+}
 
 /* ---------- eventos ---------- */
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => switchTab(t.dataset.tab)));
 document.querySelectorAll("[data-goto]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.goto)));
 document.querySelectorAll("[data-action]").forEach(b =>
-  b.addEventListener("click", () => { care[b.dataset.action](); save(); render(); }));
+  b.addEventListener("click", () => {
+    const action = b.dataset.action;
+    if (action === "train") { // abrir o minigame não altera o save
+      if (!locksAvailable) { showLocksWarning(); toast("Este navegador não suporta Web Locks: o jogo está em modo somente leitura e nada será salvo."); return; }
+      care.train();
+      return;
+    }
+    transact(`care-${action}`, () => { care[action](); render(); });
+  }));
 $("#evolve-btn").addEventListener("click", () => evolve());
 $("#home-canvas").addEventListener("pointerdown", e => {
   const r = e.currentTarget.getBoundingClientRect();
@@ -1199,11 +1699,11 @@ $("#home-canvas").addEventListener("keydown", e => {
 });
 document.querySelectorAll("[data-dev]").forEach(b =>
   b.addEventListener("click", () => {
-    if (!S && b.dataset.dev !== "wipe") return;
-    devTools[b.dataset.dev]();
-    if (S) { save(); render(); }
+    if (b.dataset.dev === "wipe") { devTools.wipe(); return; }
+    if (!S) return;
+    transact(`dev-${b.dataset.dev}`, () => { devTools[b.dataset.dev](); render(); });
   }));
-$("#enter-dungeon").addEventListener("click", () => { enterDungeon(); render(); });
+$("#enter-dungeon").addEventListener("click", () => enterDungeon());
 document.querySelectorAll("[data-dir]").forEach(b => b.addEventListener("click", () => {
   const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[b.dataset.dir];
   move(d[0], d[1]);
@@ -1226,10 +1726,7 @@ $("#story-teaser").addEventListener("click", () => {
 });
 $("#reset-btn").addEventListener("click", () => {
   if (!confirm("Recomeçar do zero? Seu monstro, moedas e progresso serão apagados deste aparelho.")) return;
-  localStorage.removeItem(SAVE_KEY); S = null; dungeon = null; player = null;
-  inBattle = false; battle = null; $("#battle-modal").classList.add("hidden");
-  $("#dungeon-log").innerHTML = ""; $("#battle-log").innerHTML = "";
-  $("#coins").textContent = "0"; showStarter();
+  resetSave();
 });
 
 /* ícones estáticos do HTML: <span data-icon="icon_coin"> vira a imagem da artista */
@@ -1239,6 +1736,7 @@ document.querySelectorAll("[data-icon]").forEach(el => {
 });
 
 /* ---------- início ---------- */
+showLocksWarning();
 S = load();
 if (S) {
   const restored = restoreDungeonRun(S.dungeonRun);
@@ -1248,23 +1746,37 @@ if (S) {
   }
   showGame(false);
   renderLogs();
-  const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
-  if (savedBattle) {
-    switchTab("dungeon");
-    startBattle(savedBattle.foe, savedBattle);
-  } else if (S.battleRun) { S.battleRun = null; if (!recoverPendingEncounter()) save(); }
-  else recoverPendingEncounter();
+  // Checkpoint de inicialização: confirma dentro do lock o tempo offline
+  // aplicado na carga e limpa battleRun inválido, sem escrita fora de
+  // transação. Só depois retoma batalha/pendente.
+  transact("init", () => {
+    if (S.battleRun && !(dungeon && restoreBattle(S.battleRun, dungeon)))
+      S.battleRun = null;
+    render();
+    return { init: true };
+  }, { quiet: true, after: () => {
+    if (!S) return;
+    const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
+    if (savedBattle) {
+      switchTab("dungeon");
+      startBattle(savedBattle.foe, savedBattle);
+    } else recoverPendingEncounter();
+  } });
 } else showStarter();
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=29", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=30", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
-window.addEventListener("pagehide", () => { if (S) save(); });
+/* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida
+   na UI antes do commit e não existe estado sujo fora de uma transação.
+   Se a aba fecha no meio de uma transação, a ação não reconhecida
+   simplesmente não aconteceu (o navegador libera o lock, sem lock
+   órfão); depois do setItem, o estado gravado é íntegro. Checkpoint ao
+   ocultar só existiria com estado sujo — por desenho, não há. */
 window.addEventListener("pageshow", syncFromStorage);
 window.addEventListener("storage", e => { if (e.key === SAVE_KEY) syncFromStorage(); });
 document.addEventListener("visibilitychange", () => {
-  if (!S) return;
-  if (document.hidden) save(); else syncFromStorage();
+  if (!document.hidden) syncFromStorage();
 });

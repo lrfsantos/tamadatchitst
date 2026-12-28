@@ -313,3 +313,6 @@ h2 .ico-img.lg,h3 .ico-img.lg{vertical-align:-.45rem}
 @keyframes dungeon-mist{from{transform:translateX(-2.5%);opacity:.65}to{transform:translateX(2.5%);opacity:1}}
 @keyframes dungeon-map-in{from{transform:scale(1.045);filter:brightness(.45) saturate(.75)}to{transform:scale(1);filter:none}}
 @keyframes dungeon-veil{from{opacity:1}to{opacity:0}}
+
+/* modo degradado sem Web Locks (v30): aviso visível, somente leitura */
+.locks-warning{background:#5b2333;color:#ffe3e3;border:1px solid #ff8fa3;border-radius:12px;padding:10px 12px;margin:10px;font-size:14px;line-height:1.35}
