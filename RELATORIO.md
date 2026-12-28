@@ -616,3 +616,17 @@ Limitação mantida explícita: o isolamento do service worker ainda
 **não** foi testado com dois service workers reais na mesma origem —
 só simulação determinística em Node. Fase 0 **não** está declarada
 aprovada; aguarda nova auditoria independente. Fase 1A não iniciada.
+
+## Bug do dono (Motorola): bater e sair devolvia o turno
+
+Causa confirmada: o celular abre o endereço publicado, que serve a `main`
+do tamadatchitst (CACHE `umbra-pals-v8`, sem fase de turno salva). A correção
+está só na branch `fix/test-baseline` (CACHE `umbra-pals-test-v9`), ainda
+não mergeada — por isso o aparelho reproduz o bug que os testes da branch
+não reproduzem. Não é bug novo no código da branch.
+
+Regressão adicionada em `tests/test-baseline.mjs` (seção A3): loop
+ataque -> save -> reload -> ataque extra bloqueado -> resposta inimiga,
+repetido 3 ciclos. Para o dono testar a correção no aparelho, é preciso
+merge da branch na main do teste (decisão do dono/auditoria) — Fase 0 não
+declarada aprovada.

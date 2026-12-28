@@ -224,3 +224,26 @@ const reload = (battle, d) =>
 }
 
 console.log("test-baseline OK — correções A, B e C");
+
+// A3) Regressão do dono no Motorola: bater e sair/recarregar não pode
+// devolver o turno ao jogador (ataques infinitos). Simula o loop exato:
+// ataque -> save JSON -> reload -> tentar atacar de novo (bloqueado) ->
+// resposta inimiga uma vez -> repetir; HP do jogador cai a cada ciclo.
+{
+  const d = generateDungeon(2);
+  const rng = () => 0.5;
+  let b = mkBattle(d, { hp: 100, maxHp: 100 });
+  const pl = { hp: 100, maxHp: 100, def: 2 };
+  for (let ciclo = 0; ciclo < 3; ciclo++) {
+    assert.equal(b.phase, "player");
+    applyPlayerAttack(b, 20, 1, rng);
+    setBattlePhase(b, "enemy-pending"); // after() em app.js salva aqui
+    b = reload(b, d); // sair/recarregar antes da resposta
+    assert.equal(b.phase, "enemy-pending", "turno não volta ao jogador");
+    assert.equal(b.busy, true, "ataque extra bloqueado após reload");
+    const hpAntes = pl.hp;
+    assert.equal(applyEnemyTurn(b, pl, rng).acted, true);
+    assert.ok(pl.hp < hpAntes, "inimigo responde a cada ciclo");
+  }
+  console.log("A3 bater-e-sair sem turno infinito OK");
+}
