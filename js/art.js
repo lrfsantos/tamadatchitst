@@ -1,3 +1,4 @@
+import { SPRITES } from "./sprites.js";
 // Arte procedural em canvas — sprites desenhados por código, designs originais.
 // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
 // x,y = centro da base (pés). size = altura aproximada. t = tempo p/ animação.
@@ -320,3 +321,45 @@ export function drawPoop(ctx, x, y, size, t = 0) {
     ellipse(ctx, x + Math.cos(a) * 24 * s, y - 26 * s + Math.sin(a * 1.7) * 7 * s, 2.4 * s, 2.4 * s, "#2b2350");
   }
 }
+
+/* ---------- sprites embutidos (folhas da outra IA) ---------- */
+const imgCache = {};
+function spriteImg(key) {
+  if (!SPRITES[key]) return null;
+  if (!imgCache[key]) { const im = new Image(); im.src = SPRITES[key]; imgCache[key] = im; }
+  const im = imgCache[key];
+  return im.complete && im.naturalWidth ? im : null;
+}
+// câmera dinâmica: criatura maior, fundo "menor" (sprite não bate no balão/VS)
+export function bgScale(stage = 0) { return [1.0, 0.85, 0.7][stage] ?? 0.55; }
+// desenha sprite ancorado nos pés (x,y), altura h; flip espelha; sombra elipse do canvas
+export function drawSprite(ctx, key, x, y, h, { flip = false, t = 0, bob = 0, shadow = true } = {}) {
+  const im = spriteImg(key);
+  if (!im) return false;
+  const w = h * im.naturalWidth / im.naturalHeight;
+  const by = y + Math.sin(t * 3) * bob;
+  ctx.save();
+  if (shadow) ellipse(ctx, x, y + 2, w * 0.32, Math.max(3, h * 0.045), "rgba(0,0,0,.38)");
+  ctx.imageSmoothingEnabled = false; // pixel nítido
+  if (flip) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+  ctx.drawImage(im, x - w / 2, by - h, w, h);
+  ctx.restore();
+  return true;
+}
+export function drawArena(ctx, w, h) {
+  const im = spriteImg("arena");
+  if (!im) { drawHomeScene(ctx, w, h, 0); return; }
+  // cover 16:9, chão no terço inferior
+  const s = Math.max(w / im.naturalWidth, h / im.naturalHeight);
+  const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+  ctx.drawImage(im, (w - dw) / 2, h - dh, dw, dh);
+}
+export const OW_BY_KIND = { imp: "ow_imp", fox: "ow_fox", doll: "ow_doll", eye: "ow_eye", blob: "ow_sombra" };
+export const OW_BY_ENEMY = { sombriza: "ow_sombra", olhudo: "ow_eye", costurinha: "ow_costurinha", gargulino: "ow_sombra", raposombra: "ow_fox" };
+export const BT_BY_ENEMY = {
+  costurinha: ["bt_costurinha_idle", "bt_costurinha_action"],
+  sombriza: ["bt_sombra_idle", "bt_sombra_action"],
+  gargulino: ["bt_sombra_idle", "bt_sombra_action"],
+  olhudo: ["bt_vigilia_idle", "bt_vigilia_action"],
+  raposombra: ["ow_fox", "ow_fox"],
+};

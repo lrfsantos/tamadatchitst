@@ -479,3 +479,12 @@ Testes executados: `node --check js/app.js`, `node tests/fase0.mjs` verde
 (itens 1–5 + Parte A 1–4), `node tests/smoke.mjs` verde (200 masmorras).
 Não testado clique a clique no Motorola — é o teste do dono neste endereço.
 Decisão sozinha: esconder o botão durante o andar em vez de só desabilitá-lo.
+
+## Arte da outra IA integrada (27/12/2026, noite)
+
+- Folhas recebidas: overworld 4×2 (imp, fox, doll, eye / costurinha, sombra_rastejante, vigilia_de_lume, mimico), inimigos de batalha 3 pares idle+ação, arena Masmorra da Penumbra.
+- Pós-processamento (`tools/process-art.py`): fundo branco removido por flood-fill nas bordas, recorte por bounding box, sem sombra assada (elipse do canvas), `imageSmoothingEnabled=false`. Embutido como WebP data URI em `js/sprites.js` (~321 KB) porque binários não sobem pelo push-files.
+- Uso: arena como fundo exclusivo da batalha; sprites overworld nos tiles (parceiro, inimigos, baú fechado como mímico); inimigos idle/ação na batalha (ação quando atacam), parceiro espelhado à esquerda; lar e tela inicial também usam o sprite da linhagem, com `bgScale` dinâmico por estágio (1.00/0.85/0.70). Fallback para o desenho procedural se a imagem não carregar.
+- Mapeamento de inimigos existentes: costurinha→Costurinha, sombriza/gargulino→sombra, olhudo→vigilia, raposombra→fox overworld.
+- CACHE `umbra-pals-v7`, `js/sprites.js` nos assets do SW. Testes: `node --check` em todos os JS, `tests/fase0.mjs` e `tests/smoke.mjs` verdes.
+- Auditoria: não testado clique a clique no Motorola; pacote anterior citado pela outra IA (Pedra de Alma, linhagens 36→56→84, evoluções por item) não foi recebido nesta entrega, só as 3 peças novas. Evoluções seguem com o sprite base escalado até chegarem as artes dos estágios.

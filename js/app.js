@@ -1,6 +1,6 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
 import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js";
-import { drawMonster, drawHomeScene, drawPoop } from "./art.js";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js";
 import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
@@ -454,7 +454,7 @@ function startBattle(foe, saved = null) {
     const base = foe.kind;
     battle = {
       foe, shakeMine: 0, shakeFoe: 0, busy: false,
-      name: base.name, kind: base.kind, colors: base.colors,
+      name: base.name, kind: base.kind, colors: base.colors, enemyId: base.id,
       hp: Math.round(base.hp * scale), maxHp: Math.round(base.hp * scale),
       atk: Math.round(base.atk * scale), def: base.def, spd: base.spd,
       xp: Math.round(base.xp * scale),
@@ -606,8 +606,9 @@ function frame(now) {
     drawHomeScene(sctx, sc.width, sc.height, t);
     const l = LINES.find(x => x.id === starterChoice);
     const size = Math.min(sc.width * 0.78, sc.height * 0.6);
-    drawMonster(sctx, sc.width / 2, sc.height * 0.74, size,
-      { kind: l.kind, colors: l.colors, stage: 0, t, mood: "happy", pose: "play" });
+    if (!drawSprite(sctx, OW_BY_KIND[l.kind], sc.width / 2, sc.height * 0.74, size * 0.92, { t, bob: size * 0.02 }))
+      drawMonster(sctx, sc.width / 2, sc.height * 0.74, size,
+        { kind: l.kind, colors: l.colors, stage: 0, t, mood: "happy", pose: "play" });
   }
   if (S && !$("#game-screen").classList.contains("hidden")) {
     // tempo real (mesma regra do jogo fechado), 1x por segundo
@@ -631,7 +632,9 @@ function frame(now) {
     const poopSpots = [[0.16, 0.965], [0.84, 0.955], [0.68, 0.985]];
     for (let i = 0; i < Math.min(S.poops, 3); i++)
       drawPoop(hctx, hc.width * poopSpots[i][0], hc.height * poopSpots[i][1], monsterSize * 0.34, t + i * 2);
-    drawMonster(hctx, hc.width / 2, groundY, monsterSize, { ...monsterArt(), t, mood: m, pose: activePose });
+    if (activePose === "evolve" || !drawSprite(hctx, OW_BY_KIND[monsterArt().kind], hc.width / 2, groundY,
+        monsterSize * 0.94 * bgScale(S.stage) * (1 + S.stage * 0.18), { t, bob: monsterSize * 0.015 }))
+      drawMonster(hctx, hc.width / 2, groundY, monsterSize, { ...monsterArt(), t, mood: m, pose: activePose });
     particles = particles.filter(p => p.life > 0);
     for (const p of particles) {
       p.x += p.vx * 0.016; p.y += p.vy * 0.016; p.vy -= 0.0012; p.life -= 0.012;
@@ -649,16 +652,24 @@ function frame(now) {
       }
       const dc = $("#dungeon-canvas");
       drawDungeon(dc.getContext("2d"), dungeon, player, monsterArt(),
-        dungeon.enemies.map(e => ({ kind: e.kind.kind, colors: e.kind.colors })), t);
+        dungeon.enemies.map(e => ({ id: e.kind.id, kind: e.kind.kind, colors: e.kind.colors })), t);
     }
     if (inBattle && battle) {
       const bc = $("#battle-canvas"), bctx = bc.getContext("2d");
-      drawHomeScene(bctx, bc.width, bc.height, t);
+      drawArena(bctx, bc.width, bc.height);
       battle.shakeMine *= 0.85; battle.shakeFoe *= 0.85;
-      drawMonster(bctx, 150 + Math.sin(t * 40) * 9 * battle.shakeMine, bc.height - 34, 150,
-        { ...monsterArt(), t, mood: "ok" });
-      drawMonster(bctx, bc.width - 150 + Math.sin(t * 40) * 9 * battle.shakeFoe, bc.height - 34, 150,
-        { kind: battle.kind, colors: battle.colors, stage: 0, t: t + 2, mood: "sad" });
+      const bh = Math.min(bc.height * 0.62, 230);
+      const mineX = bc.width * 0.24 + Math.sin(t * 40) * 9 * battle.shakeMine;
+      const foeX = bc.width * 0.76 + Math.sin(t * 40) * 9 * battle.shakeFoe;
+      const ground = bc.height * 0.92;
+      if (!drawSprite(bctx, OW_BY_KIND[monsterArt().kind], mineX, ground,
+          bh * bgScale(S.stage) * (1 + S.stage * 0.18), { flip: true, t, bob: bh * 0.02 }))
+        drawMonster(bctx, mineX, ground, bh, { ...monsterArt(), t, mood: "ok" });
+      const bt = BT_BY_ENEMY[battle.enemyId] || BT_BY_ENEMY[battle.foe?.kind?.id];
+      const foeKey = bt ? bt[battle.shakeMine > 0.25 ? 1 : 0] : null;
+      if (!foeKey || !drawSprite(bctx, foeKey, foeX, ground, bh, { t: t + 2, bob: bh * 0.015 }))
+        drawMonster(bctx, foeX, ground, bh,
+          { kind: battle.kind, colors: battle.colors, stage: 0, t: t + 2, mood: "sad" });
       bctx.fillStyle = "#fff"; bctx.font = "700 26px system-ui"; bctx.textAlign = "center";
       bctx.fillText("VS", bc.width / 2, bc.height / 2);
       bctx.textAlign = "left";

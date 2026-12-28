@@ -1,5 +1,5 @@
 // Service worker — cache do jogo para instalar e jogar offline.
-const CACHE = "umbra-pals-v6";
+const CACHE = "umbra-pals-v7";
 const ASSETS = [
   ".", "index.html", "style.css", "manifest.webmanifest",
   "icon.svg",
