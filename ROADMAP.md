@@ -41,49 +41,74 @@ recrutar e colecionar > evoluir ou renascer mais forte.
 - Revisar as linhas atuais pela regra de progressão (ex.: Brumim é um impzinho
   e Vesperro é um cão).
 
-## Fase 1 — Mundo vivo
+## Fase 1 — Exploração e dungeons
 
-- **Tiles de masmorra da IA de arte (pedido do dono, 27/12/2026):** tiles
-  básicos já integrados na v11 (chão, parede, canto, porta, escadas, portal).
-  Restam variações por tema e o segundo lote (água, lava, grama, ponte,
-  baú aberto, armadilha, restauração, tocha).
+**Direção aprovada pelo dono (28/12/2026):** dungeons não devem ser concebidas como uma torre infinita única. A aventura principal será composta por masmorras com começo, meio e fim, objetivos claros e conclusão. A torre infinita será preservada como modo separado de endgame.
 
-**Pronta quando:** a masmorra reage sem o jogador tocar, e dá para ir e voltar.
+**Regra de design:** construir a arquitetura desde já para suportar dungeons finitas, mesmo quando uma etapa inicial ainda estiver implementando apenas parte das mecânicas. Não presumir que todo andar pertence a uma expedição infinita.
 
-- **Prioridade percebida no teste do dono (27/12/2026): inimigos em tempo
-  real.** Hoje os monstros da masmorra só se mexem quando o jogador se mexe
-  (movimento por turno), e isso foi a primeira coisa que o dono notou jogando.
-  Inimigos devem se mover sozinhos, em tempo real, perseguindo ou fugindo; o
-  parceiro segue o jogador. É o item que faz a masmorra parecer viva, e vem
-  antes do resto desta fase.
-- **Andares conectados, com ida e volta.** Escadas (ou portal de retorno) para
-  voltar ao andar anterior — nada de teleporte sem volta. Se o jogador esqueceu
-  um item, deixou um baú ou quer recuar para se recuperar, ele pode subir de
-  volta; o estado de cada andar visitado (baús abertos, inimigos vencidos,
-  salas especiais já resolvidas) persiste durante a expedição, para voltar não
-  virar farm infinito nem apagar o que já foi feito. Descer de novo pelo mesmo
-  caminho também deve ser possível.
-- Inimigos pausam em batalha, menus e fora da aba da masmorra.
-- **Perspectiva próxima com névoa de guerra (pedido do dono, 27/12/2026).**
-  Testar outra perspectiva na masmorra: câmera mais perto do bonequinho, não
-  uma visão de deus que já sabe onde estão todos os monstros e todo o ouro.
-  Fog of war / névoa de guerra escondendo o que ainda não foi visto, mistério
-  e surpresa a cada sala e a cada passo — dungeon crawler de verdade, em que
-  o jogador não sabe o que vem na próxima sala nem no próximo passo. O já
-  explorado pode ficar lembrado no mapa; o não explorado, não.
-- **Referência de dungeon crawling: Etrian Odyssey V (Nintendo 3DS)**
-  (pedido do dono, 27/12/2026). Exploração tensa passo a passo, mapa que se
-  revela aos poucos, expedição com recurso limitado e decisão de recuar —
-  mantendo o elemento Pokémon (cuidar, colecionar e evoluir o parceiro) como
-  o coração fora da masmorra.
-- **Backtracking dentro da masmorra, sem botão de teleporte.** Voltar é por
-  portal/porta/escada dentro do próprio andar, não por botão na interface.
-  Isso permite puzzles que exigem um item encontrado mais à frente: pegar o
-  item, voltar à sala anterior e usá-lo lá. Salas conectadas de verdade,
-  não teleportes entre andares isolados.
-- **Curar dentro da masmorra, com limite.** Usar item de cura e recuperar um
-  pouco de energia sem sair da expedição, com teto por expedição/andar para
-  não virar exploração infinita nem farm sem risco.
+### Fase 1A — Encontros e exploração básica
+
+- Encontros aleatórios durante movimentos válidos do jogador; inimigos não caminham, perseguem ou fogem em tempo real.
+- Sistema oculto de **Pressão de Encontro**: acumula conforme exploração válida, não avança parado nem por movimento inválido, usa chance progressiva limitada por passo e reinicia quando um encontro começa.
+- Proteção pós-batalha por quantidade configurável de passos para evitar encontros consecutivos frustrantes.
+- Modificadores por região: zonas perigosas acumulam pressão mais rapidamente; zonas seguras podem reduzir ou suspender o acúmulo; salas de descanso podem zerá-la.
+- Tabelas de encontro configuráveis por dungeon, andar e região, com seleção coerente de inimigos e raridade.
+- Transição visual para batalha por turnos existente e retorno à mesma posição da dungeon.
+- Persistência transacional do encontro e do resultado, sem batalhas, dano, itens ou recompensas duplicados.
+- Ficar parado não gera encontro. Menus, reload, troca de aba e tempo offline não podem aumentar pressão.
+
+**Pronta quando:** encontros são justos, variados e persistentes; o jogador consegue explorar e voltar da batalha sem perda ou duplicação de estado.
+
+### Fase 1B — Dungeons finitas e salas especiais
+
+- Cada dungeon tem identidade, tema, entrada, objetivo, progressão e condição explícita de conclusão.
+- Uma dungeon pode ser composta por vários andares conectados, mas tem um destino final definido.
+- Estrutura típica: começo (entrada e apresentação), meio (exploração, encontros, baús, escolhas e desafios), fim (boss, puzzle final ou prova especial).
+- Nem toda dungeon precisa ter boss: algumas podem terminar com puzzle, mecanismo, resgate, descoberta ou outro objetivo narrativo.
+- Conclusão concede recompensa principal uma única vez, registra a dungeon como concluída e oferece saída/retorno ao mundo principal.
+- Salas especiais configuráveis: tesouro, armadilha, recuperação/descanso, NPC, evento misterioso e puzzle.
+- Geração procedural deve respeitar requisitos de conectividade, acessibilidade, caminho possível até o objetivo e ausência de bloqueios irreversíveis.
+- Estado de salas, baús, portas, objetivos e recompensas persiste ao sair, voltar ou recarregar.
+
+**Pronta quando:** existe ao menos uma dungeon finita completa, com começo, meio, fim, objetivo e recompensa, que pode ser concluída e revisitada segundo regras definidas.
+
+### Fase 1C — Puzzles e exploração avançada
+
+- Puzzles iniciais: sequência de interruptores/símbolos, chave e porta, mecanismo conectado e interação com objeto/aptidão do parceiro.
+- Pistas suficientes para deduzir a solução; tentativas erradas têm consequência recuperável e nunca bloqueiam permanentemente a conclusão.
+- Itens encontrados podem exigir backtracking por caminhos reais, sem botão de teleporte para resolver o puzzle.
+- Salas e caminhos não descobertos permanecem ocultos; mapa revela áreas conforme exploração (fog of war).
+- Perspectiva mais próxima e exploração passo a passo, inspirada em dungeon crawlers como Etrian Odyssey, mantendo a identidade própria de Umbra Pals.
+- Andares conectados permitem ida e volta; estado dos andares visitados persiste e não permite farm infinito de baús ou eventos.
+- Cura dentro da expedição é limitada por regras explícitas de recurso/expedição.
+
+**Pronta quando:** puzzles são solucionáveis, recuperáveis e persistentes; a exploração recompensa observação, planejamento e backtracking.
+
+### Fase 1D — Validação e balanceamento
+
+- Balancear pressão e frequência de encontros por tipo de região, duração da dungeon e nível esperado.
+- Simular grande quantidade de percursos para detectar sequências frustrantes, ausência excessiva de encontros ou frequência abusiva.
+- Validar geração procedural com testes de conectividade, caminho até saída/objetivo, salas alcançáveis e puzzles solucionáveis.
+- Regressão de batalha, save/reload, múltiplas abas, offline, mobile e recompensas únicas.
+- Testes manuais em dispositivos reais antes de aprovar cada marco.
+
+**Pronta quando:** uma dungeon completa pode ser iniciada, explorada, concluída, abandonada/retomada conforme regras e finalizada sem perda ou duplicação de progresso.
+
+## Fase 2 — Cuidado e evolução
+
+**Pronta quando:** cuidar de jeitos diferentes gera monstros diferentes, em **uma** linha.
+
+- **Progressão evolutiva com sentido (regra de design do dono).** Diferente de Digimon, onde qualquer um pode virar qualquer outro conforme a influência dos dados, aqui cada linha evolui de forma biologicamente/tematicamente coerente: cada estágio é uma versão maior, mais madura e mais fantástica do mesmo ser — por exemplo, cachorro → lobo → cerberus. Ramificações por afinidade e formas de erro de cuidado continuam existindo, mas dentro da mesma criatura/tema (o lobo treinado demais, o lobo negligenciado), nunca uma troca arbitrária de espécie. E com imaginação: progressões que façam sentido sem repetir as linhas de milhões de jogos que já existem.
+- Histórico de cuidado salvo; evolução por afinidade ponderada (atributos, disciplina, vínculo, peso, dieta, erros de cuidado, histórico de batalhas, descobertas na masmorra).
+- "Pronto para evoluir" separado do gatilho da evolução (lugar, comida rara, inimigo alfa, crise de vida baixa).
+- Formas de erro de cuidado com utilidade própria: treinado demais (canhão de vidro), alimentado demais (tanque pesado), sujo (imune a veneno), negligenciado (selvagem/feral).
+- Doença, machucado, remédio, elogio e bronca, peso, idade.
+- Diário de linhagem, silhuetas parciais, bússola de afinidade, sinais visuais no corpo antes de evoluir, boatos.
+- **Evoluções especiais por item e por condição (pedido do dono).** Além da progressão natural, itens e condições especiais abrem ramificações novas — sempre dentro do tema da criatura, nunca troca arbitrária de espécie:
+  - **Item especial:** usar um item raro numa linha abre um ramo novo dela — por exemplo, um item androide no cachorro faz ele virar um cachorro robô (e dali uma linha mecânica do mesmo ser); uma pedra do fogo no lagartinho faz ele virar um dragão e **abre a linha de dragão** a partir dele. O item é o gatilho; a forma nova continua sendo aquela criatura, transformada pelo item, com estágios seguintes próprios.
+  - **Condição emocional:** o estado da relação com o Tamer também evolui — muito feliz e vinculado ao Tamer pode abrir a forma luminosa/companheira da linha; muito triste, negligenciado ou com vínculo baixo pode abrir a forma sombria/feral da mesma criatura. Felicidade, tristeza e vínculo alto/baixo entram como condições de evolução, ao lado de atributos e cuidado.
+  - Essas ramificações são descobertas (boatos, silhuetas parciais, diário de linhagem), não uma lista entregue de bandeja: o jogador experimenta itens e jeitos de cuidar e descobre caminhos novos da mesma linha.
 
 ## Fase 2 — Cuidado e evolução
 
@@ -129,40 +154,32 @@ recrutar e colecionar > evoluir ou renascer mais forte.
 
 ## Fase 3 — Risco e recompensa
 
-**Pronta quando:** o jogador hesita antes de descer mais um andar.
+**Pronta quando:** o jogador hesita antes de descer mais um andar ou entrar numa sala perigosa.
 
-Princípio da exploração: **risco × recompensa**. A masmorra deve inspirar o
-jogador a tomar riscos calculados — entrar na sala perigosa, descer mais um
-andar, gastar um recurso agora para ganhar algo melhor depois — sabendo que
-recuar também é uma decisão válida. Recompensa boa atrás de perigo de verdade;
-nada de risco sem recompensa à altura, nem tesouro bom de graça.
+Princípio da exploração: **risco × recompensa**. A masmorra deve inspirar o jogador a tomar riscos calculados — entrar na sala perigosa, descer mais um andar, gastar um recurso agora para ganhar algo melhor depois — sabendo que recuar também é uma decisão válida. Recompensa boa atrás de perigo de verdade; nada de risco sem recompensa à altura, nem tesouro bom de graça.
 
-Começar por tesouro, armadilha e restauração; puzzle por último.
-
-- **Salas especiais aleatórias**, para a exploração ficar dinâmica e cada
-  expedição ser diferente:
-  - **Sala do tesouro:** baú ou item raro, às vezes guardado.
-  - **Sala de armadilha:** perigo visível ou escondido (espinhos, gás, piso que
-    cede, emboscada) — e ela **pode guardar um tesouro bom**, para o jogador
-    decidir se o risco vale a recompensa. Entrar, atravessar ou desativar a
-    armadilha são escolhas, não sorte pura.
-  - **Sala de puzzle/quebra-cabeça:** interruptores, ordem de símbolos, empurrar
-    blocos, usar habilidade de campo do parceiro; resolver abre caminho ou
-    recompensa, errar custa tempo/recursos (sem travar a expedição).
-  - **Sala de restauração:** fonte, altar ou cantinho seguro que cura/restaura
-    — recurso escasso e valioso, que faz o jogador planejar a rota e decidir
-    até onde arriscar antes de voltar para ela.
-  - As salas especiais entram na geração aleatória do andar (nem todo andar tem
-    todas), combinam com temas por andar e aparecem no mapa só depois de
-    descobertas.
-- Fome e cansaço como relógio da expedição, mochila limitada, descer mais fundo
-  ou recuar.
-- Fogueiras: cozinhar (buffs, atrai emboscadas), dormir (cura, custa tempo),
-  conversar/cuidar (baixa o estresse, constrói disciplina).
-- Saque: ingredientes, pergaminhos de técnica, materiais de construção, comida
-  perecível e conservação.
+- Fome e cansaço como relógio da expedição, mochila limitada, descer mais fundo ou recuar.
+- Fogueiras: cozinhar (buffs, atrai emboscadas), dormir (cura, custa tempo), conversar/cuidar (baixa o estresse, constrói disciplina).
+- Saque: ingredientes, pergaminhos de técnica, materiais de construção, comida perecível e conservação.
 - Necessidades ligadas: frio, veneno, fome severa, peso.
 - Armadilhas, chaves e portas, mini-chefes, temas por andar.
+- Risco, custo de recursos e recompensa precisam ser definidos por dungeon; não transformar toda expedição em uma sequência obrigatória de punições.
+
+## Fase 4 — Combate tático avançado
+
+**Pronta quando:** há mais de uma boa estratégia por luta e chefes exigem compreender e responder às suas mecânicas.
+
+Esta fase expande o combate por turnos existente; não deve ser antecipada como requisito para a primeira dungeon finita.
+
+- Buffs e debuffs com duração, regras de acumulação, prioridade, remoção e persistência bem definidas.
+- Efeitos de estado: veneno, queimadura, congelamento, paralisia e outros, cada um com gatilhos, duração, contrajogo e imunidades/resistências.
+- Habilidades especiais e efeitos visuais/feedback legível.
+- Tipos, papéis claros (tanque, controle, canhão de vidro, suporte), silhuetas distintas.
+- Resistências, fraquezas e interações elementais.
+- Recurso de atenção para dar ordens; chamados no tempo certo diante dos sinais (telegraphs) do inimigo.
+- Aprender habilidades observando ou sobrevivendo a elas; espaços de habilidade anatômicos.
+- Reações elementais do terreno e chefes com padrões/mecânicas próprios.
+- Temperamento a partir de disciplina × vínculo (veterano, guardião, mercenário, caótico); desobediência sempre mostra o motivo.
 
 ## Fase 4 — Combate
 
@@ -214,7 +231,19 @@ Começar por tesouro, armadilha e restauração; puzzle por último.
   casinha.
 - Atrito entre moradores.
 
-## Fase 7 — Gerações e coleção
+## Fase 7 — Pós-jornada e endgame
+
+**Pronta quando:** concluir a jornada principal de uma criatura abre uma escolha clara entre iniciar outra jornada ou continuar com ela em desafios de endgame.
+
+- Após concluir os objetivos principais definidos para a criatura/jornada, apresentar duas rotas: iniciar a jornada de uma nova criatura ou continuar com a criatura atual no endgame.
+- A escolha não deve apagar a criatura concluída nem seu histórico. Definir arquivo/coleção e retomada segura antes de implementar.
+- **Torre infinita como modo separado de endgame**, não como substituta das dungeons finitas da aventura principal.
+- Andares progressivamente mais difíceis, encontros e chefes com combinações/mecânicas avançadas, modificadores e desafios de sobrevivência.
+- Recompensas de endgame devem ser superiores ou exclusivas em valor/progressão, mas balanceadas para não tornar o conteúdo principal irrelevante nem permitir exploração abusiva.
+- Recompensas, recordes, desbloqueios e progresso da torre persistem e não podem ser duplicados por reload ou múltiplas abas.
+- A torre deve reutilizar sistemas de dungeon e combate sem forçar dungeons finitas a se comportarem como conteúdo infinito.
+
+## Fase 8 — Gerações e coleção
 
 **Pronta quando:** recomeçar de um ovo dá vontade, não raiva.
 
