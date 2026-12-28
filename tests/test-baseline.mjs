@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v14/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v15/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v14");
+  const testCache = stores.get("umbra-pals-test-v15");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=14", "js/sprites.js?v=14", "js/rules.js?v=14",
-                   "js/art.js?v=14", "js/data.js?v=14", "js/dungeon.js?v=14", "style.css?v=14",
+  for (const a of ["index.html", "js/app.js?v=15", "js/sprites.js?v=15", "js/rules.js?v=15",
+                   "js/art.js?v=15", "js/data.js?v=15", "js/dungeon.js?v=15", "style.css?v=15",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -276,4 +276,15 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(app, /care = \{[\s\S]*play\(\) \{\s*if \(isSleeping\(S\)\)/, "brincar bloqueado na ação");
   assert.match(app, /train\(\) \{\s*if \(isSleeping\(S\)\)/, "treinar bloqueado na ação");
   console.log("E dormindo sem masmorra (zZz + mensagem) OK");
+}
+
+// F) Toast (ex.: andar concluído) não bloqueia as setas: pointer-events
+// none e longe dos controles de movimentação.
+{
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const toastRule = css.match(/\.toast\{[^}]*\}/)[0];
+  assert.match(toastRule, /pointer-events:none/, "toast não captura toque/clique");
+  assert.match(toastRule, /top:/, "toast no topo, longe das setas");
+  assert.doesNotMatch(toastRule, /bottom:/, "toast fora da área dos controles");
+  console.log("F toast sem bloquear movimentação OK");
 }

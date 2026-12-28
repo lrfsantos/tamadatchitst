@@ -207,7 +207,8 @@ kbd{background:#0008;border:1px solid #fff3;border-bottom-width:2px;border-radiu
 #battle-canvas{width:100%;height:auto;border-radius:14px;background:#17142c;display:block}
 .battle-bars{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:.8rem 0}
 .battle-bars span{font-weight:750}
-.toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + 1rem);transform:translateX(-50%);z-index:50;background:#fff;color:#241d45;font-weight:700;border-radius:999px;padding:.7rem 1.2rem;box-shadow:0 10px 30px #0009;max-width:92vw;text-align:center}
+/* toast nunca bloqueia toque: sem pointer-events e longe das setas (topo) */
+.toast{position:fixed;left:50%;top:.7rem;transform:translateX(-50%);z-index:50;background:#fff;color:#241d45;font-weight:700;border-radius:999px;padding:.7rem 1.2rem;box-shadow:0 10px 30px #0009;max-width:92vw;text-align:center;pointer-events:none}
 @media(max-width:380px){.stats{grid-template-columns:repeat(2,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
