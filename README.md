@@ -1,18 +1,23 @@
-# Umbra Pals — Monstros & Masmorras
+# [TESTE] Umbra Pals — Monstros & Masmorras
+
+> **Ambiente de teste.** Este repositório (`lrfsantos/tamadatchitst`) é onde
+> mudanças são testadas no celular antes de qualquer promoção. O projeto
+> principal é `lrfsantos/tamadatchi` e não deve ser alterado a partir daqui.
+> O save daqui é separado (`umbra-pals-test-save-v1`) e o cache do service
+> worker usa o namespace isolado `umbra-pals-test-`.
 
 Jogo web de **monstro virtual + dungeon crawler 2.5D**, feito para rodar no navegador
 (celular ou computador), instalar como aplicativo (PWA) e jogar offline depois da
 primeira abertura. Sem build, sem dependências: HTML, CSS e JavaScript puro.
 
 > **Monstros originais.** O clima é inspirado em bichinhos de sombra e bonecos vazios
-> de mundos de fantasia sombria, mas todos os nomes, designs e a arte (desenhada por
-> código em canvas) são próprios deste projeto. Não use personagens, nomes, arte ou
+> de mundos de fantasia sombria, mas todos os nomes, designs e a arte são próprios deste projeto. Não use personagens, nomes, arte ou
 > música de franquias existentes (Digimon, Kingdom Hearts, Pokémon etc.).
 
 ## Jogar
 
-- **Online:** https://lrfsantos.github.io/tamadatchi/
-- **Repositório:** https://github.com/lrfsantos/tamadatchi
+- **Online (teste):** https://lrfsantos.github.io/tamadatchitst/
+- **Repositório (teste):** https://github.com/lrfsantos/tamadatchitst
 - **Local:** sirva a pasta com qualquer servidor estático, ex.:
   `python3 -m http.server 8000` e abra `http://localhost:8000`.
   (Abrir o `index.html` direto do disco não funciona por causa dos módulos JS.)
@@ -37,7 +42,8 @@ primeira abertura. Sem build, sem dependências: HTML, CSS e JavaScript puro.
 - **Moedas do jogo** ganhas explorando (baús, vitórias, bônus de andar).
 - **Lojinha:** itens normais por moedas (comida, poção, elixir, brinquedo e amuleto
   permanentes). A **vitrine premium é só prévia visual** — nenhum pagamento real.
-- **Salvamento local** no aparelho (`localStorage`), PWA com service worker (offline).
+- **Salvamento local** no aparelho (`localStorage`, chave `umbra-pals-test-save-v1`),
+  PWA com service worker (offline, cache isolado do projeto principal).
 
 ### Controles
 
@@ -50,11 +56,12 @@ primeira abertura. Sem build, sem dependências: HTML, CSS e JavaScript puro.
 index.html            telas e modais
 style.css             visual
 manifest.webmanifest  PWA (instalável)
-sw.js                 service worker (offline) — suba a versão do CACHE ao publicar
+sw.js                 service worker (offline), cache isolado umbra-pals-test-*
 icon.svg / icon-*.png ícones
 js/
   data.js             monstros, inimigos, itens, premium (só dados)
-  art.js              sprites procedurais em canvas + cenário do lar
+  art.js              desenho em canvas (cenário, arena, fallback procedural)
+  sprites.js          arte aprovada embutida (WebP data URI) — não redesenhar
   dungeon.js          geração procedural + renderização 2.5D
   rules.js            regras puras sem DOM (treino, sono, tempo, portal, recompensas)
   app.js              estado, cuidar, treino, batalha, lojinha, eventos
