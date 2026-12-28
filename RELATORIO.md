@@ -4,8 +4,11 @@ Data: 2026-12-28. Repositório de teste: `lrfsantos/tamadatchitst`, branch `main
 (publicado em https://lrfsantos.github.io/tamadatchitst/). Repositório principal
 `lrfsantos/tamadatchi` **não foi tocado** em nenhuma rodada abaixo.
 
-**A Fase 0 NÃO está declarada aprovada.** A decisão final pertence ao proprietário,
-após esta auditoria independente. A Fase 1A (mundo vivo) não foi iniciada.
+**O proprietário aprovou a Fase 0 em 2026-12-28** ("Eu aprovo, tem que ver com o
+auditor, ele vai analisar seu código"), **aguardando esta auditoria independente**
+antes de qualquer promoção ao principal. A Fase 1A não foi iniciada e mudou de
+direção por decisão do dono (seção 18): encontro aleatório tipo Pokémon +
+masmorra mais detalhada com puzzles, sem inimigo andando em tempo real.
 
 ## Linha do tempo e SHAs
 
@@ -27,10 +30,20 @@ após esta auditoria independente. A Fase 1A (mundo vivo) não foi iniciada.
 | Relatório 6/6 + harness versionado | `d460de4` | main |
 | Adoção remota sem republicação (v17) | `50676d8` | main |
 | Log espelhado entre abas (v18) | `754cf3e` | main |
+| Relatório até v18 | `b170c4b` | main |
+| Sono enche energia + necessidades param dormindo (v19) | `2640acf` | main |
+| Arte: ícones, fundo do lar, dpad, flutuação (v20) | `50c2827` | main |
+| Ícones simplificados + loja conferida (v21) | `5a93c00` | main |
+| Defringe: contorno branco removido (v22) | `584f67b` | main |
+| Ícones PNG da artista, lote 1 (v23) | `82d26e5` | main |
+| Arte completa PNG + tiles + folhas (v24) | `0f52b28` | main |
+| Bolsões brancos, fome/vínculo, balão e carinho (v25) | `d3789f0` | main |
 
-Versão atual publicada: assets `?v=18`, CACHE `umbra-pals-test-v18`.
-Pages verificado servindo v18 (`index.html`, `sw.js` e `js/app.js` com
-`renderLogs`; `app.js` servido byte a byte igual ao local).
+Versão atual publicada: assets `?v=25`, CACHE `umbra-pals-test-v25`.
+Pages verificado servindo v25 (`app.js?v=25`, cache `umbra-pals-test-v25`,
+arquivos servidos idênticos aos locais por hash, segunda leitura, HTTP 200).
+Principal `lrfsantos/tamadatchi` main confirmado intocado em
+`d7ec2637b79078301155665dc8b574383952312f`.
 
 ## 1. Estabilização final do ambiente de teste (branch `fix/test-baseline`)
 
@@ -240,6 +253,120 @@ Novo cenário E6 no harness de duas instâncias: log inicial igual nas duas,
 ataque de A aparece no log de B sem B republicar revisão, resposta produzida
 em B aparece no log de A, log da masmorra igual, fila de eventos vazia.
 
+## 15. Sono real: bug do dono e correção (v19, `2640acf`)
+
+O dono testou o sono real de 10 minutos no Motorola: funcionou, mas a energia
+não encheu e, durante o sono, o monstro pediu limpeza. Causas: o sono recuperava
+só +55 de energia no total (partindo de energia baixa, 10 minutos completos não
+enchiam) e as necessidades andavam dormindo (felicidade/limpeza caíam, cocô podia
+ser gerado dormindo, inclusive o cocô pós-comida agendado).
+
+Correção: cada trecho do sono fecha a fração correspondente da distância até
+100 — sono completo = energia 100, acordar antes continua proporcional.
+Necessidades só andam acordado; cocô pós-comida espera acordar;
+alimentar/banho/limpar bloqueados dormindo, igual a brincar/treinar. Também
+corrigido o resíduo `data.js?v=13` em `js/rules.js` apontado na auditoria pós-v18.
+
+**Reteste manual da v19 aguardando o dono:** em 2026-12-28 ele pôs o monstro
+para dormir e avisou que mandaria o resultado em 10 minutos. Até este relatório,
+sem veredito registrado.
+
+**Log espelhado aprovado pelo dono (2026-12-28):** "log espelhado funciona" —
+fecha o reteste manual pendente da v18.
+
+## 16. Decisão sobre cache/service worker
+
+Auditoria pós-v18 confirmou por inspeção: o SW do principal (`umbra-pals-v2`),
+ao ativar, apaga todos os caches diferentes do dele na mesma origem
+(`lrfsantos.github.io`), incluindo o do teste — quebra o offline do teste até a
+próxima visita online, sem apagar save/`localStorage`. Não é contínuo: só quando
+o SW principal instala/atualiza naquele navegador.
+
+**Decisão do dono (2026-12-28), aceitando a recomendação:** corrigir a limpeza
+de cache do principal **junto da promoção da Fase 0**, quando ele receber o
+código novo já respeitando caches do teste/outros projetos. Sem mexer no
+principal antes disso; sem mudar o teste de origem (quebraria link e save dos
+testadores).
+
+## 17. Arte v20–v25 (ícones, fundo, tiles, sprites, balão, carinho)
+
+Pedido do dono: emojis nativos mudam por aparelho (Windows/Android/iPhone), sem
+padronização. Regra de flutuação definida por ele: só flutua quem voa de asas
+abertas ou é sobrenatural (lanterna, olho, sombra, imp); pássaro de asas
+fechadas, boneca, raposa e cachorro apoiados no chão, com sombra. Sombra e
+posição são do código; arte é da artista.
+
+- **v20 (`50c2827`):** 33 imagens (28 ícones, fundo do lar com cidade estrelada,
+  lua e casinha, 4 setas do dpad), fundo preto removido por flood-fill com
+  feather; emojis substituídos em cuidar, necessidades, carteira/preços, HP,
+  HUD, menu, mochila, loja e navegação; fundo do lar atrás do monstro também na
+  criação, apoiado no quintal com sombra; dpad com setas da artista mantendo
+  toque grande; regra de flutuação aplicada no lar, criação, batalha e masmorra.
+- **v21 (`5a93c00`):** dono testou no Motorola e reprovou vínculo, masmorra,
+  menu, fome, banho (informação demais), raio (capenga) e treinar
+  (explosão+halter); quer navegar só pelo ícone, sem depender do nome. Ícones
+  reprovados redesenhados simples por código (`tools/simple-icons.py`),
+  conferidos em 28px; rótulos mantidos por acessibilidade. Loja/mochila
+  conferidas item a item — Bolo Estelar era frango assado, virou bolo; cada
+  item com ícone que combina; vitrine premium saiu do emoji.
+- **v22 (`584f67b`):** contorno branco dos personagens (franja do fundo branco
+  das folhas, agravada por JPEG do WhatsApp) removido reprocessando os 14
+  sprites com alpha matting por distância ao branco, descontaminação de cor e
+  erosão leve (`tools/defringe-sprites.py`), conferido sobre fundo escuro/claro
+  e em zoom. Nenhum sprite precisou de arte nova pelo contorno. Orientação ao
+  dono: enviar PNG como documento no WhatsApp preserva o original (sem
+  conversão para JPG) — ele passou a enviar assim.
+- **v23/v24 (`82d26e5`, `0f52b28`):** lote completo da artista em PNG com fundo
+  transparente integrado: ícones de cuidado, necessidades, menu, navegação,
+  loja/mochila (bolo, carne, maçã, poções, novelo, gema), raio, moeda, coração,
+  dpad novo e fundo do lar; tiles JPG substituindo os 9 (chão, parede, canto,
+  porta, escadas, portal); folhas overworld 4×2 e batalha idle+ação
+  reprocessadas sem halo. Limpeza pedida pelo dono: removidos os reprovados,
+  mantidos assets futuros (premium, saco de moedas, chave, variantes das
+  folhas). Ressalva: push por snapshot não deleta arquivo remoto;
+  `art-processed/sprites.json` obsoleto continua no GitHub, sem uso no jogo.
+- **v25 (`d3789f0`):** dono aprovou o contorno corrigido, mas achou pedaço de
+  fundo branco entre as pernas do Cinzarel, ícone de fome ainda ruim e vínculo
+  ainda nas mãos. Correções: bolsões brancos limpos nos 14 sprites (pernas do
+  Cinzarel, braço da costurinha/sombra de batalha, argolas das lanternas;
+  painéis da vigília viraram vidro ciano translúcido; partes claras legítimas
+  preservadas); fome virou osso grande legível em 24px; vínculo virou coração
+  simples. **Balão de diálogo passageiro:** antes constante ("vamos para a
+  masmorra"), agora começa escondido, aparece só em reação/ação/necessidade,
+  fala e some em ~4s, com 90+ frases variadas por contexto sem repetir em
+  seguida; necessidade baixa avisa no máximo 1×/90s por tipo, só no lar e
+  acordado — tela limpa para apreciar arte, fundo e estrelas. **Carinho:**
+  tocar no bichinho dá coração no ponto do toque, frase de reação, +1 vínculo
+  e +2 felicidade, anti-farm (máx. 5 bônus/dia, 4s entre bônus; dormindo só
+  reação sonolenta); funciona com Enter/Espaço.
+
+**Validação do dono (2026-12-28):** testou a v25 no Motorola e confirmou "deu
+certo" (contorno, ícones, balão, carinho). Amigo pre-alpha tester Wallace
+aprovou antes em iPhone 16e/Safari, com leve delay no treinar e sem ir à
+masmorra porque o monstro precisava dormir 10 minutos — causa do sono precoce
+(energia acabou rápido × apertou Descansar) ainda não confirmada.
+
+## 18. Mudança de direção da Fase 1A (decisão do dono, 2026-12-28)
+
+A especificação anterior da Fase 1A (inimigos em tempo real perseguindo/vagando/
+fugindo, parceiro seguindo o caminho do Tamer) **foi substituída pelo dono**:
+batalha por turnos não precisa de inimigo andando pelo mundo. Nova direção,
+a detalhar com a auditora antes de implementar qualquer coisa:
+
+- **Encontros aleatórios tipo Pokémon** andando na masmorra, com tela de
+  "inimigo encontrado" combinando com a estética do jogo, seguida da batalha
+  por turnos existente.
+- **Geração de masmorra mais detalhada**, com mais elementos: puzzlezinhos para
+  resolver, salas de tesouro/armadilha/restauração e risco × recompensa já
+  registrados no roadmap.
+- NPC aleatório pelo mapa pode entrar como elemento de exploração, sem exigir
+  inimigos em tempo real.
+- Parceiro/Tamer continua desenhado por código (bonequinho amarelo) até arte
+  própria; sem sprite novo nesta rodada.
+
+Nada disso foi implementado; aguarda especificação detalhada com a auditoria,
+após aprovação formal da Fase 0 e promoção.
+
 ## Testes executados (rodada atual, todos verdes)
 
 ```
@@ -267,6 +394,7 @@ A3 bater-e-sair sem turno infinito OK
 D ferramentas de teste OK
 E dormindo sem masmorra (zZz + mensagem) OK
 F toast sem bloquear movimentação OK
+G balão passageiro + carinho OK
 
 $ node tests/integration-tabs.mjs
 E1 adoção sem recursão OK
@@ -283,16 +411,18 @@ verde), conferindo CACHE e marcadores no código servido.
 
 ## Limitações que permanecem
 
-- **Service worker:** o isolamento continua comprovado **só em simulação Node** —
-  **não** foi testado com dois service workers reais na mesma origem. Não declarar
-  comprovado sem teste real (abrir teste e principal no mesmo navegador e confirmar
-  que um não apaga o cache do outro).
-- **Aparelho real:** roteiro manual 6/6 aprovado pelo dono no Motorola (seção 11),
-  incluindo ferramentas, sono, toast, batalha retomando após a v16, vitória fatal
-  e offline. Validação manual em duas abas reais aprovada pelo dono na v17
-  (seção 13). A correção do log (v18) foi verificada no Pages servido e no
-  harness E6; reteste manual do log espelhado nas duas abas ainda não registrado.
-  Não testado: sono de 10 minutos em tempo real de ponta a ponta.
+- **Service worker:** o isolamento do teste continua comprovado **só em simulação
+  Node** e a deleção cruzada pelo SW do principal foi confirmada por inspeção do
+  código dos dois repos (seção 16), sem demonstração com dois SWs reais na mesma
+  origem. Decisão do dono: corrigir na promoção; até lá, ativar/atualizar o
+  principal pode apagar o cache do teste (offline quebra até abrir online; save
+  não é apagado).
+- **Aparelho real:** roteiro manual 6/6 aprovado pelo dono no Motorola (seção 11).
+  Duas abas reais aprovadas na v17 (seção 13); log espelhado aprovado pelo dono
+  em 2026-12-28 (seção 15); arte v20–v25 testada por ele no Motorola, com
+  correções pedidas e v25 confirmada ("deu certo"). Sono real de 10 minutos
+  testado por ele e achou o bug da v19; **reteste da correção v19 aguardando**
+  (monstro posto para dormir em 2026-12-28, resultado em 10 minutos).
 - **Navegador automatizado:** não há Chromium/Playwright neste ambiente; integração
   foi via `app.js` real em Node com DOM/timers controlados, não clique real.
   O harness de duas instâncias simula a semântica de `storage`, não substitui
@@ -304,13 +434,15 @@ verde), conferindo CACHE e marcadores no código servido.
 
 ## Pendências e decisões
 
-1. **Fase 0:** aguardando decisão formal do proprietário após esta auditoria.
-   Correção de concorrência aprovada na revisão estática/automatizada e na
-   validação manual em duas abas pelo dono; Fase 0 **não** declarada aprovada.
-2. **Fase 1A (mundo vivo):** não iniciada; pré-condições e especificação já registradas
-   (inimigos em tempo real, parceiro seguindo, pausas corretas, save compatível).
-3. **Promoção ao principal:** nada foi transferido ao `lrfsantos/tamadatchi`; fluxo
-   atual é desenvolver/auditar no teste antes de qualquer promoção.
+1. **Fase 0:** **aprovada pelo proprietário em 2026-12-28, aguardando esta
+   auditoria independente** antes da promoção. Pendente só o reteste manual do
+   sono v19 (em andamento) como evidência final.
+2. **Fase 1A (nova direção):** não iniciada; encontro aleatório tipo Pokémon +
+   masmorra detalhada/puzzles, sem inimigo em tempo real (seção 18). Especificação
+   detalhada a fechar com a auditora antes de implementar.
+3. **Promoção ao principal:** nada foi transferido ao `lrfsantos/tamadatchi`
+   (main intocada em `d7ec263`); na promoção, corrigir junto a limpeza de cache
+   do SW principal (seção 16), por decisão do dono.
 4. **Arte faltante** (pacote citado pela IA de arte, nunca recebido): Pedra de Alma,
    estágios evolutivos 36→56→84, evoluções por item (MetalFox, Cerberus, Hellfire
    Imp, Nobody Jester), poses de cuidado, Tamer. Regra registrada: uma imagem por
