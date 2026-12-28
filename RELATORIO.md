@@ -683,3 +683,12 @@ Não testado nesta rodada: aparelho real (Motorola), duas abas reais,
 Safari/iOS e fechamento real de aba no meio de uma transação — a
 simulação Node não substitui essas evidências. Fase 1A segue aguardando
 auditoria independente; nada promovido ao principal.
+
+## 24. Pendência anotada — transição de encontro aleatório
+
+- Observação do dono (2026-12-28): ainda não há tela de transição
+  quando um inimigo aleatório é encontrado; a batalha abre direto.
+- Decisão pendente do dono/auditoria sobre se e como essa transição
+  entra (apresentação, duração e relação com a garantia de persistir o
+  encontro antes da batalha). Não implementar agora; apenas registrado
+  para não se perder entre as rodadas.
