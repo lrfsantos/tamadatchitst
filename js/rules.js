@@ -1,5 +1,5 @@
 // Regras puras da Fase 0 — sem DOM, sem localStorage, testáveis em Node.
-import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS } from "./data.js?v=12";
+import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS } from "./data.js?v=13";
 
 export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 

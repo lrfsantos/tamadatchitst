@@ -234,3 +234,9 @@ kbd{background:#0008;border:1px solid #fff3;border-bottom-width:2px;border-radiu
 .modal-card.battle .modal-btns{margin-top:.45rem;flex:0 0 auto}
 .modal-card.battle .modal-btns .btn{min-height:46px;padding:.5rem .6rem}
 .modal-card.battle .log{flex:0 0 auto;height:4.2rem;min-height:0;max-height:4.2rem;margin-top:.5rem;padding:.45rem .7rem;font-size:.88rem}
+
+/* ferramentas de teste (só tamadatchitst) */
+.dev-item{border-color:#f5c45166}
+.dev-card{border-color:#f5c45166}
+.dev-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-top:.8rem}
+.dev-grid .btn{min-height:56px;font-weight:700}

@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v12/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v13/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v12");
+  const testCache = stores.get("umbra-pals-test-v13");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=12", "js/sprites.js?v=12", "js/rules.js?v=12",
-                   "js/art.js?v=12", "js/data.js?v=12", "js/dungeon.js?v=12", "style.css?v=12",
+  for (const a of ["index.html", "js/app.js?v=13", "js/sprites.js?v=13", "js/rules.js?v=13",
+                   "js/art.js?v=13", "js/data.js?v=13", "js/dungeon.js?v=13", "style.css?v=13",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -246,4 +246,18 @@ console.log("test-baseline OK — correções A, B e C");
     assert.ok(pl.hp < hpAntes, "inimigo responde a cada ciclo");
   }
   console.log("A3 bater-e-sair sem turno infinito OK");
+}
+
+// D ferramentas de teste (só tamadatchitst): painel presente e ligado
+{
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="tab-dev"/, "painel dev no HTML");
+  assert.match(html, /Ferramentas de teste/, "marcado como teste");
+  for (const a of ["coins","energy","hp","needs","xp","level","evolve","wake","floor","items","wipe"])
+    assert.ok(html.includes(`data-dev="${a}"`), `botão dev ${a}`);
+  assert.match(app, /const devTools = \{/, "ações dev em app.js");
+  assert.match(app, /S\.coins \+= 1000/, "+1000 moedas");
+  assert.match(app, /"dev"\]/, "tela dev registrada");
+  console.log("D ferramentas de teste OK");
 }

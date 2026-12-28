@@ -1,14 +1,14 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=12";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=12";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=12";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=13";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY } from "./art.js?v=13";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=13";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js?v=12";
+} from "./rules.js?v=13";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -146,6 +146,9 @@ function render() {
     : "<span>🌙</span>Descansar";
   document.querySelectorAll('[data-action="play"], [data-action="train"]')
     .forEach(b => { b.disabled = sleeping; });
+  const devInfo = $("#dev-info");
+  if (devInfo) devInfo.textContent =
+    `🪙 ${S.coins} · ❤️ ${Math.ceil(S.hp)}/${S.maxHp} · ⚡ ${Math.round(S.energy)} · Nv. ${S.level} (XP ${S.xp}/${xpNeed(S.level)}) · estágio ${S.stage + 1}/3 · andar ${S.floor}${isSleeping(S) ? " · dormindo" : ""}`;
   renderShop();
   updateHud();
   updateDungeonButton();
@@ -304,8 +307,9 @@ function hitTrain() {
   const id = result.sessionId;
   trainCloseTimer = setTimeout(() => closeTrain(id), 1300);
 }
-function evolve() {
-  if (!canEvolve()) return;
+function evolve(force = false) {
+  if (!force && !canEvolve()) return;
+  if (S.stage >= 2) return;
   const before = species().name;
   S.stage++;
   S.maxHp += 14; S.hp = S.maxHp; S.atk += 4; S.def += 3; S.spd += 2;
@@ -556,9 +560,9 @@ function battleAction(action) {
 }
 
 /* ---------- telas / abas ---------- */
-const SCREENS = ["home", "dungeon", "shop", "menu", "status", "story", "settings"];
+const SCREENS = ["home", "dungeon", "shop", "menu", "status", "story", "settings", "dev"];
 function switchTab(name) {
-  const navName = ["status", "story", "settings"].includes(name) ? "menu" : name;
+  const navName = ["status", "story", "settings", "dev"].includes(name) ? "menu" : name;
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === navName));
   for (const n of SCREENS)
     $(`#tab-${n}`).classList.toggle("hidden", n !== name);
@@ -692,12 +696,60 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+
+/* ---------- ferramentas de teste (SÓ no endereço de teste) ---------- */
+const devTools = {
+  coins() { S.coins += 1000; toast("🧪 +1000 moedas"); },
+  energy() { S.energy = 100; toast("🧪 Energia cheia"); },
+  hp() { S.hp = S.maxHp; toast("🧪 HP cheio"); },
+  needs() {
+    S.hunger = S.happy = S.energy = S.clean = S.bond = 100; S.poops = 0;
+    toast("🧪 Necessidades cheias");
+  },
+  xp() { gainXp(100); toast("🧪 +100 XP"); },
+  level() { gainXp(xpNeed(S.level) - S.xp); toast(`🧪 Nível ${S.level}`); },
+  evolve() {
+    if (S.stage >= 2) return toast("🧪 Já está no estágio final");
+    evolve(true);
+  },
+  wake() {
+    wakeUp(S); S.energy = 100;
+    setMood("ok", 2); say("Acordei! Energia total! ⚡");
+    toast("🧪 Acordado, energia cheia");
+  },
+  floor() {
+    if (inBattle) return toast("🧪 Termine a batalha antes de pular o andar");
+    S.floor++;
+    S.dungeonRun = null;
+    if (dungeon) startFloor();
+    toast(`🧪 Andar ${S.floor}`);
+  },
+  items() {
+    for (const [id, it] of Object.entries(ITEMS))
+      S.inv[id] = (it.use === "toy" || it.use === "charm") ? 1 : (S.inv[id] || 0) + 5;
+    toast("🧪 Mochila cheia: todos os itens");
+  },
+  bond() { S.bond = 100; toast("🧪 Vínculo 100"); },
+  wipe() {
+    if (!confirm("Limpar o save de teste? Monstro, moedas e progresso serão apagados deste aparelho.")) return;
+    localStorage.removeItem(SAVE_KEY); S = null; dungeon = null; player = null;
+    inBattle = false; battle = null; $("#battle-modal").classList.add("hidden");
+    $("#coins").textContent = "0"; showStarter();
+  },
+};
+
 /* ---------- eventos ---------- */
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => switchTab(t.dataset.tab)));
 document.querySelectorAll("[data-goto]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.goto)));
 document.querySelectorAll("[data-action]").forEach(b =>
   b.addEventListener("click", () => { care[b.dataset.action](); save(); render(); }));
-$("#evolve-btn").addEventListener("click", evolve);
+$("#evolve-btn").addEventListener("click", () => evolve());
+document.querySelectorAll("[data-dev]").forEach(b =>
+  b.addEventListener("click", () => {
+    if (!S && b.dataset.dev !== "wipe") return;
+    devTools[b.dataset.dev]();
+    if (S) { save(); render(); }
+  }));
 $("#enter-dungeon").addEventListener("click", () => { enterDungeon(); render(); });
 document.querySelectorAll("[data-dir]").forEach(b => b.addEventListener("click", () => {
   const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[b.dataset.dir];
@@ -744,7 +796,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=12", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=13", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });
