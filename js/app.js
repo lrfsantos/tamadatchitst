@@ -1,14 +1,14 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=20";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=20";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=20";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=21";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=21";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=21";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-} from "./rules.js?v=20";
+} from "./rules.js?v=21";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -16,7 +16,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const randInt = (a, b) => Math.floor(rand(a, b + 1));
 // ícones próprios da artista (emoji muda por aparelho); fallback: texto vazio
 const ico = (key, cls = "ico-img") => { const u = iconUri(key); return u ? `<img class="${cls}" src="${u}" alt="" aria-hidden="true">` : ""; };
-const ITEM_ICON = { fruta: "icon_food", bolo: "icon_feed", pocao: "icon_potion", elixir: "icon_energy", novelo: "icon_play", amuleto: "icon_key" };
+const ITEM_ICON = { fruta: "icon_item_fruta", bolo: "icon_item_bolo", pocao: "icon_item_pocao", elixir: "icon_item_elixir", novelo: "icon_item_novelo", amuleto: "icon_item_amuleto" };
 const itemIco = id => ico(ITEM_ICON[id]) || ITEMS[id].icon;
 
 let S = null;            // estado salvo
@@ -291,7 +291,7 @@ function renderShop() {
         ${permanent && owned ? "Já é seu" : "Comprar"}</button></article>`;
   }).join("");
   $("#premium-list").innerHTML = PREMIUM.map(p => `
-    <article class="shop-item"><span class="icon">${p.icon}</span><h3>${p.name}</h3><p>${p.desc}</p>
+    <article class="shop-item"><span class="icon">${ico(p.iconKey) || p.icon}</span><h3>${p.name}</h3><p>${p.desc}</p>
     <button class="btn" disabled>Em breve</button></article>`).join("");
   document.querySelectorAll("[data-buy]").forEach(b =>
     b.addEventListener("click", () => buy(b.dataset.buy)));
@@ -946,7 +946,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=20", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=21", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 window.addEventListener("pagehide", () => { if (S) save(); });

@@ -59,9 +59,9 @@ export const ITEMS = {
 };
 
 export const PREMIUM = [
-  { icon: "🎩", name: "Chapéu do Eclipse", desc: "Visual cosmético para o seu monstro. (Vitrine — sem venda neste protótipo.)" },
-  { icon: "🏰", name: "Lar de Cristal", desc: "Tema premium para a tela do lar. (Vitrine — sem venda neste protótipo.)" },
-  { icon: "🎟️", name: "Passe da Temporada", desc: "Missões e recompensas cosméticas futuras. (Vitrine — sem venda neste protótipo.)" },
+  { icon: "🎩", iconKey: "icon_premium_hat", name: "Chapéu do Eclipse", desc: "Visual cosmético para o seu monstro. (Vitrine — sem venda neste protótipo.)" },
+  { icon: "🏰", iconKey: "icon_premium_home", name: "Lar de Cristal", desc: "Tema premium para a tela do lar. (Vitrine — sem venda neste protótipo.)" },
+  { icon: "🎟️", iconKey: "icon_premium_ticket", name: "Passe da Temporada", desc: "Missões e recompensas cosméticas futuras. (Vitrine — sem venda neste protótipo.)" },
 ];
 
 export const EVOLVE_LEVELS = [5, 10]; // nível para virar estágio 2 e 3

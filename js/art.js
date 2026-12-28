@@ -1,4 +1,4 @@
-import { SPRITES } from "./sprites.js?v=20";
+import { SPRITES } from "./sprites.js?v=21";
 // Arte procedural em canvas — sprites desenhados por código, designs originais.
 // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
 // x,y = centro da base (pés). size = altura aproximada. t = tempo p/ animação.
