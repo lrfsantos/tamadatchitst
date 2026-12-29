@@ -1,5 +1,5 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS } from "./art.js?v=30";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=31";
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -55,7 +55,7 @@ export function isWalkable(d, x, y) {
 }
 
 // Render 2.5D: chão em perspectiva leve, paredes extrudadas, entidades ordenadas por y.
-export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
+export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "frente") {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   ctx.fillStyle = "#0d0b1a"; ctx.fillRect(0, 0, w, h);
   const tw = w / d.W, th = (h - 26) / d.H; // th menor que tw = achatamento 2.5D
@@ -115,7 +115,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
   // baús
   for (const ch of d.chests) {
     const cx = X(ch.x) + tw / 2, cy = Y(ch.y) + th * 0.72;
-    if (!ch.opened && drawSprite(ctx, "ow_mimico", cx, cy + th * 0.28, th * 1.25, { t: t + ch.x, bob: th * 0.04 })) continue;
+    if (drawSprite(ctx, ch.opened ? "pose_bau_dor" : "ang_bau_frente", cx, cy + th * 0.28, th * 1.25, { t: t + ch.x, bob: ch.opened ? 0 : th * 0.04, shadow: false })) continue;
     ctx.fillStyle = "rgba(0,0,0,.4)";
     ctx.beginPath(); ctx.ellipse(cx, cy + 3, tw * 0.34, th * 0.16, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = ch.opened ? "#5a4a35" : "#8a5a2b";
@@ -173,7 +173,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t) {
     ctx.beginPath(); ctx.ellipse(cx - tw * 0.34, cy - th * 1.06, tw * 0.15, th * 0.2, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#2b2350";
     ctx.beginPath(); ctx.ellipse(cx - tw * 0.34, cy - th * 1.2, tw * 0.2, th * 0.1, 0, Math.PI, 0); ctx.fill();
-    if (!drawSprite(ctx, OW_BY_KIND[monsterArt.kind], cx + tw * 0.14, cy, th * 1.65, { t, bob: th * 0.05, float: FLOAT_KINDS.has(monsterArt.kind) }))
+    if (!drawSprite(ctx, angleKey(CHAR_BY_KIND[monsterArt.kind], facing) || OW_BY_KIND[monsterArt.kind], cx + tw * 0.14, cy, th * 1.65, { t, bob: th * 0.05, float: FLOAT_KINDS.has(monsterArt.kind) }))
       drawMonster(ctx, cx + tw * 0.14, cy, th * 1.7, { ...monsterArt, t, mood: "ok" });
   } });
 

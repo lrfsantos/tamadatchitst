@@ -696,3 +696,20 @@ auditoria independente; nada promovido ao principal.
   Pendente de arte/decisão do dono e da artista (quais personagens,
   quais movimentos e formato de entrega); não implementar agora,
   apenas registrado junto desta pendência.
+
+## 25. Artes do Drive integradas (v31)
+
+- Refeitas conferidas no Drive em 2026-12-29: folhas de ângulos 2.5D
+  dos 8 personagens (JPG, algumas nomeadas .png) e poses já baixadas.
+  Processamento em `tools/process-drive-art.py` (flood-fill de fundo,
+  separação das 6 vistas, WebP embutido em `js/sprites-drive.js`,
+  cópias em `art-processed/`): 64 sprites.
+- Uso só de apresentação, sem mudar regra/save/economia: masmorra usa
+  a vista pela direção do passo e o baú novo; lar/inicial usam 3/4 e
+  poses feliz/dor quando existem; batalha usa ataque/especial/dor;
+  galeria completa em Ferramentas de teste. Mapeamento provisório e
+  faltantes (16 poses; boneca capuz e lanterna sem entidade) e
+  imperfeições aceitas pelo dono estão em
+  `RELATORIO-AUDITORA-2026-12-29.md`.
+- Suíte completa verde em Node; aparelho real e duas abas reais não
+  testados nesta rodada. Principal intocado, nada promovido.

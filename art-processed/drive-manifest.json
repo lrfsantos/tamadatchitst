@@ -1,0 +1,450 @@
+{
+ "pose_bau_feliz": {
+  "size": [
+   288,
+   285
+  ],
+  "bytes": 23988
+ },
+ "pose_bau_dor": {
+  "size": [
+   288,
+   276
+  ],
+  "bytes": 24154
+ },
+ "pose_bau_ataque": {
+  "size": [
+   286,
+   288
+  ],
+  "bytes": 25682
+ },
+ "pose_bau_especial": {
+  "size": [
+   288,
+   235
+  ],
+  "bytes": 25988
+ },
+ "ang_bau_frente": {
+  "size": [
+   149,
+   175
+  ],
+  "bytes": 6168
+ },
+ "ang_bau_frente34": {
+  "size": [
+   168,
+   190
+  ],
+  "bytes": 7864
+ },
+ "ang_bau_dir": {
+  "size": [
+   117,
+   178
+  ],
+  "bytes": 5216
+ },
+ "ang_bau_esq": {
+  "size": [
+   117,
+   178
+  ],
+  "bytes": 5264
+ },
+ "ang_bau_costas34": {
+  "size": [
+   167,
+   186
+  ],
+  "bytes": 7174
+ },
+ "ang_bau_costas": {
+  "size": [
+   150,
+   171
+  ],
+  "bytes": 5416
+ },
+ "pose_boneca_pano_feliz": {
+  "size": [
+   250,
+   288
+  ],
+  "bytes": 19462
+ },
+ "pose_boneca_pano_dor": {
+  "size": [
+   193,
+   288
+  ],
+  "bytes": 15202
+ },
+ "pose_boneca_pano_ataque": {
+  "size": [
+   288,
+   269
+  ],
+  "bytes": 20690
+ },
+ "pose_boneca_pano_especial": {
+  "size": [
+   288,
+   239
+  ],
+  "bytes": 30746
+ },
+ "ang_boneca_pano_frente": {
+  "size": [
+   133,
+   224
+  ],
+  "bytes": 8818
+ },
+ "ang_boneca_pano_frente34": {
+  "size": [
+   118,
+   224
+  ],
+  "bytes": 8730
+ },
+ "ang_boneca_pano_dir": {
+  "size": [
+   101,
+   224
+  ],
+  "bytes": 7230
+ },
+ "ang_boneca_pano_esq": {
+  "size": [
+   101,
+   224
+  ],
+  "bytes": 7622
+ },
+ "ang_boneca_pano_costas34": {
+  "size": [
+   117,
+   224
+  ],
+  "bytes": 8068
+ },
+ "ang_boneca_pano_costas": {
+  "size": [
+   132,
+   224
+  ],
+  "bytes": 7788
+ },
+ "ang_boneca_capuz_frente": {
+  "size": [
+   123,
+   224
+  ],
+  "bytes": 10668
+ },
+ "ang_boneca_capuz_frente34": {
+  "size": [
+   121,
+   224
+  ],
+  "bytes": 10292
+ },
+ "ang_boneca_capuz_dir": {
+  "size": [
+   104,
+   224
+  ],
+  "bytes": 8134
+ },
+ "ang_boneca_capuz_esq": {
+  "size": [
+   104,
+   224
+  ],
+  "bytes": 8406
+ },
+ "ang_boneca_capuz_costas34": {
+  "size": [
+   116,
+   224
+  ],
+  "bytes": 9470
+ },
+ "ang_boneca_capuz_costas": {
+  "size": [
+   124,
+   224
+  ],
+  "bytes": 9610
+ },
+ "ang_cachorro_fogo_frente": {
+  "size": [
+   143,
+   224
+  ],
+  "bytes": 11456
+ },
+ "ang_cachorro_fogo_frente34": {
+  "size": [
+   182,
+   224
+  ],
+  "bytes": 14110
+ },
+ "ang_cachorro_fogo_dir": {
+  "size": [
+   214,
+   224
+  ],
+  "bytes": 13656
+ },
+ "ang_cachorro_fogo_esq": {
+  "size": [
+   215,
+   224
+  ],
+  "bytes": 13132
+ },
+ "ang_cachorro_fogo_costas34": {
+  "size": [
+   173,
+   224
+  ],
+  "bytes": 12492
+ },
+ "ang_cachorro_fogo_costas": {
+  "size": [
+   134,
+   224
+  ],
+  "bytes": 8798
+ },
+ "ang_capuz_chifres_frente": {
+  "size": [
+   133,
+   224
+  ],
+  "bytes": 8880
+ },
+ "ang_capuz_chifres_frente34": {
+  "size": [
+   132,
+   224
+  ],
+  "bytes": 8376
+ },
+ "ang_capuz_chifres_dir": {
+  "size": [
+   117,
+   224
+  ],
+  "bytes": 7008
+ },
+ "ang_capuz_chifres_esq": {
+  "size": [
+   116,
+   224
+  ],
+  "bytes": 6862
+ },
+ "ang_capuz_chifres_costas34": {
+  "size": [
+   124,
+   224
+  ],
+  "bytes": 7264
+ },
+ "ang_capuz_chifres_costas": {
+  "size": [
+   133,
+   224
+  ],
+  "bytes": 7642
+ },
+ "pose_demonio_sombra_feliz": {
+  "size": [
+   281,
+   288
+  ],
+  "bytes": 21142
+ },
+ "pose_demonio_sombra_dor": {
+  "size": [
+   279,
+   288
+  ],
+  "bytes": 17514
+ },
+ "pose_demonio_sombra_ataque": {
+  "size": [
+   288,
+   279
+  ],
+  "bytes": 21924
+ },
+ "pose_demonio_sombra_especial": {
+  "size": [
+   288,
+   259
+  ],
+  "bytes": 34398
+ },
+ "ang_demonio_sombra_frente": {
+  "size": [
+   148,
+   224
+  ],
+  "bytes": 11746
+ },
+ "ang_demonio_sombra_frente34": {
+  "size": [
+   156,
+   224
+  ],
+  "bytes": 11786
+ },
+ "ang_demonio_sombra_dir": {
+  "size": [
+   130,
+   224
+  ],
+  "bytes": 9214
+ },
+ "ang_demonio_sombra_esq": {
+  "size": [
+   129,
+   224
+  ],
+  "bytes": 9192
+ },
+ "ang_demonio_sombra_costas34": {
+  "size": [
+   145,
+   224
+  ],
+  "bytes": 9892
+ },
+ "ang_demonio_sombra_costas": {
+  "size": [
+   147,
+   224
+  ],
+  "bytes": 10348
+ },
+ "pose_lanterna_feliz": {
+  "size": [
+   215,
+   288
+  ],
+  "bytes": 20830
+ },
+ "pose_lanterna_dor": {
+  "size": [
+   191,
+   288
+  ],
+  "bytes": 16768
+ },
+ "pose_lanterna_ataque": {
+  "size": [
+   288,
+   270
+  ],
+  "bytes": 26014
+ },
+ "pose_lanterna_especial": {
+  "size": [
+   288,
+   275
+  ],
+  "bytes": 35766
+ },
+ "ang_lanterna_frente": {
+  "size": [
+   136,
+   224
+  ],
+  "bytes": 8100
+ },
+ "ang_lanterna_frente34": {
+  "size": [
+   145,
+   224
+  ],
+  "bytes": 9338
+ },
+ "ang_lanterna_dir": {
+  "size": [
+   111,
+   224
+  ],
+  "bytes": 6038
+ },
+ "ang_lanterna_esq": {
+  "size": [
+   112,
+   224
+  ],
+  "bytes": 6134
+ },
+ "ang_lanterna_costas34": {
+  "size": [
+   146,
+   224
+  ],
+  "bytes": 9450
+ },
+ "ang_lanterna_costas": {
+  "size": [
+   136,
+   224
+  ],
+  "bytes": 7956
+ },
+ "ang_olho_frente": {
+  "size": [
+   176,
+   224
+  ],
+  "bytes": 14790
+ },
+ "ang_olho_frente34": {
+  "size": [
+   166,
+   224
+  ],
+  "bytes": 14702
+ },
+ "ang_olho_dir": {
+  "size": [
+   142,
+   224
+  ],
+  "bytes": 11914
+ },
+ "ang_olho_esq": {
+  "size": [
+   142,
+   224
+  ],
+  "bytes": 12262
+ },
+ "ang_olho_costas34": {
+  "size": [
+   163,
+   224
+  ],
+  "bytes": 13600
+ },
+ "ang_olho_costas": {
+  "size": [
+   175,
+   224
+  ],
+  "bytes": 13516
+ }
+}

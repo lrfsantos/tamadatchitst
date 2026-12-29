@@ -25,6 +25,10 @@ export const OW_BY_ENEMY={}; export const BT_BY_ENEMY={};
 export const bgScale=()=>1;
 export const FLOAT_KINDS=new Set(["imp","eye","blob"]);
 export const FLOAT_ENEMIES=new Set(["olhudo","sombriza","gargulino"]);
+export const CHAR_BY_KIND={imp:"capuz_chifres",fox:"cachorro_fogo",doll:"boneca_pano",eye:"olho",blob:"demonio_sombra"};
+export const CHAR_BY_ENEMY={}; export const DRIVE_CHARS=[];
+export const poseKey=(c,p)=>c?"pose_"+c+"_"+p:null;
+export const angleKey=(c,v)=>c?"ang_"+c+"_"+v:null;
 export const iconUri=()=>null;
 export function drawMonster(){} export function drawHomeScene(){}
 export function drawPoop(){} export function drawSprite(){return true;}

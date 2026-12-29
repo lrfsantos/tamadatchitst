@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=30";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri } from "./art.js?v=30";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=30";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=31";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=31";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=31";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -10,7 +10,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=30";
+} from "./rules.js?v=31";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -23,6 +23,8 @@ const itemIco = id => ico(ITEM_ICON[id]) || ITEMS[id].icon;
 
 let S = null;            // estado salvo
 let mood = "ok", moodUntil = 0;
+let facing = "frente"; // vista 2.5D do monstro na masmorra (so apresentacao)
+let lastBattleAction = null; // ataque x especial, so para a pose
 let pose = null, poseUntil = 0;
 let particles = [];
 let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null;
@@ -626,11 +628,26 @@ function renderNow() {
   const devInfo = $("#dev-info");
   if (devInfo) devInfo.textContent =
     `Moedas ${S.coins} · HP ${Math.ceil(S.hp)}/${S.maxHp} · Energia ${Math.round(S.energy)} · Nv. ${S.level} (XP ${S.xp}/${xpNeed(S.level)}) · estágio ${S.stage + 1}/3 · andar ${S.floor}${isSleeping(S) ? " · dormindo" : ""}`;
+  renderArtGallery();
   renderShop();
   updateHud();
   updateDungeonButton();
 }
 
+let galleryDone = false;
+function renderArtGallery() {
+  const el = $("#art-gallery");
+  if (!el || galleryDone) return;
+  galleryDone = true;
+  const views = ["frente", "frente34", "dir", "esq", "costas34", "costas"];
+  const poses = ["feliz", "dor", "ataque", "especial"];
+  el.innerHTML = DRIVE_CHARS.flatMap(c => [
+    ...poses.map(p => [`pose_${c}_${p}`, `${c} ${p}`]),
+    ...views.map(v => [`ang_${c}_${v}`, `${c} ${v}`]),
+  ]).filter(([k]) => iconUri(k))
+    .map(([k, label]) => `<figure><img src="${iconUri(k)}" alt="${label}" loading="lazy"><figcaption>${label}</figcaption></figure>`)
+    .join("");
+}
 function renderShop() {
   $("#shop-list").innerHTML = Object.entries(ITEMS).map(([id, it]) => {
     const owned = S.inv[id] || 0;
@@ -935,6 +952,7 @@ function leaveDungeon(msg) {
    na MESMA transação: não existe passo gravado sem o pendente
    correspondente, e a batalha só abre depois do commit confirmado. */
 function move(dx, dy) {
+  facing = dx > 0 ? "dir" : dx < 0 ? "esq" : dy > 0 ? "frente" : "costas";
   if (persistBlocked) { retryPersistBlocked(); return; }
   if (!dungeon || inBattle || !S) return;
   if (isSleeping(S)) {
@@ -1377,6 +1395,7 @@ function battleAction(action, captured = null) {
       return { acted: true, next: captured.next };
     }
     if (action === "attack" || action === "skill") {
+      lastBattleAction = action;
       if (action === "skill" && S.energy < 12) return invalid("Sem energia para a habilidade!");
       if (action === "skill") S.energy = clamp(S.energy - 12);
       const { dmg, crit } = applyPlayerAttack(battle, S.atk, action === "skill" ? 1.65 : 1);
@@ -1502,7 +1521,7 @@ function frame(now) {
     drawHomeScene(sctx, sc.width, sc.height, t);
     const l = LINES.find(x => x.id === starterChoice);
     const size = Math.min(sc.width * 0.78, sc.height * 0.6);
-    if (!drawSprite(sctx, OW_BY_KIND[l.kind], sc.width / 2, sc.height * 0.80, size * 0.92, { t, bob: size * 0.02, float: FLOAT_KINDS.has(l.kind) }))
+    if (!drawSprite(sctx, angleKey(CHAR_BY_KIND[l.kind], "frente34") || OW_BY_KIND[l.kind], sc.width / 2, sc.height * 0.80, size * 0.92, { t, bob: size * 0.02, float: FLOAT_KINDS.has(l.kind) }))
       drawMonster(sctx, sc.width / 2, sc.height * 0.80, size,
         { kind: l.kind, colors: l.colors, stage: 0, t, mood: "happy", pose: "play" });
   }
@@ -1545,7 +1564,10 @@ function frame(now) {
     const poopSpots = [[0.16, 0.915], [0.84, 0.905], [0.68, 0.93]];
     for (let i = 0; i < Math.min(S.poops, 3); i++)
       drawPoop(hctx, hc.width * poopSpots[i][0], hc.height * poopSpots[i][1], monsterSize * 0.34, t + i * 2);
-    if (activePose === "evolve" || !drawSprite(hctx, OW_BY_KIND[monsterArt().kind], hc.width / 2, groundY,
+    const homeKey = m === "happy" ? poseKey(CHAR_BY_KIND[monsterArt().kind], "feliz")
+      : m === "sad" ? poseKey(CHAR_BY_KIND[monsterArt().kind], "dor")
+      : angleKey(CHAR_BY_KIND[monsterArt().kind], "frente34");
+    if (activePose === "evolve" || !drawSprite(hctx, homeKey || OW_BY_KIND[monsterArt().kind], hc.width / 2, groundY,
         monsterSize * 0.94 * bgScale(S.stage) * (1 + S.stage * 0.18), { t, bob: monsterSize * 0.015, float: FLOAT_KINDS.has(monsterArt().kind) }))
       drawMonster(hctx, hc.width / 2, groundY, monsterSize, { ...monsterArt(), t, mood: m, pose: activePose });
     particles = particles.filter(p => p.life > 0);
@@ -1564,7 +1586,7 @@ function frame(now) {
         e.px += (e.x - e.px) * 0.22; e.py += (e.y - e.py) * 0.22;
       }
       const dc = $("#dungeon-canvas");
-      drawDungeon(dc.getContext("2d"), dungeon, player, monsterArt(), [], t);
+      drawDungeon(dc.getContext("2d"), dungeon, player, monsterArt(), [], t, facing);
     }
     if (inBattle && battle) {
       const bc = $("#battle-canvas"), bctx = bc.getContext("2d");
@@ -1574,11 +1596,17 @@ function frame(now) {
       const mineX = bc.width * 0.24 + Math.sin(t * 40) * 9 * battle.shakeMine;
       const foeX = bc.width * 0.76 + Math.sin(t * 40) * 9 * battle.shakeFoe;
       const ground = bc.height * 0.92;
-      if (!drawSprite(bctx, OW_BY_KIND[monsterArt().kind], mineX, ground,
-          bh * bgScale(S.stage) * (1 + S.stage * 0.18), { flip: true, t, bob: bh * 0.02, float: FLOAT_KINDS.has(monsterArt().kind) }))
+      const mineChar = CHAR_BY_KIND[monsterArt().kind];
+      const mineKey = battle.shakeMine > 0.25 ? poseKey(mineChar, "dor")
+        : battle.shakeFoe > 0.25 ? poseKey(mineChar, lastBattleAction === "skill" ? "especial" : "ataque")
+        : angleKey(mineChar, "frente34");
+      if (!drawSprite(bctx, mineKey || OW_BY_KIND[monsterArt().kind], mineX, ground,
+          bh * bgScale(S.stage) * (1 + S.stage * 0.18), { t, bob: bh * 0.02, float: FLOAT_KINDS.has(monsterArt().kind) }))
         drawMonster(bctx, mineX, ground, bh, { ...monsterArt(), t, mood: "ok" });
-      const bt = BT_BY_ENEMY[battle.enemyId] || BT_BY_ENEMY[battle.foe?.kind?.id];
-      const foeKey = bt ? bt[battle.shakeMine > 0.25 ? 1 : 0] : null;
+      const foeChar = CHAR_BY_ENEMY[battle.enemyId];
+      const foeKey = battle.shakeFoe > 0.25 ? poseKey(foeChar, "dor")
+        : battle.shakeMine > 0.25 ? poseKey(foeChar, "ataque")
+        : angleKey(foeChar, "frente34");
       if (!foeKey || !drawSprite(bctx, foeKey, foeX, ground, bh, { t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId) }))
         drawMonster(bctx, foeX, ground, bh,
           { kind: battle.kind, colors: battle.colors, stage: 0, t: t + 2, mood: "sad" });
@@ -1766,7 +1794,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=30", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=31", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

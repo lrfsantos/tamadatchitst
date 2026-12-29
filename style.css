@@ -243,6 +243,10 @@ kbd{background:#0008;border:1px solid #fff3;border-bottom-width:2px;border-radiu
 .dev-item{border-color:#f5c45166}
 .dev-card{border-color:#f5c45166}
 .dev-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-top:.8rem}
+.art-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:.6rem;margin-top:.8rem}
+.art-gallery figure{margin:0;text-align:center}
+.art-gallery img{width:72px;height:72px;object-fit:contain;image-rendering:pixelated;background:#241d45;border-radius:10px}
+.art-gallery figcaption{font-size:.62rem;opacity:.8;word-break:break-all}
 .dev-grid .btn{min-height:56px;font-weight:700}
 
 /* zZz flutuando sobre o monstro enquanto dorme */
