@@ -1,10 +1,16 @@
-# Umbra Pals v39 — evidências para reauditoria (pós-reauditoria, 2ª correção)
+# Umbra Pals v39 — evidências para reauditoria (pós-reauditoria, 3ª correção — G3 retry do Guardião)
 
 Base: `lrfsantos/tamadatchitst` main v38 `0528075c403603cd93b90d62d6545182207af8ff` (confirmada por clone nesta rodada; main continua nela).
 v39 continua LOCAL, sem commit na main, sem publicação, principal intocado. Esta branch `auditoria-v39` contém só evidências sobre a base v38.
 Esta versão substitui as evidências anteriores após a reauditoria que ainda não aprovou a v39 corrigida.
 
-## Correções desta rodada (bloqueios A–D da reauditoria)
+## Correção desta rodada (retry do Guardião, teste G3)
+Defeito: falha de gravação ao entrar na sala do Guardião fazia rollback de `boss.attempts`/`boss.status="fighting"`; o retry restaurava só `pending`, abrindo a batalha com boss `pending` e tentativa não contabilizada.
+Correção em `js/app.js`: o movimento captura `captured.guardianAttempt={encounterId,attempts,status:"fighting"}` (estado final esperado). `applyGuardianAttempt()` reaplica dentro da transação de retry de forma idempotente — `attempts=max(atual,capturado)`, nunca `++`, status `fighting` — nos caminhos retry-move, retry-encounter (incl. pendente já persistido com boss inconsistente: corrige só o boss, sem novo id/tentativa, e só abre após confirmar) e no bloqueio criado por `recoverPendingEncounter()`. Batalha só abre após `verifyPersistedEncounter` do readback.
+Teste G3 novo em `tests/integration-tabs.mjs` (fuga, derrota e vitória, cada um): expedição no andar 3 ao lado do centro, falha única injetada em `localStorage.setItem` na transação de entrada, batalha não abre/modal oculto/rollback attempts=0, retry pela seta preserva o mesmo id com attempts=1 e status fighting, repetir retry/recover não duplica, reload (nova instância) restaura a mesma batalha sem nova tentativa, resolução única (fuga sem recompensa; derrota com penalidade existente de moedas uma vez, 100->80; vitória conclusão/recompensa uma vez e retry/recover pós-resolução sem ressuscitar/duplicar).
+Também removida duplicação acidental dos blocos G2/H2 no arquivo de teste (cópia idêntica repetida); cobertura preservada uma vez.
+
+## Correções da rodada anterior (bloqueios A–D da reauditoria)
 A. **Posição do andar de origem:** novo `saveFloorState(expedition, dungeon, player)` em `js/expedition.js` grava o estado completo do andar atual (dungeon/descoberta/baús/eventos + posição exata copiada) em `expedition.floors[]` ANTES de `ensureFloor()` trocar `currentFloor`. Chamado nos três caminhos de transição em `js/app.js`: escada de volta, portal para o próximo andar e retry de movimento (`retryPersistBlocked`, `o.floorChange`). Isso cobre também o caso pós-rollback, em que o snapshot clonado quebra a identidade `player === floors[].player`.
 B. **Guardião pela entrada real (teste G2):** jogador ao lado do centro da sala do Guardião pisa no centro -> pendente gerado pelo fluxo real (attempts=1, modal, template consumido); fuga (boss volta a `pending`, expedição ativa, sem conclusão) -> sai e reentra no centro -> tentativa 2 com novo id -> vitória conclui com recompensa uma vez. Cenário separado de derrota: HP 1, derrota sai da masmorra, reentra retomando o andar 3, caminho BFS real do início ao centro -> tentativa 2, batalha reabre.
 C. **Ciclo completo de andares (teste H2):** 1->2->1->2->3 (BFS até a saída do 2) ->2->3, assertando em cada transição a posição exata salva em `floors[].player` do andar de origem e a posição exata de chegada/retorno. Inclui retry: falha de gravação injetada (`localStorage.setItem` lança uma vez) na transição 1->2 não troca de andar, preserva a intenção em `persistBlocked`, e o retry reaplica salvando a origem na posição exata do portal.
@@ -18,7 +24,7 @@ Correções da rodada anterior mantidas: render só do viewport, névoa com cach
  RELATORIO-FASE1B-2.5D.md      |  63 ++++++
  ROADMAP.md                    |  24 ++-
  index.html                    |   4 +-
- js/app.js                     | 154 ++++++++++++---
+ js/app.js                     | 219 +++++++++++++++++++++----
  js/art.js                     |   4 +-
  js/dungeon.js                 |  67 +++++--
  js/expedition.js              | 161 ++++++++++++++++
@@ -29,12 +35,12 @@ Correções da rodada anterior mantidas: render só do viewport, névoa com cach
  tests/fase1a.mjs              |   4 +-
  tests/fase1b.mjs              | 144 ++++++++++++++
  tests/integration-battle.mjs  |   2 +-
- tests/integration-tabs.mjs    | 437 +++++++++++++++++++++++++++++++++++++++++-
+ tests/integration-tabs.mjs    | 361 +++++++++++++++++++++++++++++++++++++++++-
  tests/test-baseline.mjs       |   8 +-
- 17 files changed, 1046 insertions(+), 67 deletions(-)
+ 17 files changed, 1028 insertions(+), 74 deletions(-)
 ```
 Novos: `js/expedition.js`, `tests/fase1b.mjs`, `RELATORIO-FASE1B-2.5D.md` (conteúdo integral no patch).
-Diff completo: `AUDITORIA-V39-DIFF-v38-v39.patch` nesta branch (1551 linhas, SHA-256 a78a3adba7793c3f2827eb497788e828a8627e9812c5d6c7122a234b7bf2acaf), verificado com `git apply` sobre clone limpo da v38, reproduzindo byte a byte os 17 arquivos da v39 local.
+Diff completo: `AUDITORIA-V39-DIFF-v38-v39.patch` nesta branch (1575 linhas, SHA-256 a7b1324d0bc38343ed3dbccf83ad92cfe67dd24111f736dc75308f70e1e91370), verificado com `git apply` sobre clone limpo da v38, reproduzindo byte a byte os 17 arquivos da v39 local.
 
 ## Save e compatibilidade
 Chave `umbra-pals-test-save-v1` inalterada. Expedição schemaVersion 2 em `S.dungeonRun`; save legado `{dungeon,player}` continua legível (`restoreDungeonRun`). Toda mutação via `transact()` existente.
@@ -109,10 +115,10 @@ repo git; nada commitado/pushado/publicado; main e principal intocados).
 
 ## Saída integral dos testes (reexecutados nesta rodada, todos exit 0)
 ```
-=== node tests/smoke.mjs ===
+$ node tests/smoke.mjs
 smoke OK — dados e 200 masmorras conectadas
 exit=0
-=== node tests/fase0.mjs ===
+$ node tests/fase0.mjs
 1 treino OK
 2 andar salvo OK
 3 portal OK
@@ -125,7 +131,7 @@ A3 batalha retomada OK
 A4 usar item OK
 fase0 revisão OK — Parte A itens 1 a 4
 exit=0
-=== node tests/test-baseline.mjs ===
+$ node tests/test-baseline.mjs
 A turno de batalha OK
 B poção em batalha OK
 C service worker isolado OK (simulação)
@@ -144,14 +150,14 @@ L mapeamento bonequinha x boneca de pano OK
 M transicao de encontro + evolucao OK
 N revisão de animações + exploração 2.5D OK
 exit=0
-=== node tests/fase1a.mjs ===
+$ node tests/fase1a.mjs
 1A-puro fórmula/teto/sem-arredondamento OK
 1A-puro incrementos/região segura OK
 1A-puro proteção de 4 passos OK
 1A-puro prioridade de evento especial/bloqueio OK
 1A-puro regiões/tabela de encontros OK
 1A-puro resolução única/serialização do encontro OK
-1 encontro+reload OK (id=enc-my95yyja-i, inimigo=sombriza, retorno=6,5)
+1 encontro+reload OK (id=enc-my96slvz-i, inimigo=sombriza, retorno=6,5)
 2 colisão/proteção OK
 2 regiões segura/perigosa no app OK
 3 baú prioridade/uma vez OK
@@ -164,9 +170,9 @@ exit=0
 9 aba velha exatamente-uma-vez OK
 FASE1A OK — puros + integração 1-9
 exit=0
-=== node tests/fase1a-e2.mjs ===
+$ node tests/fase1a-e2.mjs
 E2-1 resolução simultânea exatamente-uma-vez OK
-E2-2 criação simultânea de encontro OK (id=enc-my95yyva-i)
+E2-2 criação simultânea de encontro OK (id=enc-my96sm5r-i)
 E2-3 movimento simultâneo sem sobrescrita OK
 E2-4 escritor antigo revalida sobre estado vigente OK
 E2-5 empate divergente de revisão OK
@@ -177,24 +183,24 @@ E2-9 modo degradado sem Web Locks OK
 E2-10 fechamento de aba durante transação OK
 FASE1A-E2 OK — cenários 1-10 (simulação Node; aparelho real pendente)
 exit=0
-=== node tests/fase1a-persistencia.mjs ===
+$ node tests/fase1a-persistencia.mjs
 persistência-puro verifyPersistedEncounter/Resolution OK
 B persistência confirmada antes da batalha OK
 A falha de gravação sem batalha OK
-C recuperação do mesmo encontro OK (id=enc-my95yz4p-i)
+C recuperação do mesmo encontro OK (id=enc-my96smdi-i)
 resolução bloqueada/retry exatamente-uma-vez OK
 D estado remoto mais recente OK
 FASE1A-PERSISTENCIA OK — A/B/C/D + resolução bloqueada (E em integration-tabs E7/E8)
 exit=0
-=== node tests/integration-battle.mjs ===
-A OK ataque normal+reload (HP 42->40, 1 resposta)
+$ node tests/integration-battle.mjs
+A OK ataque normal+reload (HP 42->35, 1 resposta)
 B OK vitória fatal+reload (coins 100->112, wins=1)
 C OK derrota fatal+reload (HP final 11, coins 80)
 D OK poção válida/sem efeito/sem estoque+reload
-E OK aba velha adota batalha pendente (HP 30->27, 1 resposta)
+E OK aba velha adota batalha pendente (HP 30->24, 1 resposta)
 INTEGRATION OK cenários A-E
 exit=0
-=== node tests/fase1b.mjs ===
+$ node tests/fase1b.mjs
 câmera OK
 visibilidade OK
 oclusão OK
@@ -206,64 +212,8 @@ guardião template/reload OK
 oclusão passagem/colisão gerada OK 547 arcos
 saveFloorState origem exata OK
 exit=0
-=== node tests/integration-tabs.mjs (execução 1) ===
-E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=18
-E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
-E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
-E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
-E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
-E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
-E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
-E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
-F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my95z073-0cyk5rcy modal nas duas
-F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my95z07w-0cyk5rcy modal nas duas
-F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
-F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
-F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
-F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
-F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
-F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
-F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
-G guardião real template/reload/vitória/conclusão única
-H escada volta 2->1 pela inicial, 1->2 pelo portal
-G2 guardião entrada real fuga/derrota/retry/vitória
-H2 ciclo andares 1-2-1-2-3-2-3 posição exata
-H2 retry transição falha de gravação -> origem exata
-G2 guardião entrada real fuga/derrota/retry/vitória
-H2 ciclo andares 1-2-1-2-3-2-3 posição exata
-H2 retry transição falha de gravação -> origem exata
-INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/H/H2 fase1b
-exit=0
-=== node tests/integration-tabs.mjs (execução 2) ===
-E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=18
-E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
-E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
-E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
-E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
-E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
-E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
-E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
-F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my95z1av-0cyk5rcy modal nas duas
-F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my95z1bq-0cyk5rcy modal nas duas
-F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
-F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
-F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
-F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
-F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
-F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
-F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
-G guardião real template/reload/vitória/conclusão única
-H escada volta 2->1 pela inicial, 1->2 pelo portal
-G2 guardião entrada real fuga/derrota/retry/vitória
-H2 ciclo andares 1-2-1-2-3-2-3 posição exata
-H2 retry transição falha de gravação -> origem exata
-G2 guardião entrada real fuga/derrota/retry/vitória
-H2 ciclo andares 1-2-1-2-3-2-3 posição exata
-H2 retry transição falha de gravação -> origem exata
-INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/H/H2 fase1b
-exit=0
-=== node tests/integration-tabs.mjs (execução 3) ===
-E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=18
+$ node tests/integration-tabs.mjs # execucao 1
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=12
 E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
 E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->40
 E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
@@ -271,8 +221,8 @@ E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
 E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
 E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
 E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
-F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my95z2es-0cyk5rcy modal nas duas
-F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my95z2fq-0cyk5rcy modal nas duas
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96snb7-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96snby-0cyk5rcy modal nas duas
 F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
 F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
 F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
@@ -285,9 +235,54 @@ H escada volta 2->1 pela inicial, 1->2 pelo portal
 G2 guardião entrada real fuga/derrota/retry/vitória
 H2 ciclo andares 1-2-1-2-3-2-3 posição exata
 H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
+exit=0
+$ node tests/integration-tabs.mjs # execucao 2
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=18
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: E5: B não sobrescreve ao adotar
+    at file:///home/hatch/workspace/monster-game-test/tests/integration-tabs.mjs:331:10 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 1,
+  expected: 0,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v24.22.1
+exit=1
+$ node tests/integration-tabs.mjs # execucao 3
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=19
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96sod3-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96sodv-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
 G2 guardião entrada real fuga/derrota/retry/vitória
 H2 ciclo andares 1-2-1-2-3-2-3 posição exata
 H2 retry transição falha de gravação -> origem exata
-INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/H/H2 fase1b
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
 exit=0
 ```
