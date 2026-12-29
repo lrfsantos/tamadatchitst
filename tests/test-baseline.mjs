@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v33/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v34/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v33");
+  const testCache = stores.get("umbra-pals-test-v34");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=33", "js/sprites.js?v=33", "js/rules.js?v=33",
-                   "js/art.js?v=33", "js/data.js?v=33", "js/dungeon.js?v=33", "style.css?v=33",
+  for (const a of ["index.html", "js/app.js?v=34", "js/sprites.js?v=34", "js/rules.js?v=34",
+                   "js/art.js?v=34", "js/data.js?v=34", "js/dungeon.js?v=34", "style.css?v=34",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -384,4 +384,12 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(app, /mineHurt|foeHurt/, "fallback de dor na batalha");
   assert.match(art, /hurt > 0/, "drawSprite aplica efeito de dor");
   console.log("K segurar seta + bau item + dor fallback OK");
+}
+
+// L) v34: terceiro inicial e a bonequinha de capuz; boneca de pano e a Costurinha
+{
+  const art = readFileSync(new URL("../js/art.js", import.meta.url), "utf8");
+  assert.match(art, /CHAR_BY_KIND = \{[^}]*doll: "boneca_capuz"/, "inicial doll = bonequinha de capuz");
+  assert.match(art, /CHAR_BY_ENEMY = \{[^}]*costurinha: "boneca_pano"/, "Costurinha = boneca de pano");
+  console.log("L mapeamento bonequinha x boneca de pano OK");
 }

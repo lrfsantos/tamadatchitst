@@ -745,3 +745,15 @@ auditoria independente; nada promovido ao principal.
   e flash vermelho via `drawSprite(..., { hurt })`, nos dois lados
   da batalha. Quando a arte da pose chegar, ela assume sozinha.
 - So apresentacao/controle; nenhuma regra, save ou economia alterado.
+
+## 28. Mapeamento do terceiro boneco (v34)
+
+- Correcao pedida pelo dono: o terceiro inicial (linha Vazino, kind
+  doll) estava com o sprite da boneca de pano — o mesmo da inimiga
+  Costurinha. Restaurado: inicial doll usa a bonequinha de capuz
+  (`boneca_capuz`) e a boneca de pano (`boneca_pano`, costuras e
+  coracao) fica so para a Costurinha. Jogador e inimiga nao dividem
+  mais o mesmo sprite.
+- Observacao: a bonequinha de capuz ainda nao tem poses
+  feliz/dor/ataque/especial (entre as 16 faltantes); ate a arte
+  chegar, usa os angulos 2.5D e o fallback de dor da v33.

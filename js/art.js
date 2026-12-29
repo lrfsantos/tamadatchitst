@@ -1,5 +1,5 @@
-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=33";
-import { DRIVE_SPRITES } from "./sprites-drive.js?v=33";
+import { SPRITES as BASE_SPRITES } from "./sprites.js?v=34";
+import { DRIVE_SPRITES } from "./sprites-drive.js?v=34";
 const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
 // Arte procedural em canvas — sprites desenhados por código, designs originais.
 // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
@@ -384,9 +384,9 @@ export const OW_BY_ENEMY = { sombriza: "ow_sombra", olhudo: "ow_vigilia", costur
 /* Artes do Drive 2026-12-29: poses (feliz/dor/ataque/especial) de bau,
    boneca_pano, demonio_sombra e lanterna; angulos 2.5D dos 8 personagens.
    Mapeamento provisorio personagem->kind/inimigo (nomes do jogo intactos);
-   boneca_capuz e lanterna ainda sem entidade propria: entram na galeria
+   lanterna ainda sem entidade propria: entra na galeria
    de teste e aguardam design. Pose faltante cai para o angulo de frente. */
-export const CHAR_BY_KIND = { imp: "capuz_chifres", fox: "cachorro_fogo", doll: "boneca_pano", eye: "olho", blob: "demonio_sombra" };
+export const CHAR_BY_KIND = { imp: "capuz_chifres", fox: "cachorro_fogo", doll: "boneca_capuz", eye: "olho", blob: "demonio_sombra" };
 export const CHAR_BY_ENEMY = { sombriza: "demonio_sombra", olhudo: "olho", costurinha: "boneca_pano", gargulino: "capuz_chifres", raposombra: "cachorro_fogo" };
 export const DRIVE_CHARS = ["bau", "boneca_pano", "boneca_capuz", "cachorro_fogo", "capuz_chifres", "demonio_sombra", "lanterna", "olho"];
 export function poseKey(char, pose) {
