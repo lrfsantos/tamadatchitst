@@ -30,3 +30,6 @@ Observações visuais: personagem consistente (chifres roxos, olhos laranja, cau
 
 ## Pedido à auditora
 Olhar as 6 folhas novas e dizer: aprovadas para integrar como animação de caminhada na exploração 2.5D? Algum quadro/direção precisa refazer antes?
+
+## Atualização 15:57 -03 — demonio_sombra_especial.png
+Nova versão no Drive (1359141 bytes, PNG 1344x756 RGBA, sha256 3fb8dd77a7616f0660d53610c838e16ff43932528572873ad35098d15d8600f5), diferente da antiga de 01:39 (2623382 bytes). Original exato em `artes-novas/demonio_sombra/especial/demonio_sombra_especial.png.b64.txt` (base64).
