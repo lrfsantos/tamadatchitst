@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v31/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v32/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v31");
+  const testCache = stores.get("umbra-pals-test-v32");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=31", "js/sprites.js?v=31", "js/rules.js?v=31",
-                   "js/art.js?v=31", "js/data.js?v=31", "js/dungeon.js?v=31", "style.css?v=31",
+  for (const a of ["index.html", "js/app.js?v=32", "js/sprites.js?v=32", "js/rules.js?v=32",
+                   "js/art.js?v=32", "js/data.js?v=32", "js/dungeon.js?v=32", "style.css?v=32",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -354,4 +354,18 @@ console.log("test-baseline OK — correções A, B e C");
   assert.doesNotMatch(app, /addEventListener\("pagehide"/, "pagehide não escreve");
   assert.match(app, /locks-unavailable/, "sem Web Locks bloqueia escrita");
   console.log("I E2 Web Locks + tombstone + degradado OK");
+}
+
+// J) Batalha espelhada (v32): lados opostos sempre se encarando
+{
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /angleKey\(mineChar, "dir"\)/, "nosso monstro olha para a direita");
+  assert.match(app, /angleKey\(foeChar, "esq"\)/, "inimigo olha para a esquerda");
+  assert.match(app, /const foeFlip = !!foeKey\?\.startsWith\("pose_"\)/,
+    "pose do inimigo espelhada");
+  assert.match(app, /drawSprite\(bctx, foeKey, foeX, ground, bh, \{ flip: foeFlip/,
+    "flip aplicado no desenho do inimigo");
+  assert.doesNotMatch(app, /angleKey\((?:mineChar|foeChar), "frente34"\)/,
+    "batalha não usa mais a mesma vista 3/4 dos dois lados");
+  console.log("J batalha espelhada: lados opostos se encarando OK");
 }

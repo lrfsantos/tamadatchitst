@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=31";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=31";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=31";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=32";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=32";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=32";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -10,7 +10,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=31";
+} from "./rules.js?v=32";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -1597,19 +1597,35 @@ function frame(now) {
       const foeX = bc.width * 0.76 + Math.sin(t * 40) * 9 * battle.shakeFoe;
       const ground = bc.height * 0.92;
       const mineChar = CHAR_BY_KIND[monsterArt().kind];
-      const mineKey = battle.shakeMine > 0.25 ? poseKey(mineChar, "dor")
+      // Batalha: lados opostos sempre se encarando. O nosso fica a
+      // esquerda olhando para a direita (perfil "dir" no idle; poses
+      // originais ja atacam para a direita). Pose faltante cai para o
+      // perfil, nunca para a vista de frente.
+      const minePose = battle.shakeMine > 0.25 ? poseKey(mineChar, "dor")
         : battle.shakeFoe > 0.25 ? poseKey(mineChar, lastBattleAction === "skill" ? "especial" : "ataque")
-        : angleKey(mineChar, "frente34");
+        : null;
+      const mineKey = minePose?.startsWith("pose_") ? minePose : angleKey(mineChar, "dir");
       if (!drawSprite(bctx, mineKey || OW_BY_KIND[monsterArt().kind], mineX, ground,
           bh * bgScale(S.stage) * (1 + S.stage * 0.18), { t, bob: bh * 0.02, float: FLOAT_KINDS.has(monsterArt().kind) }))
         drawMonster(bctx, mineX, ground, bh, { ...monsterArt(), t, mood: "ok" });
       const foeChar = CHAR_BY_ENEMY[battle.enemyId];
-      const foeKey = battle.shakeFoe > 0.25 ? poseKey(foeChar, "dor")
+      // Inimigo a direita olhando para a esquerda: perfil "esq" no
+      // idle e pose espelhada (flip) no ataque/dor, para o golpe sair
+      // na direcao do nosso monstro, nao para fora da tela.
+      const foePose = battle.shakeFoe > 0.25 ? poseKey(foeChar, "dor")
         : battle.shakeMine > 0.25 ? poseKey(foeChar, "ataque")
-        : angleKey(foeChar, "frente34");
-      if (!foeKey || !drawSprite(bctx, foeKey, foeX, ground, bh, { t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId) }))
-        drawMonster(bctx, foeX, ground, bh,
-          { kind: battle.kind, colors: battle.colors, stage: 0, t: t + 2, mood: "sad" });
+        : null;
+      const foeKey = foePose?.startsWith("pose_") ? foePose : angleKey(foeChar, "esq");
+      const foeFlip = !!foeKey?.startsWith("pose_");
+      if (!foeKey || !drawSprite(bctx, foeKey, foeX, ground, bh, { flip: foeFlip, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId) })) {
+        if (!drawSprite(bctx, OW_BY_ENEMY[battle.enemyId], foeX, ground, bh,
+            { flip: true, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId) })) {
+          bctx.save(); bctx.translate(foeX, 0); bctx.scale(-1, 1); bctx.translate(-foeX, 0);
+          drawMonster(bctx, foeX, ground, bh,
+            { kind: battle.kind, colors: battle.colors, stage: 0, t: t + 2, mood: "sad" });
+          bctx.restore();
+        }
+      }
       bctx.fillStyle = "#fff"; bctx.font = "700 26px system-ui"; bctx.textAlign = "center";
       bctx.fillText("VS", bc.width / 2, bc.height / 2);
       bctx.textAlign = "left";
@@ -1794,7 +1810,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=31", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=32", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

@@ -713,3 +713,14 @@ auditoria independente; nada promovido ao principal.
   `RELATORIO-AUDITORA-2026-12-29.md`.
 - Suíte completa verde em Node; aparelho real e duas abas reais não
   testados nesta rodada. Principal intocado, nada promovido.
+
+## 26. Batalha espelhada (v32)
+
+- Correcao de apresentacao pedida pelo dono apos teste no aparelho:
+  os dois sprites da batalha olhavam para o mesmo lado. Agora o nosso
+  monstro (esquerda) usa o perfil "dir" e as poses originais, e o
+  inimigo (direita) usa o perfil "esq" com as poses de ataque/dor
+  espelhadas (`flip`), de modo que sempre se encaram e o golpe sai na
+  direcao do oponente. Pose faltante cai para o perfil do lado certo;
+  fallbacks (sprite antigo e desenho procedural) do inimigo tambem
+  sao espelhados. Nenhuma regra, save ou economia alterado.
