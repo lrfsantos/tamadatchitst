@@ -1,0 +1,340 @@
+diff -ruN '--exclude=.integration-tabs-tmp' /tmp/v37snap/js/app.js js/app.js
+--- /tmp/v37snap/js/app.js	2026-12-29 16:57:13.496451024 +0000
++++ js/app.js	2026-12-29 16:57:57.312812405 +0000
+@@ -1,7 +1,7 @@
+ // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
+-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=37";
+-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=37";
+-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=37";
++import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=38";
++import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=38";
++import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=38";
+ import {
+   createTrainSession, resolveTrain, applyTrainResult,
+   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
+@@ -10,7 +10,7 @@
+   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
+   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
+   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
+-} from "./rules.js?v=37";
++} from "./rules.js?v=38";
+ 
+ const $ = s => document.querySelector(s);
+ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+@@ -186,11 +186,13 @@
+   showGame(false);
+   renderLogs();
+   const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
+-  if (savedBattle) { switchTab("dungeon"); startBattle(savedBattle.foe, savedBattle); }
+-  else if (!recoverPendingEncounter()) {
++  if (savedBattle) { switchTab("dungeon"); startBattle(savedBattle.foe, savedBattle); return; }
++  const recovery = recoverPendingEncounter();
++  if (recovery === "none" || recovery === "blocked" || recovery === "resolved") {
+     $("#battle-modal").classList.add("hidden");
+     render();
+   }
++  // "active"/"starting"/"deferred": não abrir outra batalha nem esconder modal.
+ }
+ function adoptStored(stored, raw) {
+   adopting = true;
+@@ -1262,34 +1264,52 @@
+ // Reload/adoção com pendente e sem battleRun: retoma o mesmo encontro,
+ // somente se confirmado no armazenamento.
+ function recoverPendingEncounter() {
+-  if (!S || !dungeon) return false;
+-  if (inBattle && battle) { presentBattleUi(false); return true; }
+-  // Batalha já confirmada (outra aba abriu primeiro): converge para ela,
+-  // sem exigir pendente sem battleRun nem sortear outro inimigo.
+-  const savedBattle = restoreBattle(S.battleRun, dungeon);
+-  if (savedBattle) {
+-    switchTab("dungeon");
+-    startBattle(savedBattle.foe, savedBattle);
+-    return true;
++  if (!S || !dungeon) return "none";
++  const pending = S.encounter?.pending || null;
++  if (!pending) {
++    if (inBattle && battle) { presentBattleUi(false); return "active"; }
++    return "none";
+   }
+-  const pending = S.encounter?.pending;
+-  if (!pending) return false;
++  const pendingId = pending.id;
+   const stored = readStored().parsed;
+-  if (stored?.battleRun?.encounterId === pending.id &&
+-      stored.encounter?.pending?.id === pending.id) {
+-    // Estado local atrasado em relação ao armazenamento: adota o vencedor
+-    // (rebuild apresenta a batalha) em vez de declarar falha de gravação.
++  const busy = () => txBusy || inTx || adopting || txQueue.length > 0;
++  // Resolução remota tem precedência sobre apresentar batalha ativa antiga:
++  // aba atrasada nunca ressuscita combate já resolvido.
++  if (stored?.encounter?.lastResolvedId === pendingId &&
++      !stored.encounter?.pending && !stored.battleRun) {
++    if (busy()) return "deferred";
++    syncFromStorage();
++    return "resolved";
++  }
++  if (inBattle && battle) {
++    if (battle.encounterId === pendingId) {
++      presentBattleUi(false);
++      return "active";
++    }
++    return "deferred"; // batalha ativa diferente: nunca substituir
++  }
++  const localBattle = restoreBattle(S.battleRun, dungeon);
++  if (stored?.battleRun?.encounterId === pendingId &&
++      stored?.encounter?.pending?.id === pendingId &&
++      !(localBattle && S.battleRun?.encounterId === pendingId)) {
++    if (busy()) return "deferred";
+     syncFromStorage();
+-    return !!(inBattle || S?.battleRun || S?.encounter?.pending);
++    return "deferred";
+   }
++  if (S.battleRun?.encounterId === pendingId && localBattle) {
++    switchTab("dungeon");
++    startBattle(localBattle.foe, localBattle);
++    return "starting";
++  }
++  if (S.battleRun && S.battleRun.encounterId !== pendingId) return "deferred";
+   if (!verifyPersistedEncounter(stored, pending)) {
+-    persistBlocked = { kind: "encounter", id: pending.id, pending: clone(pending),
++    persistBlocked = { kind: "encounter", id: pendingId, pending: clone(pending),
+       dx: 0, dy: 0, region: pending.region };
+     toast("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
+-    return false;
++    return "blocked";
+   }
+   startPendingBattle(pending);
+-  return true;
++  return "starting";
+ }
+ 
+ /* ---------- batalha ---------- */
+@@ -2008,7 +2028,7 @@
+ requestAnimationFrame(frame);
+ 
+ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+-  navigator.serviceWorker.register("sw.js?v=37", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
++  navigator.serviceWorker.register("sw.js?v=38", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+ }
+ 
+ /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida
+diff -ruN '--exclude=.integration-tabs-tmp' /tmp/v37snap/js/art.js js/art.js
+--- /tmp/v37snap/js/art.js	2026-12-29 16:57:13.495496772 +0000
++++ js/art.js	2026-12-29 16:57:57.314056432 +0000
+@@ -1,5 +1,5 @@
+-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=37";
+-import { DRIVE_SPRITES } from "./sprites-drive.js?v=37";
++import { SPRITES as BASE_SPRITES } from "./sprites.js?v=38";
++import { DRIVE_SPRITES } from "./sprites-drive.js?v=38";
+ const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
+ // Arte procedural em canvas — sprites desenhados por código, designs originais.
+ // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
+diff -ruN '--exclude=.integration-tabs-tmp' /tmp/v37snap/js/dungeon.js js/dungeon.js
+--- /tmp/v37snap/js/dungeon.js	2026-12-29 16:57:13.495563082 +0000
++++ js/dungeon.js	2026-12-29 16:57:57.314317183 +0000
+@@ -1,5 +1,5 @@
+ // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
+-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=37";
++import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=38";
+ 
+ export const TILE = { WALL: 1, FLOOR: 0 };
+ 
+diff -ruN /tmp/v37snap/tests/integration-tabs.mjs tests/integration-tabs.mjs
+--- /tmp/v37snap/tests/integration-tabs.mjs	2026-12-29 16:57:13.496804835 +0000
++++ tests/integration-tabs.mjs	2026-12-29 16:57:43.776435952 +0000
+@@ -16,7 +16,17 @@
+ rmSync(tmp, { recursive: true, force: true });
+ mkdirSync(tmp, { recursive: true });
+ for (const f of ["data.js", "rules.js", "dungeon.js", "app.js"]) {
+-  const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
++  let src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
++  if (f === "app.js") src += `
++;globalThis.__testBridge = {
++  recoverPendingEncounter,
++  get txBusy() { return txBusy; },
++  get state() { return { inBattle, battleRun: S?.battleRun || null,
++    pending: S?.encounter?.pending || null, persistBlocked }; },
++  transactNoop: () => transact("test-noop", () => ({ noop: true })),
++  adoptSnapshot: (snap, raw) => { setStateFromStored(snap, raw);
++    document.querySelector("#battle-modal").classList.add("hidden"); },
++};`;
+   writeFileSync(join(tmp, f), src);
+ }
+ writeFileSync(join(tmp, "art.js"), `
+@@ -180,6 +190,7 @@
+   instances[name] = inst; // reload substitui a instância; a outra sobrevive
+   await activate(inst, () =>
+     import(pathToFileURL(join(tmp, "app.js")).href + `?inst=${name}&seq=${++bootSeq}`));
++  inst.bridge = globalThis.__testBridge;
+   return inst;
+ }
+ function seed({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100 } = {}) {
+@@ -507,5 +518,80 @@
+ }
+ 
+ 
++// F8 — recuperação adiada durante txBusy e adoção pós-fila
++{
++  lockManager.async = true;
++  const { A, B } = await twoTabs({ encounterSeed: true });
++  await settleAll(A, B);
++  assertBattleVisible(A, B, "enc-abas", "F8 antes");
++  const storedBefore = readSave();
++  const oldSnap = JSON.parse(JSON.stringify(storedBefore));
++  oldSnap.battleRun = null;
++  oldSnap._rev = (storedBefore._rev || 1) - 1;
++  activate(B, () => B.bridge.adoptSnapshot(oldSnap, JSON.stringify(oldSnap)));
++  assert.equal(B.bridge.state.inBattle, false, "F8: B fora de batalha");
++  assert.equal(B.bridge.state.battleRun, null, "F8: B sem battleRun local");
++  assert.equal(B.bridge.state.pending?.id, "enc-abas", "F8: B com pendente");
++  assert.equal(modalOf(B).classList.contains("hidden"), true, "F8: modal B oculto");
++  assert.equal(readSave().battleRun.encounterId, "enc-abas", "F8: storage com battleRun");
++  // lock compartilhado ocupado por promessa controlada; transação real de B espera
++  let releaseLock;
++  const hold = lockManager.request("hold", () => new Promise(r => { releaseLock = r; }));
++  await new Promise(r => setImmediate(r));
++  let noopDone = false;
++  activate(B, () => { B.bridge.transactNoop().then(() => { noopDone = true; }); });
++  await new Promise(r => setImmediate(r));
++  assert.equal(B.bridge.txBusy, true, "F8: txBusy real aguardando lock");
++  const revBefore = readSave()._rev, savesBefore = A.saves + B.saves;
++  const ret = activate(B, () => B.bridge.recoverPendingEncounter());
++  assert.equal(ret, "deferred", "F8: retorno deferred durante txBusy");
++  assert.equal(B.bridge.txBusy, true, "F8: ainda ocupado");
++  assert.equal(B.bridge.state.battleRun, null, "F8: sem battleRun local após recover");
++  assert.equal(B.bridge.state.inBattle, false, "F8: sem batalha local após recover");
++  assert.equal(modalOf(B).classList.contains("hidden"), true, "F8: modal segue oculto");
++  assert.equal(readSave().battleRun.encounterId, "enc-abas", "F8: battleRun original intacto");
++  assert.equal(readSave()._rev, revBefore, "F8: recover não gravou");
++  assert.equal(A.saves + B.saves, savesBefore, "F8: nenhuma escrita do recover");
++  assert.equal(B.bridge.state.persistBlocked, null, "F8: sem falha de persistência");
++  releaseLock(); await hold;
++  for (let i = 0; i < 20 && !noopDone; i++) await new Promise(r => setImmediate(r));
++  await settleAll(A, B);
++  assertBattleVisible(A, B, "enc-abas", "F8 convergência pós-fila");
++  const s = readSave();
++  assert.equal(s._rev, revBefore, "F8: apresentação sem nova revisão");
++  assert.equal(s.coins, storedBefore.coins, "F8: sem recompensa duplicada");
++  assert.equal(s.encounter.protection, storedBefore.encounter.protection, "F8: proteção intacta");
++  assert.equal(s.hp, storedBefore.hp, "F8: HP jogador igual");
++  assert.equal(s.battleRun.hp, storedBefore.battleRun.hp, "F8: HP inimigo igual");
++  assert.equal(queue.length, 0, "F8: fila vazia sem loop");
++  report("F8 deferred txBusy", "deferred -> adoção pós-fila, modal nas duas");
++  lockManager.async = false;
++}
++// F9 — resolução remota: aba atrasada não ressuscita batalha resolvida
++{
++  lockManager.async = true;
++  const { A, B } = await twoTabs({ encounterSeed: true, foeHp: 1 });
++  await settleAll(A, B);
++  assertBattleVisible(A, B, "enc-abas", "F9 antes");
++  activate(A, () => A.battleBtns.attack.click());
++  // deixa A resolver sem entregar eventos a B (B atrasada com estado antigo)
++  for (let i = 0; i < 12; i++) { await new Promise(r => setImmediate(r)); flush(A); }
++  let s = readSave();
++  assert.deepEqual([s.wins, s.coins, s.encounter.pending, s.battleRun,
++    s.encounter.lastResolvedId], [1, 112, null, null, "enc-abas"], "F9: A resolveu");
++  queue.length = 0; // eventos não entregues: B tenta recuperar atrasada
++  const ret = activate(B, () => B.bridge.recoverPendingEncounter());
++  assert.equal(ret, "resolved", "F9: recover reconhece resolução remota");
++  await settleAll(A, B);
++  s = readSave();
++  assert.deepEqual([s.wins, s.coins, s.encounter.protection, s.encounter.pending,
++    s.battleRun, s.encounter.lastResolvedId], [1, 112, 4, null, null, "enc-abas"],
++    "F9: sem duplicar vitória/moedas/proteção");
++  assert.equal(modalOf(B).classList.contains("hidden"), true, "F9: modal B fechado");
++  assert.equal(modalOf(A).classList.contains("hidden"), true, "F9: modal A fechado");
++  report("F9 resolução remota", "resolved, sem ressuscitar");
++  lockManager.async = false;
++}
++
+ rmSync(tmp, { recursive: true, force: true });
+-console.log("INTEGRATION-TABS OK cenários E1-E8 + F1-F7 sincronização visual");
++console.log("INTEGRATION-TABS OK cenários E1-E8 + F1-F9 sincronização visual");
+diff -ruN /tmp/v37snap/tests/test-baseline.mjs tests/test-baseline.mjs
+--- /tmp/v37snap/tests/test-baseline.mjs	2026-12-29 16:57:13.496988671 +0000
++++ tests/test-baseline.mjs	2026-12-29 16:57:57.326383321 +0000
+@@ -110,7 +110,7 @@
+ // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
+ {
+   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+-  assert.match(src, /umbra-pals-test-v37/, "namespace de teste");
++  assert.match(src, /umbra-pals-test-v38/, "namespace de teste");
+   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
+   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
+ 
+@@ -144,10 +144,10 @@
+     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
+   };
+   await run("install");
+-  const testCache = stores.get("umbra-pals-test-v37");
++  const testCache = stores.get("umbra-pals-test-v38");
+   assert.ok(testCache, "cache de teste criado na instalação");
+-  for (const a of ["index.html", "js/app.js?v=37", "js/sprites.js?v=37", "js/rules.js?v=37",
+-                   "js/art.js?v=37", "js/data.js?v=37", "js/dungeon.js?v=37", "style.css?v=37",
++  for (const a of ["index.html", "js/app.js?v=38", "js/sprites.js?v=38", "js/rules.js?v=38",
++                   "js/art.js?v=38", "js/data.js?v=38", "js/dungeon.js?v=38", "style.css?v=38",
+                    "manifest.webmanifest", "icon.svg"])
+     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
+   await run("activate");
+--- /tmp/v37snap/index.html	2026-12-29 16:57:13.497168932 +0000
++++ index.html	2026-12-29 16:57:57.311236059 +0000
+@@ -9,7 +9,7 @@
+ <link rel="manifest" href="manifest.webmanifest">
+ <link rel="icon" href="icon.svg" type="image/svg+xml">
+ <link rel="apple-touch-icon" href="data:image/png;base64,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">
+-<link rel="stylesheet" href="style.css?v=37">
++<link rel="stylesheet" href="style.css?v=38">
+ </head>
+ <body>
+ <div class="phone">
+@@ -271,6 +271,6 @@
+ 
+ <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+ 
+-<script type="module" src="js/app.js?v=37"></script>
++<script type="module" src="js/app.js?v=38"></script>
+ </body>
+ </html>
+--- /tmp/v37snap/sw.js	2026-12-29 16:57:13.497238866 +0000
++++ sw.js	2026-12-29 16:57:57.311494928 +0000
+@@ -2,12 +2,12 @@
+ // para código (nunca servir app.js velho com correção nova no servidor);
+ // cache só como reserva offline.
+ const CACHE_PREFIX = "umbra-pals-test-";
+-const CACHE = "umbra-pals-test-v37";
++const CACHE = "umbra-pals-test-v38";
+ const ASSETS = [
+-  ".", "index.html", "style.css?v=37", "manifest.webmanifest",
++  ".", "index.html", "style.css?v=38", "manifest.webmanifest",
+   "icon.svg",
+-  "js/app.js?v=37", "js/data.js?v=37", "js/art.js?v=37", "js/sprites.js?v=37", "js/sprites-drive.js?v=37",
+-  "js/dungeon.js?v=37", "js/rules.js?v=37",
++  "js/app.js?v=38", "js/data.js?v=38", "js/art.js?v=38", "js/sprites.js?v=38", "js/sprites-drive.js?v=38",
++  "js/dungeon.js?v=38", "js/rules.js?v=38",
+ ];
+ self.addEventListener("install", e => {
+   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+--- /tmp/v37snap/RELATORIO.md	2026-12-29 16:57:13.500425724 +0000
++++ RELATORIO.md	2026-12-29 16:58:08.818427871 +0000
+@@ -847,3 +847,10 @@
+ intermitente anterior (E5/E2) não se repetiu nessas 10 execuções, mas
+ continua não declarada resolvida sem evidência em navegador real.
+ Não testado em aparelho real nesta rodada.
++
++## 28. v38 local — contrato de recuperação entre abas (não publicada)
++
++- `recoverPendingEncounter()` retorna somente `"active" | "starting" | "deferred" | "none" | "blocked" | "resolved"`. Durante `txBusy/inTx/adopting/fila`, battleRun confirmado só no armazenamento retorna `"deferred"` sem chamar `syncFromStorage()`, sem gravar e sem declarar falha; convergência fica com `pumpTx()` pós-fila. Resolução remota tem precedência sobre apresentar batalha ativa antiga, para aba atrasada não ressuscitar combate resolvido.
++- `rebuildAdopted()` interpreta o retorno: active/starting/deferred não abrem outra batalha nem escondem modal; none/blocked/resolved renderizam com modal fechado.
++- Testes F8 (deferred durante txBusy real + adoção pós-fila; falha na v37 com retorno `true`) e F9 (resolução remota) em `tests/integration-tabs.mjs`, ponte só na cópia temporária do harness.
++- Suíte completa verde e `integration-tabs` 10/10 execuções verdes. Bump v38/cache. Sem commit, push ou publicação; principal intocado. Aparelho real pendente.
+--- /tmp/v37snap/RELATORIO-AUDITORA-2026-12-29.md	2026-12-29 16:57:13.502425724 +0000
++++ RELATORIO-AUDITORA-2026-12-29.md	2026-12-29 16:58:08.820427871 +0000
+@@ -222,3 +222,7 @@
+ `tests/integration-tabs.mjs` (lock assíncrono, DOM nas duas
+ instâncias), F1 falhando antes e suíte completa verde depois,
+ `integration-tabs` 10/10 repetições. Aparelho real ainda pendente.
++
++## Atualização v38 local (não publicada)
++
++Contrato fechado de `recoverPendingEncounter()` (`active/starting/deferred/none/blocked/resolved`), F8 deferred durante txBusy real com adoção pós-fila, F9 resolução remota sem ressuscitar. Suíte completa verde, integration-tabs 10/10. Sem commit/push/publicação; principal intocado; aparelho real pendente.
