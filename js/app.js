@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=36";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=36";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=36";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=38";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=38";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=38";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -10,7 +10,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=36";
+} from "./rules.js?v=38";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -182,13 +182,17 @@ function setDeletedState(tombstone, raw) {
 }
 function rebuildAdopted() {
   hideEncounterTransition(); hideEvolution();
-  $("#battle-modal").classList.add("hidden");
-  if (!S) { showStarter(); return; }
+  if (!S) { $("#battle-modal").classList.add("hidden"); showStarter(); return; }
   showGame(false);
   renderLogs();
   const savedBattle = dungeon ? restoreBattle(S.battleRun, dungeon) : null;
-  if (savedBattle) { switchTab("dungeon"); startBattle(savedBattle.foe, savedBattle); }
-  else if (!recoverPendingEncounter()) render();
+  if (savedBattle) { switchTab("dungeon"); startBattle(savedBattle.foe, savedBattle); return; }
+  const recovery = recoverPendingEncounter();
+  if (recovery === "none" || recovery === "blocked" || recovery === "resolved") {
+    $("#battle-modal").classList.add("hidden");
+    render();
+  }
+  // "active"/"starting"/"deferred": não abrir outra batalha nem esconder modal.
 }
 function adoptStored(stored, raw) {
   adopting = true;
@@ -863,7 +867,7 @@ function playDungeonTransitionNow() {
   setTimeout(() => wrap.classList.remove("entering"), 700);
 }
 
-/* Transição de encontro + animação de evolução (v36): só apresentação.
+/* Transição de encontro + animação de evolução (v37): só apresentação.
    A batalha/evolução já foram confirmadas na transação antes de a
    animação aparecer; nada aqui grava, sorteia ou muda regra/save. */
 let encounterFxActive = false, encounterFxTimer = null;
@@ -1260,20 +1264,69 @@ function startPendingBattle(pending) {
 // Reload/adoção com pendente e sem battleRun: retoma o mesmo encontro,
 // somente se confirmado no armazenamento.
 function recoverPendingEncounter() {
-  if (!S || !dungeon || inBattle) return false;
-  const pending = S.encounter?.pending;
-  if (!pending || S.battleRun) return false;
-  if (!verifyPersistedEncounter(readStored().parsed, pending)) {
-    persistBlocked = { kind: "encounter", id: pending.id, pending: clone(pending),
+  if (!S || !dungeon) return "none";
+  const pending = S.encounter?.pending || null;
+  if (!pending) {
+    if (inBattle && battle) { presentBattleUi(false); return "active"; }
+    return "none";
+  }
+  const pendingId = pending.id;
+  const stored = readStored().parsed;
+  const busy = () => txBusy || inTx || adopting || txQueue.length > 0;
+  // Resolução remota tem precedência sobre apresentar batalha ativa antiga:
+  // aba atrasada nunca ressuscita combate já resolvido.
+  if (stored?.encounter?.lastResolvedId === pendingId &&
+      !stored.encounter?.pending && !stored.battleRun) {
+    if (busy()) return "deferred";
+    syncFromStorage();
+    return "resolved";
+  }
+  if (inBattle && battle) {
+    if (battle.encounterId === pendingId) {
+      presentBattleUi(false);
+      return "active";
+    }
+    return "deferred"; // batalha ativa diferente: nunca substituir
+  }
+  const localBattle = restoreBattle(S.battleRun, dungeon);
+  if (stored?.battleRun?.encounterId === pendingId &&
+      stored?.encounter?.pending?.id === pendingId &&
+      !(localBattle && S.battleRun?.encounterId === pendingId)) {
+    if (busy()) return "deferred";
+    syncFromStorage();
+    return "deferred";
+  }
+  if (S.battleRun?.encounterId === pendingId && localBattle) {
+    switchTab("dungeon");
+    startBattle(localBattle.foe, localBattle);
+    return "starting";
+  }
+  if (S.battleRun && S.battleRun.encounterId !== pendingId) return "deferred";
+  if (!verifyPersistedEncounter(stored, pending)) {
+    persistBlocked = { kind: "encounter", id: pendingId, pending: clone(pending),
       dx: 0, dy: 0, region: pending.region };
     toast("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
-    return false;
+    return "blocked";
   }
   startPendingBattle(pending);
-  return true;
+  return "starting";
 }
 
 /* ---------- batalha ---------- */
+/* Apresentação idempotente por encounterId: chamar de novo para a mesma
+   batalha só garante modal/título/botões visíveis, sem repetir transição,
+   sorteio ou gravação. É o que faz cada aba convergir para a batalha
+   persistida mesmo quando uma adoção escondeu o modal no meio do caminho. */
+function presentBattleUi(encounterTransition) {
+  uiEffect(() => {
+    if (!battle) return;
+    $("#battle-title").textContent = `Um ${battle.name} selvagem bloqueia o caminho!`;
+    $("#battle-modal").classList.remove("hidden");
+    renderLogNow("battle");
+    if (encounterTransition) showEncounterTransition(battle.name, battle.enemyId);
+    else renderBattleNow();
+  });
+}
 function startBattle(foe, saved = null, opts = {}) {
   let prepared = null;
   return transact("start-battle", () => {
@@ -1285,8 +1338,10 @@ function startBattle(foe, saved = null, opts = {}) {
       return { started: false, resolved: true };
     if (encounterId && S.encounter?.pending && S.encounter.pending.id !== encounterId)
       return { started: false, recover: true };
-    if (inBattle && battle && battle.encounterId === encounterId)
+    if (inBattle && battle && battle.encounterId === encounterId) {
+      presentBattleUi(false); // já em batalha: só garante o modal visível
       return { started: true, already: true };
+    }
     inBattle = true;
     if (saved) {
       battle = saved; // retomada: mesmo inimigo, mesmos HPs
@@ -1311,14 +1366,9 @@ function startBattle(foe, saved = null, opts = {}) {
       blog(`⚔️ A batalha continua: ${S.name} contra ${battle.name} do andar ${dungeon.floor}.`);
     }
     prepared = battle;
-    uiEffect(() => {
-      $("#battle-title").textContent = `Um ${battle.name} selvagem bloqueia o caminho!`;
-      $("#battle-modal").classList.remove("hidden");
-      renderLogNow("battle");
-      // Encontro novo: a transição cobre a tela e a batalha abre embaixo
-      // dela (persistência/turnos intactos). Retomada não repete a cena.
-      if (opts.encounterTransition) showEncounterTransition(battle.name, battle.enemyId);
-    });
+    // Encontro novo: a transição cobre a tela e a batalha abre embaixo
+    // dela (persistência/turnos intactos). Retomada não repete a cena.
+    presentBattleUi(!!opts.encounterTransition);
     renderBattle();
     return { started: true, saved: !!saved };
   }, { after: result => {
@@ -1978,7 +2028,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=36", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=38", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

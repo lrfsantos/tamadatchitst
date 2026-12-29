@@ -208,3 +208,21 @@ invisível (especificação truncada na 9.6), auditoria Fase 1A/E2 e
 Fase 0 formal, promoção ao principal só com autorização explícita,
 16 poses faltantes, arte por estágio, entidade da lanterna,
 imperfeições de simetria já listadas.
+
+## Atualização v37 — sincronização visual de batalha entre abas
+
+Reproduzido e corrigido o defeito em que uma aba reconhecia o
+encontro/batalha persistida mas permanecia visualmente na exploração.
+Causa: adoção dentro da transação `start-battle` rodava
+`rebuildAdopted()` depois dos efeitos de UI, escondendo o modal; o
+`startBattle` seguinte caía em "já em batalha" sem reexibir.
+Correção: apresentação idempotente por encounterId
+(`presentBattleUi`), sem repetir transição/sorteio/gravação e sem
+alterar regra/save. Evidência: novos cenários F1–F7 em
+`tests/integration-tabs.mjs` (lock assíncrono, DOM nas duas
+instâncias), F1 falhando antes e suíte completa verde depois,
+`integration-tabs` 10/10 repetições. Aparelho real ainda pendente.
+
+## Atualização v38 local (não publicada)
+
+Contrato fechado de `recoverPendingEncounter()` (`active/starting/deferred/none/blocked/resolved`), F8 deferred durante txBusy real com adoção pós-fila, F9 resolução remota sem ressuscitar. Suíte completa verde, integration-tabs 10/10. Sem commit/push/publicação; principal intocado; aparelho real pendente.

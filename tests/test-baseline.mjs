@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v36/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v38/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v36");
+  const testCache = stores.get("umbra-pals-test-v38");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=36", "js/sprites.js?v=36", "js/rules.js?v=36",
-                   "js/art.js?v=36", "js/data.js?v=36", "js/dungeon.js?v=36", "style.css?v=36",
+  for (const a of ["index.html", "js/app.js?v=38", "js/sprites.js?v=38", "js/rules.js?v=38",
+                   "js/art.js?v=38", "js/data.js?v=38", "js/dungeon.js?v=38", "style.css?v=38",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -356,7 +356,7 @@ console.log("test-baseline OK — correções A, B e C");
   console.log("I E2 Web Locks + tombstone + degradado OK");
 }
 
-// J) Batalha 3/4 se encarando (v36): nunca perfil completo
+// J) Batalha 3/4 se encarando (v32): nunca perfil completo
 {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   assert.match(app, /angleKey\(char, "frente34"\)/, "idle de batalha em 3/4");
@@ -383,7 +383,7 @@ console.log("test-baseline OK — correções A, B e C");
   console.log("K segurar seta + bau item + dor fallback OK");
 }
 
-// L) v36: terceiro inicial e a bonequinha de capuz; boneca de pano e a Costurinha
+// L) v34: terceiro inicial e a bonequinha de capuz; boneca de pano e a Costurinha
 {
   const art = readFileSync(new URL("../js/art.js", import.meta.url), "utf8");
   assert.match(art, /CHAR_BY_KIND = \{[^}]*doll: "boneca_capuz"/, "inicial doll = bonequinha de capuz");
@@ -391,7 +391,7 @@ console.log("test-baseline OK — correções A, B e C");
   console.log("L mapeamento bonequinha x boneca de pano OK");
 }
 
-// M) v36: transicao de encontro + animacao de evolucao (so apresentacao)
+// M) v35: transicao de encontro + animacao de evolucao (so apresentacao)
 {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
@@ -403,8 +403,10 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(html, /id="evolve-img"/, "sprite na evolucao");
   assert.match(app, /function showEncounterTransition\(name, enemyId\)/, "transicao implementada");
   assert.match(app, /\{ encounterTransition: true \}\)/, "encontro novo pede a transicao");
-  assert.match(app, /if \(opts\.encounterTransition\) showEncounterTransition\(battle\.name, battle\.enemyId\)/,
+  assert.match(app, /presentBattleUi\(!!opts\.encounterTransition\)/,
     "transicao so no encontro novo, nao na retomada");
+  assert.match(app, /presentBattleUi\(false\); \/\/ já em batalha/,
+    "apresentacao idempotente reexibe o modal sem repetir transicao");
   assert.match(app, /battle\.busy \|\| encounterFxActive/, "botoes travados durante a transicao");
   assert.match(app, /function showEvolution\(evo\)/, "animacao de evolucao implementada");
   assert.match(app, /uiEffect\(\(\) => showEvolution\(evo\)\)/, "evolucao anima so depois do commit");

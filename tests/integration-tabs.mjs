@@ -16,7 +16,17 @@ const tmp = join(root, "tests", ".integration-tabs-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
 for (const f of ["data.js", "rules.js", "dungeon.js", "app.js"]) {
-  const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
+  let src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
+  if (f === "app.js") src += `
+;globalThis.__testBridge = {
+  recoverPendingEncounter,
+  get txBusy() { return txBusy; },
+  get state() { return { inBattle, battleRun: S?.battleRun || null,
+    pending: S?.encounter?.pending || null, persistBlocked }; },
+  transactNoop: () => transact("test-noop", () => ({ noop: true })),
+  adoptSnapshot: (snap, raw) => { setStateFromStored(snap, raw);
+    document.querySelector("#battle-modal").classList.add("hidden"); },
+};`;
   writeFileSync(join(tmp, f), src);
 }
 writeFileSync(join(tmp, "art.js"), `
@@ -41,8 +51,12 @@ const EVENT_LIMIT = 60; // teto anti-loop: passar disso = recursão adoção↔s
 let store, queue, instances, log;
 // Web Locks compartilhado entre instâncias: exclusão mútua real com fila;
 // callback síncrono quando livre (determinístico), enfileira quando ocupado.
-const lockManager = { held: false, waiters: [],
+const lockManager = { held: false, waiters: [], async: false,
   request(name, cb) {
+    if (this.async) {
+      // Web Lock real: concessão assíncrona, fila FIFO entre abas.
+      return new Promise(res => { this.waiters.push({ cb, res }); this.grant(); });
+    }
     if (this.held) return new Promise(res => this.waiters.push({ cb, res }));
     this.held = true;
     try { return Promise.resolve(cb()); }
@@ -51,6 +65,18 @@ const lockManager = { held: false, waiters: [],
       const next = this.waiters.shift();
       if (next) queueMicrotask(() => this.request(name, next.cb).then(next.res));
     }
+  },
+  grant() {
+    if (this.held || !this.waiters.length) return;
+    this.held = true;
+    const { cb, res } = this.waiters.shift();
+    setImmediate(() => {
+      let out;
+      try { out = cb(); } catch (e) { out = Promise.reject(e); }
+      Promise.resolve(out).then(res, res).finally(() => {
+        this.held = false; this.grant();
+      });
+    });
   } };
 
 function makeEl() {
@@ -75,8 +101,15 @@ function makeEl() {
 }
 
 function makeInstance(name) {
-  const inst = { name, timers: [], listeners: {}, els: new Map(), battleBtns: {},
+  const inst = { name, timers: [], listeners: {}, docListeners: {}, els: new Map(), battleBtns: {}, dirBtns: {},
     saves: 0, events: 0, adoptionsSeen: 0 };
+  // Estado inicial fiel ao index.html: modal e transição nascem ocultos.
+  for (const sel of ["#battle-modal", "#encounter-transition"]) {
+    const el = makeEl(); el.classList.add("hidden"); inst.els.set(sel, el);
+  }
+  for (const d of ["up", "down", "left", "right"]) {
+    const b = makeEl(); b.dataset.dir = d; inst.dirBtns[d] = b;
+  }
   for (const a of ["attack", "skill", "potion", "flee"]) {
     const b = makeEl(); b.dataset.battle = a; inst.battleBtns[a] = b;
   }
@@ -88,10 +121,11 @@ function makeInstance(name) {
     },
     querySelectorAll(sel) {
       if (sel === "[data-battle]") return Object.values(inst.battleBtns);
+      if (sel === "[data-dir]") return Object.values(inst.dirBtns);
       return [];
     },
     createElement() { return makeEl(); },
-    addEventListener() {},
+    addEventListener(ev, fn) { (inst.docListeners[ev] ||= []).push(fn); },
   };
   inst.window = {
     devicePixelRatio: 1,
@@ -156,6 +190,7 @@ async function boot(name) {
   instances[name] = inst; // reload substitui a instância; a outra sobrevive
   await activate(inst, () =>
     import(pathToFileURL(join(tmp, "app.js")).href + `?inst=${name}&seq=${++bootSeq}`));
+  inst.bridge = globalThis.__testBridge;
   return inst;
 }
 function seed({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100 } = {}) {
@@ -185,7 +220,7 @@ function seed({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100 } = {}) {
 const readSave = () => JSON.parse(store.get(SAVE_KEY));
 const snap = () => ({ A: instances.A.saves, B: instances.B.saves,
   evA: instances.A.events, evB: instances.B.events, rev: readSave()._rev });
-function seedEncounter({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100 } = {}) {
+function seedEncounter({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100, withBattleRun = true, pressure = 0, pending = undefined } = {}) {
   store = new Map(); queue = []; instances = {}; log = [];
   const dungeon = {
     floor: 1, W: 21, H: 15, grid: Array.from({ length: 15 }, () => Array(21).fill(0)),
@@ -196,7 +231,7 @@ function seedEncounter({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100 } = {}) {
     colors: { body: "#1c1836", belly: "#2e2760", accent: "#8b6ff0", eye: "#ffd75e" },
     hp: foeHp, maxHp: 26, atk: foeAtk, def: 3, spd: 6, xp: 14, coins: 12,
     enemyId: "sombriza", phase: "player" };
-  const pending = { id: "enc-abas", enemyId: "sombriza", floor: 1, region: "normal",
+  if (pending === undefined) pending = { id: "enc-abas", enemyId: "sombriza", floor: 1, region: "normal",
     returnPos: { x: 6, y: 5 }, template };
   store.set(SAVE_KEY, JSON.stringify({
     v: 1, lineId: "brumim", name: "Brumim", stage: 0, level: 1, xp: 0, coins,
@@ -205,14 +240,15 @@ function seedEncounter({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100 } = {}) {
     inv: { fruta: 3, pocao: 2 }, floor: 1, wins: 0, chestsOpened: 0,
     sleep: null, lastSeenAt: Date.now(),
     logs: { dungeon: [], battle: [] }, pet: { day: "", count: 0 },
-    encounter: { pressure: 0, protection: 0, pending, lastResolvedId: null },
+    encounter: { pressure, protection: 0, pending, lastResolvedId: null },
     dungeonRun: { dungeon, player: { x: 6, y: 5, px: 6, py: 5 } },
-    battleRun: { foeIndex: -1, ...template, encounterId: pending.id, returnPos: pending.returnPos },
+    battleRun: withBattleRun && pending ? { foeIndex: -1, ...template, encounterId: pending.id, returnPos: pending.returnPos } : null,
   }));
 }
 async function twoTabs(opts) {
   if (opts && opts.encounterSeed) seedEncounter(opts); else seed(opts);
   const A = await boot("A"); const B = await boot("B");
+  if (lockManager.async) { await settle(); flush(A); flush(B); await settle(); }
   pump(); // estabiliza a abertura das duas
   A.timers = []; B.timers = [];
   return { A, B };
@@ -352,5 +388,210 @@ const report = (id, extra) => console.log(
   report("E8 resolução duplicada derrota", "hp=11 coins=80 proteção=4");
 }
 
+// F — sincronização VISUAL da batalha entre abas (DOM + estado).
+const modalOf = inst => inst.document.querySelector("#battle-modal");
+const transitionOf = inst => inst.document.querySelector("#encounter-transition");
+const foeNameOf = inst => inst.document.querySelector("#battle-foe-name").textContent;
+async function settle(rounds = 8) {
+  for (let i = 0; i < rounds; i++) { pump(); await new Promise(r => setImmediate(r)); }
+  pump();
+}
+async function settleAll(A, B) {
+  for (let i = 0; i < 10; i++) { await settle(); flush(A); flush(B); }
+  await settle();
+}
+function assertBattleVisible(A, B, id, label) {
+  const s = readSave();
+  assert.equal(s.encounter.pending?.id, id, `${label}: pending id`);
+  assert.equal(s.battleRun?.encounterId, id, `${label}: battleRun id`);
+  for (const [name, inst] of [["A", A], ["B", B]]) {
+    assert.equal(modalOf(inst).classList.contains("hidden"), false,
+      `${label}: modal visível na aba ${name}`);
+    assert.equal(transitionOf(inst).classList.contains("hidden"), true,
+      `${label}: transição não bloqueia aba ${name}`);
+    assert.equal(foeNameOf(inst), s.battleRun.name, `${label}: mesmo inimigo aba ${name}`);
+    assert.equal(inst.battleBtns.attack.disabled, s.battleRun.phase !== "player",
+      `${label}: botões coerentes com fase aba ${name}`);
+  }
+  assert.equal(foeNameOf(A), foeNameOf(B), `${label}: inimigo igual nas duas`);
+}
+// F1/F2 — encontro criado por movimento numa aba abre nas duas (e invertido)
+for (const moverName of ["A", "B"]) {
+  lockManager.async = true;
+  const { A, B } = await twoTabs({ encounterSeed: true, withBattleRun: false,
+    pending: null, pressure: 100 });
+  assert.equal(modalOf(A).classList.contains("hidden"), true, "F: modal nasce oculto A");
+  assert.equal(modalOf(B).classList.contains("hidden"), true, "F: modal nasce oculto B");
+  const mover = moverName === "A" ? A : B;
+  const realRandom = Math.random;
+  Math.random = () => 0.01; // sorteio do encontro determinístico
+  activate(mover, () => mover.dirBtns.right.click());
+  await settle(3); Math.random = realRandom; // intenção assíncrona já sorteou
+  await settleAll(A, B); // transição termina
+  const id = readSave().encounter.pending?.id;
+  assert.ok(id, `F${moverName}: encontro criado`);
+  assertBattleVisible(A, B, id, `F movimento ${moverName}`);
+  // exploração bloqueada nas duas: seta não move nem grava revisão nova
+  const rev = readSave()._rev, pos = { ...readSave().dungeonRun.player };
+  activate(A, () => A.dirBtns.right.click());
+  activate(B, () => B.dirBtns.right.click());
+  await settle();
+  assert.equal(readSave()._rev, rev, "F: seta em batalha não grava");
+  assert.deepEqual([readSave().dungeonRun.player.x, readSave().dungeonRun.player.y],
+    [pos.x, pos.y], "F: seta em batalha não move");
+  assertBattleVisible(A, B, id, `F movimento ${moverName} pós-seta`);
+  report(`F encontro por movimento ${moverName}`, `id=${id} modal nas duas`);
+  lockManager.async = false;
+}
+// F3 — ambas recuperam o mesmo pendente (sem battleRun inicial)
+{
+  lockManager.async = true;
+  const { A, B } = await twoTabs({ encounterSeed: true, withBattleRun: false });
+  await settleAll(A, B);
+  assertBattleVisible(A, B, "enc-abas", "F3 recuperação dupla");
+  report("F3 recuperação dupla", "modal nas duas");
+  lockManager.async = false;
+}
+// F4 — evento chega com a outra aba ocupada: entrega só depois das gravações
+{
+  lockManager.async = true;
+  const { A, B } = await twoTabs({ encounterSeed: true, withBattleRun: false,
+    pending: null, pressure: 100 });
+  const realRandom = Math.random; Math.random = () => 0.01;
+  activate(A, () => A.dirBtns.right.click());
+  // não entrega nada a B até A confirmar pendente + battleRun
+  for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r));
+  Math.random = realRandom;
+  assert.ok(queue.length >= 1, "F4: eventos aguardando B ocupada/atrasada");
+  await settleAll(A, B);
+  assertBattleVisible(A, B, readSave().encounter.pending.id, "F4 aba atrasada");
+  report("F4 aba atrasada", "convergiu");
+  lockManager.async = false;
+}
+// F5 — segundo plano e retorno visível durante a batalha
+{
+  lockManager.async = true;
+  const { A, B } = await twoTabs({ encounterSeed: true, withBattleRun: false,
+    pending: null, pressure: 100 });
+  B.document.hidden = true;
+  const realRandom = Math.random; Math.random = () => 0.01;
+  activate(A, () => A.dirBtns.right.click());
+  await settle(3); Math.random = realRandom;
+  await settle();
+  B.document.hidden = false;
+  activate(B, () => { for (const fn of B.docListeners.visibilitychange || []) fn(); });
+  await settleAll(A, B);
+  assertBattleVisible(A, B, readSave().encounter.pending.id, "F5 retorno visível");
+  report("F5 segundo plano", "modal ao voltar");
+  lockManager.async = false;
+}
+// F6 — reload de uma aba durante a batalha
+{
+  lockManager.async = true;
+  const { A, B } = await twoTabs({ encounterSeed: true, withBattleRun: false });
+  await settleAll(A, B);
+  assertBattleVisible(A, B, "enc-abas", "F6 antes reload");
+  const B2 = await boot("B"); await settleAll(A, B2);
+  assertBattleVisible(A, B2, "enc-abas", "F6 reload");
+  report("F6 reload", "modal nas duas");
+  lockManager.async = false;
+}
+
+
+// F7 — ambas agem/resolvem o mesmo encontro: uma resolução, modal fecha nas duas
+{
+  lockManager.async = true;
+  const { A, B } = await twoTabs({ encounterSeed: true, foeHp: 1 });
+  await settleAll(A, B);
+  assertBattleVisible(A, B, "enc-abas", "F7 antes");
+  activate(A, () => A.battleBtns.attack.click());
+  activate(B, () => B.battleBtns.attack.click());
+  await settleAll(A, B);
+  const s = readSave();
+  assert.deepEqual([s.wins, s.coins, s.encounter.protection, s.encounter.pending,
+    s.encounter.lastResolvedId, s.battleRun], [1, 112, 4, null, "enc-abas", null],
+    "F7: resolução exatamente uma vez");
+  assert.equal(modalOf(A).classList.contains("hidden"), true, "F7: modal fechado A");
+  assert.equal(modalOf(B).classList.contains("hidden"), true, "F7: modal fechado B");
+  report("F7 resolução dupla", "wins=1 coins=112 modal fechado nas duas");
+  lockManager.async = false;
+}
+
+
+// F8 — recuperação adiada durante txBusy e adoção pós-fila
+{
+  lockManager.async = true;
+  const { A, B } = await twoTabs({ encounterSeed: true });
+  await settleAll(A, B);
+  assertBattleVisible(A, B, "enc-abas", "F8 antes");
+  const storedBefore = readSave();
+  const oldSnap = JSON.parse(JSON.stringify(storedBefore));
+  oldSnap.battleRun = null;
+  oldSnap._rev = (storedBefore._rev || 1) - 1;
+  activate(B, () => B.bridge.adoptSnapshot(oldSnap, JSON.stringify(oldSnap)));
+  assert.equal(B.bridge.state.inBattle, false, "F8: B fora de batalha");
+  assert.equal(B.bridge.state.battleRun, null, "F8: B sem battleRun local");
+  assert.equal(B.bridge.state.pending?.id, "enc-abas", "F8: B com pendente");
+  assert.equal(modalOf(B).classList.contains("hidden"), true, "F8: modal B oculto");
+  assert.equal(readSave().battleRun.encounterId, "enc-abas", "F8: storage com battleRun");
+  // lock compartilhado ocupado por promessa controlada; transação real de B espera
+  let releaseLock;
+  const hold = lockManager.request("hold", () => new Promise(r => { releaseLock = r; }));
+  await new Promise(r => setImmediate(r));
+  let noopDone = false;
+  activate(B, () => { B.bridge.transactNoop().then(() => { noopDone = true; }); });
+  await new Promise(r => setImmediate(r));
+  assert.equal(B.bridge.txBusy, true, "F8: txBusy real aguardando lock");
+  const revBefore = readSave()._rev, savesBefore = A.saves + B.saves;
+  const ret = activate(B, () => B.bridge.recoverPendingEncounter());
+  assert.equal(ret, "deferred", "F8: retorno deferred durante txBusy");
+  assert.equal(B.bridge.txBusy, true, "F8: ainda ocupado");
+  assert.equal(B.bridge.state.battleRun, null, "F8: sem battleRun local após recover");
+  assert.equal(B.bridge.state.inBattle, false, "F8: sem batalha local após recover");
+  assert.equal(modalOf(B).classList.contains("hidden"), true, "F8: modal segue oculto");
+  assert.equal(readSave().battleRun.encounterId, "enc-abas", "F8: battleRun original intacto");
+  assert.equal(readSave()._rev, revBefore, "F8: recover não gravou");
+  assert.equal(A.saves + B.saves, savesBefore, "F8: nenhuma escrita do recover");
+  assert.equal(B.bridge.state.persistBlocked, null, "F8: sem falha de persistência");
+  releaseLock(); await hold;
+  for (let i = 0; i < 20 && !noopDone; i++) await new Promise(r => setImmediate(r));
+  await settleAll(A, B);
+  assertBattleVisible(A, B, "enc-abas", "F8 convergência pós-fila");
+  const s = readSave();
+  assert.equal(s._rev, revBefore, "F8: apresentação sem nova revisão");
+  assert.equal(s.coins, storedBefore.coins, "F8: sem recompensa duplicada");
+  assert.equal(s.encounter.protection, storedBefore.encounter.protection, "F8: proteção intacta");
+  assert.equal(s.hp, storedBefore.hp, "F8: HP jogador igual");
+  assert.equal(s.battleRun.hp, storedBefore.battleRun.hp, "F8: HP inimigo igual");
+  assert.equal(queue.length, 0, "F8: fila vazia sem loop");
+  report("F8 deferred txBusy", "deferred -> adoção pós-fila, modal nas duas");
+  lockManager.async = false;
+}
+// F9 — resolução remota: aba atrasada não ressuscita batalha resolvida
+{
+  lockManager.async = true;
+  const { A, B } = await twoTabs({ encounterSeed: true, foeHp: 1 });
+  await settleAll(A, B);
+  assertBattleVisible(A, B, "enc-abas", "F9 antes");
+  activate(A, () => A.battleBtns.attack.click());
+  // deixa A resolver sem entregar eventos a B (B atrasada com estado antigo)
+  for (let i = 0; i < 12; i++) { await new Promise(r => setImmediate(r)); flush(A); }
+  let s = readSave();
+  assert.deepEqual([s.wins, s.coins, s.encounter.pending, s.battleRun,
+    s.encounter.lastResolvedId], [1, 112, null, null, "enc-abas"], "F9: A resolveu");
+  queue.length = 0; // eventos não entregues: B tenta recuperar atrasada
+  const ret = activate(B, () => B.bridge.recoverPendingEncounter());
+  assert.equal(ret, "resolved", "F9: recover reconhece resolução remota");
+  await settleAll(A, B);
+  s = readSave();
+  assert.deepEqual([s.wins, s.coins, s.encounter.protection, s.encounter.pending,
+    s.battleRun, s.encounter.lastResolvedId], [1, 112, 4, null, null, "enc-abas"],
+    "F9: sem duplicar vitória/moedas/proteção");
+  assert.equal(modalOf(B).classList.contains("hidden"), true, "F9: modal B fechado");
+  assert.equal(modalOf(A).classList.contains("hidden"), true, "F9: modal A fechado");
+  report("F9 resolução remota", "resolved, sem ressuscitar");
+  lockManager.async = false;
+}
+
 rmSync(tmp, { recursive: true, force: true });
-console.log("INTEGRATION-TABS OK cenários E1-E8");
+console.log("INTEGRATION-TABS OK cenários E1-E8 + F1-F9 sincronização visual");

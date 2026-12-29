@@ -813,3 +813,44 @@ auditoria independente; nada promovido ao principal.
 - So apresentacao; nenhuma regra, save ou economia alterado. As 16
   poses faltantes continuam faltando e entram sozinhas quando a
   arte chegar, sem mudar este codigo.
+
+## 27. v37 — sincronização visual de batalha entre abas
+
+Causa raiz reproduzida com Web Lock assíncrono (como no navegador):
+quando a transação `start-battle` adotava um estado mais novo de outra
+aba, `executeTx` rodava os efeitos de UI enfileirados (modal visível) e
+em seguida `rebuildAdopted()` escondia o modal e enfileirava outro
+`startBattle`; esse segundo caía no ramo "já em batalha" e não
+reexibia o modal. Resultado: batalha persistida e reconhecida, mas a
+aba parada visualmente na exploração. Os testes anteriores não viam
+porque o harness concedia o lock sincronamente, semeava a batalha já
+pronta e não inicializava `#battle-modal`/`#encounter-transition`
+como ocultos nem assertava o DOM.
+
+Correção mínima, só apresentação: `presentBattleUi()` idempotente por
+encounterId (reexibe modal/título/botões sem repetir transição,
+sorteio ou gravação), ramo "já em batalha" garante o modal,
+`rebuildAdopted()` não esconde o modal quando há batalha/pendente para
+apresentar e `recoverPendingEncounter()` converge para o `battleRun`
+já confirmado em vez de declarar falha de gravação. Nenhuma regra,
+fórmula, save ou economia alterado.
+
+Testes: `integration-tabs` ganhou F1–F7 com lock assíncrono, modal e
+transição nascendo ocultos e asserções de DOM nas duas instâncias
+(encontro por movimento A e B, recuperação dupla, aba atrasada,
+segundo plano/retorno, reload, resolução dupla exactly-once com
+modal fechado nas duas). Antes da correção, F1 falhava com modal
+oculto na aba que criou o encontro; depois, 10/10 repetições de
+`integration-tabs` verdes e suíte completa verde (smoke, fase0,
+integration-battle A–E, test-baseline A–N, integration-tabs E1–E8 +
+F1–F7, fase1a, fase1a-persistencia, fase1a-e2 1–10). A instabilidade
+intermitente anterior (E5/E2) não se repetiu nessas 10 execuções, mas
+continua não declarada resolvida sem evidência em navegador real.
+Não testado em aparelho real nesta rodada.
+
+## 28. v38 local — contrato de recuperação entre abas (não publicada)
+
+- `recoverPendingEncounter()` retorna somente `"active" | "starting" | "deferred" | "none" | "blocked" | "resolved"`. Durante `txBusy/inTx/adopting/fila`, battleRun confirmado só no armazenamento retorna `"deferred"` sem chamar `syncFromStorage()`, sem gravar e sem declarar falha; convergência fica com `pumpTx()` pós-fila. Resolução remota tem precedência sobre apresentar batalha ativa antiga, para aba atrasada não ressuscitar combate resolvido.
+- `rebuildAdopted()` interpreta o retorno: active/starting/deferred não abrem outra batalha nem escondem modal; none/blocked/resolved renderizam com modal fechado.
+- Testes F8 (deferred durante txBusy real + adoção pós-fila; falha na v37 com retorno `true`) e F9 (resolução remota) em `tests/integration-tabs.mjs`, ponte só na cópia temporária do harness.
+- Suíte completa verde e `integration-tabs` 10/10 execuções verdes. Bump v38/cache. Sem commit, push ou publicação; principal intocado. Aparelho real pendente.
