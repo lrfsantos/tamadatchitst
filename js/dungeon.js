@@ -1,5 +1,5 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=35";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=36";
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -209,18 +209,31 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   };
   const entities = []; // Fase 1A: nenhum inimigo visível é desenhado
   entities.push({ y: player.py, draw: () => {
-    // treinadorzinho (você) atrás do monstro
+    // Exploração 2.5D: horizontal usa a vista 3/4 (espelhada para a
+    // esquerda), nunca o perfil completo; baixo = frente, cima =
+    // costas. Escala cresce ao descer no mapa (profundidade) e o
+    // passo balança enquanto a posição visual interpola.
+    const flip = facing.endsWith("-esq");
+    const view = flip ? facing.slice(0, -4) : facing;
+    const moving = Math.abs(player.x - player.px) + Math.abs(player.y - player.py) > 0.03;
+    const depth = 1.42 + (player.py / Math.max(1, d.H - 1)) * 0.38;
+    const stepBob = moving ? Math.abs(Math.sin(t * 11)) * th * 0.09 : 0;
+    const stepLean = moving ? Math.sin(t * 11) * 0.045 : Math.sin(t * 2.2) * 0.012;
+    // treinadorzinho (você) atrás do monstro, do lado oposto ao passo
     const cx = X(player.px) + tw / 2, cy = Y(player.py) + th * 0.95;
+    const trainerSide = flip ? 1 : -1;
     ctx.fillStyle = "rgba(0,0,0,.4)";
-    ctx.beginPath(); ctx.ellipse(cx - tw * 0.34, cy, tw * 0.2, th * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy, tw * 0.2, th * 0.1, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#f5c451";
-    ctx.beginPath(); ctx.ellipse(cx - tw * 0.34, cy - th * 0.62, tw * 0.17, th * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 0.62, tw * 0.17, th * 0.34, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#f2c9a0";
-    ctx.beginPath(); ctx.ellipse(cx - tw * 0.34, cy - th * 1.06, tw * 0.15, th * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 1.06, tw * 0.15, th * 0.2, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#2b2350";
-    ctx.beginPath(); ctx.ellipse(cx - tw * 0.34, cy - th * 1.2, tw * 0.2, th * 0.1, 0, Math.PI, 0); ctx.fill();
-    if (!drawSprite(ctx, angleKey(CHAR_BY_KIND[monsterArt.kind], facing) || OW_BY_KIND[monsterArt.kind], cx + tw * 0.14, cy, th * 1.65, { t, bob: th * 0.05, float: FLOAT_KINDS.has(monsterArt.kind) }))
-      drawMonster(ctx, cx + tw * 0.14, cy, th * 1.7, { ...monsterArt, t, mood: "ok" });
+    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 1.2, tw * 0.2, th * 0.1, 0, Math.PI, 0); ctx.fill();
+    if (!drawSprite(ctx, angleKey(CHAR_BY_KIND[monsterArt.kind], view) || OW_BY_KIND[monsterArt.kind],
+        cx - trainerSide * tw * 0.1, cy - stepBob, th * depth,
+        { t, bob: th * 0.05, float: FLOAT_KINDS.has(monsterArt.kind), flip, breathe: moving ? 0.4 : 1, lean: stepLean }))
+      drawMonster(ctx, cx - trainerSide * tw * 0.1, cy - stepBob, th * depth, { ...monsterArt, t, mood: "ok" });
   } });
 
   for (let y = 0; y < d.H; y++) {

@@ -1,5 +1,5 @@
-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=35";
-import { DRIVE_SPRITES } from "./sprites-drive.js?v=35";
+import { SPRITES as BASE_SPRITES } from "./sprites.js?v=36";
+import { DRIVE_SPRITES } from "./sprites-drive.js?v=36";
 const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
 // Arte procedural em canvas — sprites desenhados por código, designs originais.
 // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
@@ -347,7 +347,7 @@ export function bgScale(stage = 0) { return [1.0, 0.85, 0.7][stage] ?? 0.55; }
 export const FLOAT_KINDS = new Set(["imp", "eye", "blob"]);
 export const FLOAT_ENEMIES = new Set(["olhudo", "sombriza", "gargulino"]);
 export function iconUri(key) { return SPRITES[key] || null; }
-export function drawSprite(ctx, key, x, y, h, { flip = false, t = 0, bob = 0, shadow = true, float = false, hurt = 0 } = {}) {
+export function drawSprite(ctx, key, x, y, h, { flip = false, t = 0, bob = 0, shadow = true, float = false, hurt = 0, breathe = 0, lean = 0, glow = null } = {}) {
   const im = spriteImg(key);
   if (!im) return false;
   const w = h * im.naturalWidth / im.naturalHeight;
@@ -357,7 +357,19 @@ export function drawSprite(ctx, key, x, y, h, { flip = false, t = 0, bob = 0, sh
   if (shadow) ellipse(ctx, x, y + 2, w * (float ? 0.24 : 0.34), Math.max(3, h * 0.045),
     `rgba(0,0,0,${float ? 0.25 : 0.42})`);
   ctx.imageSmoothingEnabled = false; // pixel nítido
+  // Respiração (idle vivo) e inclinação ancoradas nos pés: o sprite
+  // nunca desliza do chão ao balançar, atacar ou receber carinho.
+  if (breathe || lean) {
+    const s = Math.sin(t * 2.4);
+    ctx.translate(x, by);
+    if (lean) ctx.rotate(lean);
+    if (breathe) ctx.scale(1 - s * 0.011 * breathe, 1 + s * 0.017 * breathe);
+    ctx.translate(-x, -by);
+  }
   if (flip) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+  if (glow && !(hurt > 0)) {
+    try { ctx.filter = `brightness(1.18) drop-shadow(0 0 ${Math.max(6, h * 0.09)}px ${glow})`; } catch {}
+  }
   // Fallback de dor (pose "dor" faltante, ex.: olho): tremida forte,
   // achatamento e flash vermelho — nunca fica parado apanhando.
   if (hurt > 0) {

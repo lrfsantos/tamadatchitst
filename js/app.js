@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=35";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=35";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=35";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=36";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=36";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=36";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -10,7 +10,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=35";
+} from "./rules.js?v=36";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -23,8 +23,16 @@ const itemIco = id => ico(ITEM_ICON[id]) || ITEMS[id].icon;
 
 let S = null;            // estado salvo
 let mood = "ok", moodUntil = 0;
-let facing = "frente"; // vista 2.5D do monstro na masmorra (so apresentacao)
+let facing = "frente"; // vista 2.5D: frente/costas/frente34(-esq), nunca perfil completo
 let lastBattleAction = null; // ataque x especial, so para a pose
+let battleFx = { mine: null, foe: null }; // {type, until} só apresentação
+function setBattleFx(side, type, secs = 0.7) {
+  battleFx[side] = { type, started: performance.now(), until: performance.now() + secs * 1000 };
+}
+function activeBattleFx(side) {
+  const fx = battleFx[side];
+  return fx && performance.now() < fx.until ? fx : null;
+}
 let pose = null, poseUntil = 0;
 let particles = [];
 let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null;
@@ -541,7 +549,7 @@ function petMonsterIntent(x, y) {
   if (!S.pet || typeof S.pet !== "object") S.pet = { day: "", count: 0 };
   if (S.pet.day !== day) S.pet = { day, count: 0 };
   const bonus = S.pet.count < 5 && now - lastPetBonusAt >= 4000;
-  setMood("happy", 2.2); setPose("play", 1.2);
+  setMood("happy", 2.2); setPose("pet", 1.6);
   burst("heart", bonus ? 14 : 6, x, y);
   if (bonus) {
     lastPetBonusAt = now; lastPetPhraseAt = now;
@@ -855,7 +863,7 @@ function playDungeonTransitionNow() {
   setTimeout(() => wrap.classList.remove("entering"), 700);
 }
 
-/* Transição de encontro + animação de evolução (v35): só apresentação.
+/* Transição de encontro + animação de evolução (v36): só apresentação.
    A batalha/evolução já foram confirmadas na transação antes de a
    animação aparecer; nada aqui grava, sorteia ou muda regra/save. */
 let encounterFxActive = false, encounterFxTimer = null;
@@ -1026,7 +1034,7 @@ function leaveDungeon(msg) {
    na MESMA transação: não existe passo gravado sem o pendente
    correspondente, e a batalha só abre depois do commit confirmado. */
 function move(dx, dy) {
-  facing = dx > 0 ? "dir" : dx < 0 ? "esq" : dy > 0 ? "frente" : "costas";
+  facing = dx > 0 ? "frente34" : dx < 0 ? "frente34-esq" : dy > 0 ? "frente" : "costas";
   if (persistBlocked) { retryPersistBlocked(); return; }
   if (!dungeon || inBattle || !S) return;
   if (isSleeping(S)) {
@@ -1430,6 +1438,7 @@ function foeTurn(captured = null) {
       if (!tx.adopted && captured) setTimeout(() => foeTurn(captured), 1200);
       return;
     }
+    setBattleFx("foe", "ataque", 0.7); setBattleFx("mine", "dor", 0.7);
     if (tx.value?.win) endBattle("win");
     else if (tx.value?.defeated) setTimeout(() => endBattle("lose"), 700);
   } });
@@ -1516,6 +1525,10 @@ function battleAction(action, captured = null) {
       render();
       return;
     }
+    if (captured?.action === "attack") { setBattleFx("mine", "ataque", 0.7); setBattleFx("foe", "dor", 0.7); }
+    else if (captured?.action === "skill") { setBattleFx("mine", "especial", 0.85); setBattleFx("foe", "dor", 0.85); }
+    else if (captured?.action === "potion") setBattleFx("mine", "feliz", 0.8);
+    else if (captured?.action === "flee") setBattleFx("mine", captured.fleeSuccess ? "fuga" : "dor", 0.7);
     if (tx.value?.next === "foe") setTimeout(foeTurn, 650);
     else if (tx.value?.next === "flee") setTimeout(() => endBattle("flee"), 500);
   } });
@@ -1599,7 +1612,7 @@ function frame(now) {
     drawHomeScene(sctx, sc.width, sc.height, t);
     const l = LINES.find(x => x.id === starterChoice);
     const size = Math.min(sc.width * 0.78, sc.height * 0.6);
-    if (!drawSprite(sctx, angleKey(CHAR_BY_KIND[l.kind], "frente34") || OW_BY_KIND[l.kind], sc.width / 2, sc.height * 0.80, size * 0.92, { t, bob: size * 0.02, float: FLOAT_KINDS.has(l.kind) }))
+    if (!drawSprite(sctx, angleKey(CHAR_BY_KIND[l.kind], "frente34") || OW_BY_KIND[l.kind], sc.width / 2, sc.height * 0.80, size * 0.92, { t, bob: size * 0.02, float: FLOAT_KINDS.has(l.kind), breathe: 1, lean: Math.sin(t * 1.8) * 0.02 }))
       drawMonster(sctx, sc.width / 2, sc.height * 0.80, size,
         { kind: l.kind, colors: l.colors, stage: 0, t, mood: "happy", pose: "play" });
   }
@@ -1642,11 +1655,25 @@ function frame(now) {
     const poopSpots = [[0.16, 0.915], [0.84, 0.905], [0.68, 0.93]];
     for (let i = 0; i < Math.min(S.poops, 3); i++)
       drawPoop(hctx, hc.width * poopSpots[i][0], hc.height * poopSpots[i][1], monsterSize * 0.34, t + i * 2);
-    const homeKey = m === "happy" ? poseKey(CHAR_BY_KIND[monsterArt().kind], "feliz")
-      : m === "sad" ? poseKey(CHAR_BY_KIND[monsterArt().kind], "dor")
-      : angleKey(CHAR_BY_KIND[monsterArt().kind], "frente34");
-    if (activePose === "evolve" || !drawSprite(hctx, homeKey || OW_BY_KIND[monsterArt().kind], hc.width / 2, groundY,
-        monsterSize * 0.94 * bgScale(S.stage) * (1 + S.stage * 0.18), { t, bob: monsterSize * 0.015, float: FLOAT_KINDS.has(monsterArt().kind) }))
+    const homeChar = CHAR_BY_KIND[monsterArt().kind];
+    const moodPose = m === "happy" ? poseKey(homeChar, "feliz")
+      : m === "sad" ? poseKey(homeChar, "dor") : null;
+    const homeKey = moodPose?.startsWith("pose_") ? moodPose
+      : angleKey(homeChar, "frente34");
+    // Idle/ação no lar: respiração sempre; carinho e brincar pulam,
+    // comer acena, banho/limpar balançam, treinar avança, triste murcha.
+    const homeBounce = activePose === "pet" || activePose === "play" || m === "happy"
+      ? Math.abs(Math.sin(t * 6.5)) * monsterSize * 0.045 : 0;
+    const homeLean = activePose === "eat" ? Math.sin(t * 7) * 0.05
+      : activePose === "bath" || activePose === "clean" ? Math.sin(t * 5) * 0.07
+      : activePose === "train" ? 0.09 + Math.sin(t * 9) * 0.04
+      : m === "sad" ? 0.05 : m === "sleep" ? Math.sin(t * 1.2) * 0.025
+      : Math.sin(t * 1.8) * 0.018;
+    if (activePose === "evolve" || !drawSprite(hctx, homeKey || OW_BY_KIND[monsterArt().kind], hc.width / 2, groundY - homeBounce,
+        monsterSize * 0.94 * bgScale(S.stage) * (1 + S.stage * 0.18),
+        { t, bob: monsterSize * 0.015, float: FLOAT_KINDS.has(monsterArt().kind),
+          breathe: m === "sleep" ? 1.5 : 1, lean: homeLean,
+          glow: activePose === "pet" ? "#ff7a9c" : null }))
       drawMonster(hctx, hc.width / 2, groundY, monsterSize, { ...monsterArt(), t, mood: m, pose: activePose });
     particles = particles.filter(p => p.life > 0);
     for (const p of particles) {
@@ -1669,42 +1696,75 @@ function frame(now) {
     if (inBattle && battle) {
       const bc = $("#battle-canvas"), bctx = bc.getContext("2d");
       drawArena(bctx, bc.width, bc.height);
-      battle.shakeMine *= 0.85; battle.shakeFoe *= 0.85;
+      battle.shakeMine *= 0.9; battle.shakeFoe *= 0.9;
       const bh = Math.min(bc.height * 0.62, 230);
-      const mineX = bc.width * 0.24 + Math.sin(t * 40) * 9 * battle.shakeMine;
-      const foeX = bc.width * 0.76 + Math.sin(t * 40) * 9 * battle.shakeFoe;
       const ground = bc.height * 0.92;
+      // Batalha em 3/4 se encarando (nunca perfil completo): a vista
+      // frente34 olha para a direita — nosso lado sem espelhar, inimigo
+      // espelhado olhando para a esquerda. Pose de ataque/dor/especial
+      // quando existe; faltante usa o 3/4 com avanço/recuo/brilho.
+      const fxOf = side => {
+        const fx = activeBattleFx(side);
+        if (!fx) return { type: null, k: 0 };
+        const total = Math.max(1, fx.until - fx.started);
+        const p = Math.min(1, (performance.now() - fx.started) / total);
+        return { type: fx.type, k: Math.sin(p * Math.PI) }; // sobe e volta
+      };
+      const drawFighter = ({ char, fx, baseX, dir, flip, phase, float, fallbackKey }) => {
+        const pose = fx.type && fx.type !== "fuga" ? poseKey(char, fx.type) : null;
+        const key = pose?.startsWith("pose_") ? pose : angleKey(char, "frente34");
+        const lunge = fx.type === "ataque" ? dir * bh * 0.34 * fx.k
+          : fx.type === "especial" ? dir * bh * 0.46 * fx.k
+          : fx.type === "dor" ? -dir * bh * 0.16 * fx.k
+          : fx.type === "fuga" ? -dir * bh * 0.5 * fx.k : 0;
+        const lift = fx.type === "feliz" ? Math.abs(Math.sin(t * 7)) * bh * 0.07
+          : fx.type === "especial" ? bh * 0.08 * fx.k : 0;
+        const lean = dir * (fx.type === "ataque" ? 0.16 * fx.k
+          : fx.type === "especial" ? 0.2 * fx.k
+          : fx.type === "dor" ? -0.13 * fx.k
+          : 0.025 + Math.sin(t * 2 + phase) * 0.015);
+        const scale = fx.type === "especial" ? 1 + 0.14 * fx.k : 1;
+        const hurt = fx.type === "dor" && !pose?.startsWith("pose_") ? Math.max(0.35, fx.k) : 0;
+        const glow = fx.type === "especial" ? "#f5c451"
+          : fx.type === "feliz" ? "#5fd68a" : null;
+        const x = baseX + lunge +
+          (fx.type === "dor" ? Math.sin(t * 42) * 7 * fx.k : 0);
+        return drawSprite(bctx, key || fallbackKey, x, ground - lift, bh * scale,
+          { flip, t: t + phase, bob: bh * 0.018, float, hurt,
+            breathe: fx.type ? 0.35 : 1, lean, glow });
+      };
+      const mineFx = fxOf("mine"), foeFx = fxOf("foe");
       const mineChar = CHAR_BY_KIND[monsterArt().kind];
-      // Batalha: lados opostos sempre se encarando. O nosso fica a
-      // esquerda olhando para a direita (perfil "dir" no idle; poses
-      // originais ja atacam para a direita). Pose faltante cai para o
-      // perfil, nunca para a vista de frente.
-      const minePose = battle.shakeMine > 0.25 ? poseKey(mineChar, "dor")
-        : battle.shakeFoe > 0.25 ? poseKey(mineChar, lastBattleAction === "skill" ? "especial" : "ataque")
-        : null;
-      const mineKey = minePose?.startsWith("pose_") ? minePose : angleKey(mineChar, "dir");
-      const mineHurt = battle.shakeMine > 0.25 && !minePose?.startsWith("pose_") ? battle.shakeMine : 0;
-      if (!drawSprite(bctx, mineKey || OW_BY_KIND[monsterArt().kind], mineX, ground,
-          bh * bgScale(S.stage) * (1 + S.stage * 0.18), { t, bob: bh * 0.02, float: FLOAT_KINDS.has(monsterArt().kind), hurt: mineHurt }))
-        drawMonster(bctx, mineX, ground, bh, { ...monsterArt(), t, mood: "ok" });
+      if (!drawFighter({ char: mineChar, fx: mineFx, baseX: bc.width * 0.24,
+          dir: 1, flip: false, phase: 0, float: FLOAT_KINDS.has(monsterArt().kind),
+          fallbackKey: OW_BY_KIND[monsterArt().kind] }))
+        drawMonster(bctx, bc.width * 0.24, ground, bh, { ...monsterArt(), t, mood: "ok" });
       const foeChar = CHAR_BY_ENEMY[battle.enemyId];
-      // Inimigo a direita olhando para a esquerda: perfil "esq" no
-      // idle e pose espelhada (flip) no ataque/dor, para o golpe sair
-      // na direcao do nosso monstro, nao para fora da tela.
-      const foePose = battle.shakeFoe > 0.25 ? poseKey(foeChar, "dor")
-        : battle.shakeMine > 0.25 ? poseKey(foeChar, "ataque")
-        : null;
-      const foeKey = foePose?.startsWith("pose_") ? foePose : angleKey(foeChar, "esq");
-      const foeFlip = !!foeKey?.startsWith("pose_");
-      const foeHurt = battle.shakeFoe > 0.25 && !foePose?.startsWith("pose_") ? battle.shakeFoe : 0;
-      if (!foeKey || !drawSprite(bctx, foeKey, foeX, ground, bh, { flip: foeFlip, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId), hurt: foeHurt })) {
-        if (!drawSprite(bctx, OW_BY_ENEMY[battle.enemyId], foeX, ground, bh,
-            { flip: true, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId) })) {
-          bctx.save(); bctx.translate(foeX, 0); bctx.scale(-1, 1); bctx.translate(-foeX, 0);
-          drawMonster(bctx, foeX, ground, bh,
+      if (!drawFighter({ char: foeChar, fx: foeFx, baseX: bc.width * 0.76,
+          dir: -1, flip: true, phase: 2, float: FLOAT_ENEMIES.has(battle.enemyId),
+          fallbackKey: OW_BY_ENEMY[battle.enemyId] })) {
+        if (!drawSprite(bctx, OW_BY_ENEMY[battle.enemyId], bc.width * 0.76, ground, bh,
+            { flip: true, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId), breathe: 1 })) {
+          bctx.save(); bctx.translate(bc.width * 0.76, 0); bctx.scale(-1, 1); bctx.translate(-bc.width * 0.76, 0);
+          drawMonster(bctx, bc.width * 0.76, ground, bh,
             { kind: battle.kind, colors: battle.colors, stage: 0, t: t + 2, mood: "sad" });
           bctx.restore();
         }
+      }
+      // impacto no alvo: estrela de corte enquanto a dor está ativa
+      for (const [fx, x] of [[foeFx, bc.width * 0.76], [mineFx, bc.width * 0.24]]) {
+        if (fx.type !== "dor" || fx.k <= 0.05) continue;
+        bctx.save();
+        bctx.globalAlpha = 0.85 * fx.k;
+        bctx.strokeStyle = "#ffe9a3"; bctx.lineWidth = 5; bctx.lineCap = "round";
+        const cy = ground - bh * 0.55, r = bh * (0.16 + 0.14 * fx.k);
+        for (const a of [0.6, 2.2, 3.8, 5.4]) {
+          bctx.beginPath();
+          bctx.moveTo(x + Math.cos(a) * r * 0.35, cy + Math.sin(a) * r * 0.35);
+          bctx.lineTo(x + Math.cos(a) * r, cy + Math.sin(a) * r);
+          bctx.stroke();
+        }
+        bctx.restore();
       }
       bctx.fillStyle = "#fff"; bctx.font = "700 26px system-ui"; bctx.textAlign = "center";
       bctx.fillText("VS", bc.width / 2, bc.height / 2);
@@ -1918,7 +1978,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=35", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=36", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

@@ -142,3 +142,69 @@ apanhar) e a galeria em Menu → Ferramentas de teste.
 `tools/process-drive-art.py` (novo), `art-processed/` (64 WebP +
 manifesto), testes com stub de arte atualizado, `RELATORIO.md`
 (seção 25) e este arquivo.
+
+---
+
+## Atualização 2026-12-29 (v32–v36) — supersede os itens citados acima
+
+Estado atual: **v36 publicada só no teste**
+(`lrfsantos/tamadatchitst`, main). Principal intocado em
+`d7ec2637b79078301155665dc8b574383952312f`. Nada promovido.
+
+Correções ao texto acima: boneca capuz **é** o terceiro inicial
+(linha Vazino/kind doll, v34) e boneca de pano é só a Costurinha;
+baú monstro não é usado como baú de item (v33); transição de
+encontro e animações de luta **foram implementadas** (v35/v36,
+abaixo), restando as 16 poses e a arte por estágio.
+
+- **v32 — batalha espelhada:** os dois lados sempre se encaram;
+  golpe sai na direção do oponente.
+- **v33 — controle e baú:** segurar a seta anda sem parar (toque =
+  1 passo); baú de item virou baú clássico de madeira com animação
+  de abertura e estado aberto apagado/não interagível, diferenciado
+  do baú monstro; fallback de dor (tremida, achatamento, flash
+  vermelho) para quem não tem pose "dor", ex. olho.
+- **v34 — mapeamento:** terceiro inicial restaurado para a
+  bonequinha de capuz; boneca de pano só para a Costurinha.
+- **v35 — transição de encontro + evolução:** encontro aleatório
+  confirmado ganha véu de ~1,25s (cortes dourados, inimigo surge
+  como sombra e é revelado com o nome) com a batalha abrindo
+  embaixo e botões travados; retomada não repete a cena. Evolução
+  ganha sequência em três fases (carga com anéis/raios, clarão com
+  silhueta, revelação maior em outro ângulo com nome/título do novo
+  estágio), toque pula, movimento reduzido encurta. Só estágios já
+  existentes (níveis 5/10 + vínculo 25); nenhuma evolução nova.
+  Limitação: sem arte própria por estágio, a revelação usa o mesmo
+  sprite maior — troca de imagem entra no mesmo ponto quando os
+  estágios 36→56→84 chegarem.
+- **v36 — revisão de animações:** batalha sem perfil completo
+  (idle 3/4 se encarando: nosso lado olha para a direita, inimigo
+  espelhado para a esquerda); ataque básico avança, especial avança
+  mais/cresce/brilha, dor recua com estrela de impacto, poção pula,
+  fuga recua; pose real quando existe, senão 3/4 com o mesmo
+  movimento. Idle com respiração ancorada nos pés no lar, inicial,
+  batalha e masmorra. Carinho com pose própria (pulo + brilho
+  rosa); comer acena, banho/limpar balançam, treinar avança, triste
+  murcha, dormindo respira devagar. Exploração 2.5D: lados em 3/4
+  (espelhado à esquerda), baixo frente, cima costas, escala por
+  profundidade e balanço de passo. Tudo só apresentação: nenhuma
+  regra, save, economia ou sistema congelado alterado.
+
+Testes: suíte completa verde em Node (smoke, fase0,
+integration-battle A–E, test-baseline A–N, integration-tabs E1–E8,
+fase1a, fase1a-persistencia, fase1a-e2 1–10). Observação honesta:
+`integration-tabs` falhou 2 vezes de forma intermitente em cenários
+diferentes (E5 e E2) e passou nas repetições seguintes (5/5 numa
+rodada) — instabilidade do harness a investigar, não declarada
+resolvida. Não testado em aparelho real nesta rodada; roteiro do
+dono: fechar abas antigas, abrir
+https://lrfsantos.github.io/tamadatchitst/ uma vez, fazer carinho
+no lar, andar nas 4 direções segurando a seta, abrir um baú, entrar
+numa batalha (transição, ataque, habilidade, apanhar) e evoluir
+pelas Ferramentas de teste.
+
+Pendências que continuam: decisão inimigos visíveis × encontro
+invisível (especificação truncada na 9.6), auditoria Fase 1A/E2 e
+Fase 0 formal, promoção ao principal só com autorização explícita,
+16 poses faltantes, arte por estágio, entidade da lanterna,
+imperfeições de simetria já listadas.

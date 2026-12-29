@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v35/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v36/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v35");
+  const testCache = stores.get("umbra-pals-test-v36");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=35", "js/sprites.js?v=35", "js/rules.js?v=35",
-                   "js/art.js?v=35", "js/data.js?v=35", "js/dungeon.js?v=35", "style.css?v=35",
+  for (const a of ["index.html", "js/app.js?v=36", "js/sprites.js?v=36", "js/rules.js?v=36",
+                   "js/art.js?v=36", "js/data.js?v=36", "js/dungeon.js?v=36", "style.css?v=36",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -356,18 +356,15 @@ console.log("test-baseline OK — correções A, B e C");
   console.log("I E2 Web Locks + tombstone + degradado OK");
 }
 
-// J) Batalha espelhada (v32): lados opostos sempre se encarando
+// J) Batalha 3/4 se encarando (v36): nunca perfil completo
 {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
-  assert.match(app, /angleKey\(mineChar, "dir"\)/, "nosso monstro olha para a direita");
-  assert.match(app, /angleKey\(foeChar, "esq"\)/, "inimigo olha para a esquerda");
-  assert.match(app, /const foeFlip = !!foeKey\?\.startsWith\("pose_"\)/,
-    "pose do inimigo espelhada");
-  assert.match(app, /drawSprite\(bctx, foeKey, foeX, ground, bh, \{ flip: foeFlip/,
-    "flip aplicado no desenho do inimigo");
-  assert.doesNotMatch(app, /angleKey\((?:mineChar|foeChar), "frente34"\)/,
-    "batalha não usa mais a mesma vista 3/4 dos dois lados");
-  console.log("J batalha espelhada: lados opostos se encarando OK");
+  assert.match(app, /angleKey\(char, "frente34"\)/, "idle de batalha em 3/4");
+  assert.doesNotMatch(app, /angleKey\((?:mineChar|foeChar), "(?:dir|esq)"\)/,
+    "sem perfil completo dir/esq na batalha");
+  assert.match(app, /dir: 1, flip: false/, "nosso lado olha para a direita");
+  assert.match(app, /dir: -1, flip: true/, "inimigo espelhado olha para a esquerda");
+  console.log("J batalha 3/4 se encarando OK");
 }
 
 // K) v33: segurar seta anda, bau de item != bau monstro, dor fallback
@@ -381,12 +378,12 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(app, /chest\.openedAt = Date\.now\(\)/, "abertura do bau marca animacao");
   assert.doesNotMatch(dun, /pose_bau|ang_bau/, "bau de item nao usa sprite do bau monstro");
   assert.match(dun, /openP/, "animacao de abertura do bau");
-  assert.match(app, /mineHurt|foeHurt/, "fallback de dor na batalha");
+  assert.match(app, /fx\.type === "dor" && !pose/, "fallback de dor na batalha");
   assert.match(art, /hurt > 0/, "drawSprite aplica efeito de dor");
   console.log("K segurar seta + bau item + dor fallback OK");
 }
 
-// L) v35: terceiro inicial e a bonequinha de capuz; boneca de pano e a Costurinha
+// L) v36: terceiro inicial e a bonequinha de capuz; boneca de pano e a Costurinha
 {
   const art = readFileSync(new URL("../js/art.js", import.meta.url), "utf8");
   assert.match(art, /CHAR_BY_KIND = \{[^}]*doll: "boneca_capuz"/, "inicial doll = bonequinha de capuz");
@@ -394,7 +391,7 @@ console.log("test-baseline OK — correções A, B e C");
   console.log("L mapeamento bonequinha x boneca de pano OK");
 }
 
-// M) v35: transicao de encontro + animacao de evolucao (so apresentacao)
+// M) v36: transicao de encontro + animacao de evolucao (so apresentacao)
 {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
@@ -420,4 +417,25 @@ console.log("test-baseline OK — correções A, B e C");
   for (const n of ["Brumim", "Vesperro", "Noctivane", "Cinzarel", "Fumbra", "Eclipsia", "Vazino", "Ecoante", "Requiem"])
     assert.ok(data.includes(n), `estagio existente preservado: ${n}`);
   console.log("M transicao de encontro + evolucao OK");
+}
+
+// N) v36: revisão de animações — idle, dano, ataque, especial, carinho, 2.5D
+{
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const art = readFileSync(new URL("../js/art.js", import.meta.url), "utf8");
+  const dun = readFileSync(new URL("../js/dungeon.js", import.meta.url), "utf8");
+  assert.match(art, /breathe = 0, lean = 0, glow = null/, "drawSprite respira/inclina/brilha");
+  assert.match(app, /setPose\("pet", 1\.6\)/, "carinho tem pose própria");
+  assert.match(app, /glow: activePose === "pet"/, "carinho brilha rosa");
+  assert.match(app, /moodPose\?\.startsWith\("pose_"\)/, "feliz/dor só com pose real, senão 3/4");
+  assert.match(app, /setBattleFx\("mine", "ataque"/, "ataque básico anima");
+  assert.match(app, /setBattleFx\("mine", "especial"/, "especial anima diferente");
+  assert.match(app, /setBattleFx\("foe", "ataque"[\s\S]*setBattleFx\("mine", "dor"/, "inimigo ataca, nosso sente dor");
+  assert.match(app, /fx\.type === "especial" \? dir \* bh \* 0\.46/, "especial avança mais que o básico");
+  assert.match(app, /impacto no alvo/, "estrela de impacto no alvo");
+  assert.match(app, /facing = dx > 0 \? "frente34" : dx < 0 \? "frente34-esq"/,
+    "exploração horizontal em 3/4, sem perfil completo");
+  assert.match(dun, /const depth = 1\.42/, "escala por profundidade 2.5D");
+  assert.match(dun, /stepBob/, "passo balança ao andar");
+  console.log("N revisão de animações + exploração 2.5D OK");
 }

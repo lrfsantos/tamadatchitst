@@ -784,3 +784,32 @@ auditoria independente; nada promovido ao principal.
   de imagem entra no mesmo ponto da animacao.
 - Movimento reduzido do sistema encurta as duas animacoes.
 - So apresentacao; nenhuma regra, save ou economia alterado.
+
+## 30. Revisao de animacoes: batalha 3/4, idle vivo, carinho e 2.5D (v36)
+
+- Batalha sem perfil completo (ficava feio, dono 2026-12-29): idle
+  dos dois lados em vista 3/4 se encarando — a frente34 olha para a
+  direita, entao o nosso lado vai sem espelhar e o inimigo espelhado
+  olhando para a esquerda. Ataque basico avanca com inclinacao,
+  especial avanca mais, cresce e brilha dourado, dor recua com
+  tremida e estrela de impacto no alvo, pocao pula com brilho verde,
+  fuga recua. Pose real (ataque/especial/dor/feliz) quando existe;
+  faltante usa o 3/4 com o mesmo movimento — nunca outro personagem
+  e nunca perfil completo. Animacao dura ~0,7s (antes a pose piscava
+  por ~0,13s pelo decaimento do shake).
+- Idle vivo em todo lugar: respiracao ancorada nos pes e balanco
+  leve no lar, na tela inicial, na batalha e na masmorra parado;
+  quem flutua continua flutuando, quem tem patas fica no chao.
+- Lar: carinho tem pose propria (pulo + brilho rosa + coracoes),
+  brincar pula, comer acena, banho/limpar balancam, treinar avanca,
+  triste murcha, dormindo respira devagar. Feliz/dor so usam a pose
+  quando ela existe de verdade; sem pose, 3/4 animado (antes caia
+  para a vista de frente parada).
+- Exploracao 2.5D: andar para os lados usa 3/4 (espelhado para a
+  esquerda), para baixo frente, para cima costas; escala do monstro
+  cresce ao descer no mapa (profundidade), passo balanca enquanto
+  anda e o treinador fica do lado oposto ao passo. Paredes
+  extrudadas e ordem por linha ja existiam e foram mantidas.
+- So apresentacao; nenhuma regra, save ou economia alterado. As 16
+  poses faltantes continuam faltando e entram sozinhas quando a
+  arte chegar, sem mudar este codigo.
