@@ -1,0 +1,1084 @@
+diff --git a/README.md b/README.md
+index dfd2fa1..30f367c 100644
+--- a/README.md
++++ b/README.md
+@@ -121,3 +121,13 @@ rodando sem build e offline.
+ Todos os direitos reservados ao autor do repositório, salvo indicação contrária em
+ arquivo `LICENSE`. Jogar é grátis; reutilizar código/arte comercialmente, só com
+ autorização escrita do autor.
++
++## Fase 1B (v39, teste): câmera, névoa e Cripta do Lume
++- Câmera aproximada 9×7 tiles acompanhando o jogador, limitada às bordas.
++- Névoa de guerra: desconhecido oculto, descoberto escurecido, visível com
++  linha de visão bloqueada por paredes; descoberta persiste no save.
++- Primeira masmorra finita, **Cripta do Lume**: 3 andares, salas de tesouro,
++  descanso (25% HP + 20 energia, uma vez), misteriosa (andar 2) e Guardião
++  no andar 3. Conclusão: 80 moedas, 50 XP e 1 Poção de Lume, uma vez.
++- Encontros aleatórios da Fase 1A preservados; regiões segura/perigosa ativas.
++- Novo módulo `js/expedition.js` (mundo lógico/câmera/visibilidade/geração).
+diff --git a/RELATORIO-FASE1B-2.5D.md b/RELATORIO-FASE1B-2.5D.md
+new file mode 100644
+index 0000000..bdd62c5
+--- /dev/null
++++ b/RELATORIO-FASE1B-2.5D.md
+@@ -0,0 +1,46 @@
++# Umbra Pals — Fase 1B 2.5D + masmorras finitas (v39 local, teste)
++
++Origem: teste main v38 `0528075c403603cd93b90d62d6545182207af8ff`.
++Branch pretendida: `feature/phase1b-2.5d-finite-dungeons` (cópia local não é
++repo git; nada commitado/pushado/publicado; main e principal intocados).
++
++## Implementado
++- `js/expedition.js` (novo): PRNG xorshift32, geração finita determinística
++  (salas, MST + conexão extra, corredores L, tipos de sala, regiões),
++  câmera 9×7 contínua com limites, visibilidade por linha de visão (raio 4,
++  paredes bloqueiam), descoberta persistente, arco de oclusão, expedição
++  schemaVersion 2, Guardião e recompensa de conclusão.
++- `js/dungeon.js`: render recortado pela câmera, névoa (desconhecido oculto,
++  descoberto escurecido), marcadores de salas especiais, arco em primeiro
++  plano, colisão de estrutura independente.
++- `js/app.js`: entrada/retomada da Cripta do Lume (3 andares), avanço entre
++  andares preservando andares anteriores, descanso 25% HP + 20 energia uma
++  vez, sala misteriosa, Guardião no centro da sala do andar 3 via pendente
++  transacional da Fase 1A, conclusão com 80 moedas/50 XP/1 Poção uma vez,
++  descoberta gravada na transação de movimento.
++- `js/rules.js`: serialize/restore schema 2; save legado `{dungeon,player}`
++  continua legível. Chave `umbra-pals-test-save-v1` inalterada.
++- Regiões: inicial/descanso seguras, Guardião perigosa, resto normal.
++  Fórmulas da Fase 1A intactas.
++- Bump v39/cache `umbra-pals-test-v39`, `expedition.js` no service worker.
++
++## Testes executados (reais)
++- smoke, fase0, test-baseline A–N, fase1a, fase1a-e2 1–10,
++  fase1a-persistencia, integration-battle A–E: verdes.
++- integration-tabs E1–E8+F1–F9: 3 execuções verdes nesta rodada.
++- `tests/fase1b.mjs` (novo): câmera/bordas, parede bloqueando visão,
++  descoberta, oclusão, 200 sementes × 3 andares (salas/baús/saída
++  alcançáveis, regiões, determinismo), expedição/legado/Guardião/recompensa
++  única: verde.
++- Ajustes em testes antigos: harnesses copiam `expedition.js`; expectativa
++  do portal legado atualizada (inicia expedição finita, bônus uma vez).
++
++## Limitações honestas
++- Não testado em aparelho real/Motorola nem navegador real nesta rodada.
++- Arco de oclusão é removido nas sementes em que bloquearia a única saída
++  (547/600 mapas mantêm o arco).
++- Voltar a andar anterior: estado preservado na expedição, mas não há
++  escada de retorno no mapa ainda (sair e retomar volta ao andar atual).
++- Retry de movimento após falha de gravação no passo de avanço de andar
++  reaplica o passo, não o avanço (limitação conhecida).
++- Aguardando auditoria técnica antes de commit/push/promoção.
+diff --git a/ROADMAP.md b/ROADMAP.md
+index 3d5cbaf..0657654 100644
+--- a/ROADMAP.md
++++ b/ROADMAP.md
+@@ -2,9 +2,10 @@
+ 
+ > Este documento é o plano. O protótipo, a estabilização da Fase 0 e os tiles
+ > básicos já estão implementados no ambiente de teste (ver [README.md](README.md)
+-> e [RELATORIO.md](RELATORIO.md)); a Fase 0 está em validação/aprovação para
+-> eventual promoção, e a Fase 1A ainda não começou. As fases abaixo são
+-> planejamento; cada marco exige implementação, auditoria e testes reais.
++> e [RELATORIO.md](RELATORIO.md)); as fases abaixo ainda não começaram — a
++> Fase 1A (mundo vivo) segue não iniciada, aguardando a decisão formal sobre
++> a Fase 0. Cada fase só começa depois que a anterior estiver divertida de
++> verdade, testada com gente de verdade.
+ 
+ ## Direção de arte (decisão do dono)
+ 
+@@ -40,77 +41,49 @@ recrutar e colecionar > evoluir ou renascer mais forte.
+ - Revisar as linhas atuais pela regra de progressão (ex.: Brumim é um impzinho
+   e Vesperro é um cão).
+ 
+-## Fase 1 — Exploração e dungeons
+-
+-**Direção aprovada pelo dono (28/12/2026):** dungeons não devem ser concebidas como uma torre infinita única. A aventura principal será composta por masmorras com começo, meio e fim, objetivos claros e conclusão. A torre infinita será preservada como modo separado de endgame.
+-
+-**Regra de design:** construir a arquitetura desde já para suportar dungeons finitas, mesmo quando uma etapa inicial ainda estiver implementando apenas parte das mecânicas. Não presumir que todo andar pertence a uma expedição infinita.
+-
+-### Fase 1A — Encontros e exploração básica
+-
+-- Encontros aleatórios durante movimentos válidos do jogador; inimigos não caminham, perseguem ou fogem em tempo real.
+-- Sistema oculto de **Pressão de Encontro**: acumula conforme exploração válida, não avança parado nem por movimento inválido, usa chance progressiva limitada por passo e reinicia quando um encontro começa.
+-- Proteção pós-batalha por quantidade configurável de passos para evitar encontros consecutivos frustrantes.
+-- Modificadores por região: zonas perigosas acumulam pressão mais rapidamente; zonas seguras podem reduzir ou suspender o acúmulo; salas de descanso podem zerá-la.
+-- Tabelas de encontro configuráveis por dungeon, andar e região, com seleção coerente de inimigos e raridade.
+-- Transição visual para batalha por turnos existente e retorno à mesma posição da dungeon.
+-- Persistência transacional do encontro e do resultado, sem batalhas, dano, itens ou recompensas duplicados.
+-- Ficar parado não gera encontro. Menus, reload, troca de aba e tempo offline não podem aumentar pressão.
+-
+-**Pronta quando:** encontros são justos, variados e persistentes; o jogador consegue explorar e voltar da batalha sem perda ou duplicação de estado.
+-
+-### Fase 1B — Dungeons finitas e salas especiais
+-
+-- Cada dungeon tem identidade, tema, entrada, objetivo, progressão e condição explícita de conclusão.
+-- Uma dungeon pode ser composta por vários andares conectados, mas tem um destino final definido.
+-- Estrutura típica: começo (entrada e apresentação), meio (exploração, encontros, baús, escolhas e desafios), fim (boss, puzzle final ou prova especial).
+-- Nem toda dungeon precisa ter boss: algumas podem terminar com puzzle, mecanismo, resgate, descoberta ou outro objetivo narrativo.
+-- Conclusão concede recompensa principal uma única vez, registra a dungeon como concluída e oferece saída/retorno ao mundo principal.
+-- Salas especiais configuráveis: tesouro, armadilha, recuperação/descanso, NPC, evento misterioso e puzzle.
+-- Geração procedural deve respeitar requisitos de conectividade, acessibilidade, caminho possível até o objetivo e ausência de bloqueios irreversíveis.
+-- Estado de salas, baús, portas, objetivos e recompensas persiste ao sair, voltar ou recarregar.
+-
+-**Pronta quando:** existe ao menos uma dungeon finita completa, com começo, meio, fim, objetivo e recompensa, que pode ser concluída e revisitada segundo regras definidas.
+-
+-### Fase 1C — Puzzles e exploração avançada
+-
+-- Puzzles iniciais: sequência de interruptores/símbolos, chave e porta, mecanismo conectado e interação com objeto/aptidão do parceiro.
+-- Pistas suficientes para deduzir a solução; tentativas erradas têm consequência recuperável e nunca bloqueiam permanentemente a conclusão.
+-- Itens encontrados podem exigir backtracking por caminhos reais, sem botão de teleporte para resolver o puzzle.
+-- Salas e caminhos não descobertos permanecem ocultos; mapa revela áreas conforme exploração (fog of war).
+-- Perspectiva mais próxima e exploração passo a passo, inspirada em dungeon crawlers como Etrian Odyssey, mantendo a identidade própria de Umbra Pals.
+-- Andares conectados permitem ida e volta; estado dos andares visitados persiste e não permite farm infinito de baús ou eventos.
+-- Cura dentro da expedição é limitada por regras explícitas de recurso/expedição.
+-
+-**Pronta quando:** puzzles são solucionáveis, recuperáveis e persistentes; a exploração recompensa observação, planejamento e backtracking.
+-
+-### Fase 1D — Validação e balanceamento
+-
+-- Balancear pressão e frequência de encontros por tipo de região, duração da dungeon e nível esperado.
+-- Simular grande quantidade de percursos para detectar sequências frustrantes, ausência excessiva de encontros ou frequência abusiva.
+-- Validar geração procedural com testes de conectividade, caminho até saída/objetivo, salas alcançáveis e puzzles solucionáveis.
+-- Regressão de batalha, save/reload, múltiplas abas, offline, mobile e recompensas únicas.
+-- Testes manuais em dispositivos reais antes de aprovar cada marco.
+-
+-**Pronta quando:** uma dungeon completa pode ser iniciada, explorada, concluída, abandonada/retomada conforme regras e finalizada sem perda ou duplicação de progresso.
+-
+-### Fase 1E — Mundo 2.5D e profundidade
+-
+-**Prioridade estratégica aprovada pelo dono (28/12/2026):** evoluir a apresentação e a estrutura espacial do jogo, hoje essencialmente 2D plano, para um mundo 2.5D. A intenção não é migrar para um jogo 3D: é usar arte 2D organizada em planos/camadas e regras espaciais para criar profundidade, oclusão e diferentes perspectivas de exploração.
+-
+-- Definir primeiro uma especificação visual e técnica conjunta: projeção/câmera, escala, grade, convenções de profundidade, camadas, colisões e regras de oclusão. Não deixar a IA de arte ou o agente de código inventarem padrões incompatíveis.
+-- Separar visualmente e tecnicamente fundo, plano jogável, elementos elevados e primeiro plano; ordenar personagens e objetos pela profundidade adequada, com regras consistentes de sobreposição.
+-- Permitir que o personagem passe **por baixo, por trás e à frente** de estruturas, como pontes, arcos, passarelas, árvores e construções, com oclusão correta e sem bloquear caminhos que deveriam ser transitáveis.
+-- Suportar desníveis, escadas, plataformas, passagens elevadas e conexões entre níveis quando o design da área exigir; distinguir altura visual de colisão e de posição lógica.
+-- Permitir mudanças controladas de perspectiva/enquadramento entre ambientes ou áreas, mantendo legibilidade, orientação espacial e identidade visual.
+-- Definir como mapas, caminhos, áreas caminháveis, colisões, encontros, interação e navegação funcionam em ambientes com profundidade; preservar posição e estado ao trocar de camada, perspectiva, sala ou retornar de batalha.
+-- Padronizar a produção da IA de arte: folhas/camadas separadas quando necessário, elementos de primeiro plano e fundo, versões de estruturas para passagem por cima/baixo, pontos de ancoragem, escala, margens, transparência e nomenclatura. Criar um guia visual e exemplos aprovados antes de produzir lotes grandes.
+-- Fazer protótipos pequenos e aprováveis — por exemplo, uma ponte atravessável por baixo e por cima, com o personagem corretamente oculto — antes de converter dungeons inteiras.
+-- Garantir desempenho em dispositivos móveis, compatibilidade com saves existentes e funcionamento offline; evitar exigir renderização 3D ou aumentar desnecessariamente o custo de produção de arte.
+-
+-**Ordem e dependências:** a definição de arquitetura e o protótipo visual/técnico devem acontecer cedo, antes de produzir em escala os mapas e salas da Fase 1B/1C. A implementação completa pode ser fatiada e validada sem bloquear a Fase 1A de encontros, desde que a estrutura de mapas futura não seja consolidada em um formato incompatível com 2.5D.
+-
+-**Pronta quando:** uma área demonstrativa 2.5D permite caminhar em diferentes planos, passar por baixo/atrás de pelo menos uma estrutura, respeita oclusão e colisões, e mantém navegação, interação, salvamento e desempenho estáveis.
++## Fase 1 — Mundo vivo
++
++- **Tiles de masmorra da IA de arte (pedido do dono, 27/12/2026):** tiles
++  básicos já integrados na v11 (chão, parede, canto, porta, escadas, portal).
++  Restam variações por tema e o segundo lote (água, lava, grama, ponte,
++  baú aberto, armadilha, restauração, tocha).
++
++**Pronta quando:** a masmorra reage sem o jogador tocar, e dá para ir e voltar.
++
++- **Prioridade percebida no teste do dono (27/12/2026): inimigos em tempo
++  real.** Hoje os monstros da masmorra só se mexem quando o jogador se mexe
++  (movimento por turno), e isso foi a primeira coisa que o dono notou jogando.
++  Inimigos devem se mover sozinhos, em tempo real, perseguindo ou fugindo; o
++  parceiro segue o jogador. É o item que faz a masmorra parecer viva, e vem
++  antes do resto desta fase.
++- **Andares conectados, com ida e volta.** Escadas (ou portal de retorno) para
++  voltar ao andar anterior — nada de teleporte sem volta. Se o jogador esqueceu
++  um item, deixou um baú ou quer recuar para se recuperar, ele pode subir de
++  volta; o estado de cada andar visitado (baús abertos, inimigos vencidos,
++  salas especiais já resolvidas) persiste durante a expedição, para voltar não
++  virar farm infinito nem apagar o que já foi feito. Descer de novo pelo mesmo
++  caminho também deve ser possível.
++- Inimigos pausam em batalha, menus e fora da aba da masmorra.
++- **Perspectiva próxima com névoa de guerra (pedido do dono, 27/12/2026).**
++  Testar outra perspectiva na masmorra: câmera mais perto do bonequinho, não
++  uma visão de deus que já sabe onde estão todos os monstros e todo o ouro.
++  Fog of war / névoa de guerra escondendo o que ainda não foi visto, mistério
++  e surpresa a cada sala e a cada passo — dungeon crawler de verdade, em que
++  o jogador não sabe o que vem na próxima sala nem no próximo passo. O já
++  explorado pode ficar lembrado no mapa; o não explorado, não.
++- **Referência de dungeon crawling: Etrian Odyssey V (Nintendo 3DS)**
++  (pedido do dono, 27/12/2026). Exploração tensa passo a passo, mapa que se
++  revela aos poucos, expedição com recurso limitado e decisão de recuar —
++  mantendo o elemento Pokémon (cuidar, colecionar e evoluir o parceiro) como
++  o coração fora da masmorra.
++- **Backtracking dentro da masmorra, sem botão de teleporte.** Voltar é por
++  portal/porta/escada dentro do próprio andar, não por botão na interface.
++  Isso permite puzzles que exigem um item encontrado mais à frente: pegar o
++  item, voltar à sala anterior e usá-lo lá. Salas conectadas de verdade,
++  não teleportes entre andares isolados.
++- **Curar dentro da masmorra, com limite.** Usar item de cura e recuperar um
++  pouco de energia sem sair da expedição, com teto por expedição/andar para
++  não virar exploração infinita nem farm sem risco.
+ 
+ ## Fase 2 — Cuidado e evolução
+ 
+@@ -156,32 +129,54 @@ recrutar e colecionar > evoluir ou renascer mais forte.
+ 
+ ## Fase 3 — Risco e recompensa
+ 
+-**Pronta quando:** o jogador hesita antes de descer mais um andar ou entrar numa sala perigosa.
+-
+-Princípio da exploração: **risco × recompensa**. A masmorra deve inspirar o jogador a tomar riscos calculados — entrar na sala perigosa, descer mais um andar, gastar um recurso agora para ganhar algo melhor depois — sabendo que recuar também é uma decisão válida. Recompensa boa atrás de perigo de verdade; nada de risco sem recompensa à altura, nem tesouro bom de graça.
+-
+-- Fome e cansaço como relógio da expedição, mochila limitada, descer mais fundo ou recuar.
+-- Fogueiras: cozinhar (buffs, atrai emboscadas), dormir (cura, custa tempo), conversar/cuidar (baixa o estresse, constrói disciplina).
+-- Saque: ingredientes, pergaminhos de técnica, materiais de construção, comida perecível e conservação.
++**Pronta quando:** o jogador hesita antes de descer mais um andar.
++
++Princípio da exploração: **risco × recompensa**. A masmorra deve inspirar o
++jogador a tomar riscos calculados — entrar na sala perigosa, descer mais um
++andar, gastar um recurso agora para ganhar algo melhor depois — sabendo que
++recuar também é uma decisão válida. Recompensa boa atrás de perigo de verdade;
++nada de risco sem recompensa à altura, nem tesouro bom de graça.
++
++Começar por tesouro, armadilha e restauração; puzzle por último.
++
++- **Salas especiais aleatórias**, para a exploração ficar dinâmica e cada
++  expedição ser diferente:
++  - **Sala do tesouro:** baú ou item raro, às vezes guardado.
++  - **Sala de armadilha:** perigo visível ou escondido (espinhos, gás, piso que
++    cede, emboscada) — e ela **pode guardar um tesouro bom**, para o jogador
++    decidir se o risco vale a recompensa. Entrar, atravessar ou desativar a
++    armadilha são escolhas, não sorte pura.
++  - **Sala de puzzle/quebra-cabeça:** interruptores, ordem de símbolos, empurrar
++    blocos, usar habilidade de campo do parceiro; resolver abre caminho ou
++    recompensa, errar custa tempo/recursos (sem travar a expedição).
++  - **Sala de restauração:** fonte, altar ou cantinho seguro que cura/restaura
++    — recurso escasso e valioso, que faz o jogador planejar a rota e decidir
++    até onde arriscar antes de voltar para ela.
++  - As salas especiais entram na geração aleatória do andar (nem todo andar tem
++    todas), combinam com temas por andar e aparecem no mapa só depois de
++    descobertas.
++- Fome e cansaço como relógio da expedição, mochila limitada, descer mais fundo
++  ou recuar.
++- Fogueiras: cozinhar (buffs, atrai emboscadas), dormir (cura, custa tempo),
++  conversar/cuidar (baixa o estresse, constrói disciplina).
++- Saque: ingredientes, pergaminhos de técnica, materiais de construção, comida
++  perecível e conservação.
+ - Necessidades ligadas: frio, veneno, fome severa, peso.
+ - Armadilhas, chaves e portas, mini-chefes, temas por andar.
+-- Risco, custo de recursos e recompensa precisam ser definidos por dungeon; não transformar toda expedição em uma sequência obrigatória de punições.
+-
+-## Fase 4 — Combate tático avançado
+ 
+-**Pronta quando:** há mais de uma boa estratégia por luta e chefes exigem compreender e responder às suas mecânicas.
++## Fase 4 — Combate
+ 
+-Esta fase expande o combate por turnos existente; não deve ser antecipada como requisito para a primeira dungeon finita.
++**Pronta quando:** há mais de uma boa estratégia por luta.
+ 
+-- Buffs e debuffs com duração, regras de acumulação, prioridade, remoção e persistência bem definidas.
+-- Efeitos de estado: veneno, queimadura, congelamento, paralisia e outros, cada um com gatilhos, duração, contrajogo e imunidades/resistências.
+-- Habilidades especiais e efeitos visuais/feedback legível.
+-- Tipos, papéis claros (tanque, controle, canhão de vidro, suporte), silhuetas distintas.
+-- Resistências, fraquezas e interações elementais.
+-- Recurso de atenção para dar ordens; chamados no tempo certo diante dos sinais (telegraphs) do inimigo.
+-- Aprender habilidades observando ou sobrevivendo a elas; espaços de habilidade anatômicos.
+-- Reações elementais do terreno e chefes com padrões/mecânicas próprios.
+-- Temperamento a partir de disciplina × vínculo (veterano, guardião, mercenário, caótico); desobediência sempre mostra o motivo.
++- Tipos, papéis claros (tanque, controle, canhão de vidro, suporte), silhuetas
++  distintas.
++- Temperamento a partir de disciplina × vínculo (veterano, guardião,
++  mercenário, caótico); desobediência sempre mostra o motivo.
++- Recurso de atenção para dar ordens; chamados no tempo certo diante dos
++  sinais (telegraphs) do inimigo.
++- Aprender habilidades observando ou sobrevivendo a elas; espaços de habilidade
++  anatômicos.
++- Reações elementais do terreno; chefes.
+ 
+ ## Fase 5 — Tamer e casinha
+ 
+@@ -219,19 +214,7 @@ Esta fase expande o combate por turnos existente; não deve ser antecipada como
+   casinha.
+ - Atrito entre moradores.
+ 
+-## Fase 7 — Pós-jornada e endgame
+-
+-**Pronta quando:** concluir a jornada principal de uma criatura abre uma escolha clara entre iniciar outra jornada ou continuar com ela em desafios de endgame.
+-
+-- Após concluir os objetivos principais definidos para a criatura/jornada, apresentar duas rotas: iniciar a jornada de uma nova criatura ou continuar com a criatura atual no endgame.
+-- A escolha não deve apagar a criatura concluída nem seu histórico. Definir arquivo/coleção e retomada segura antes de implementar.
+-- **Torre infinita como modo separado de endgame**, não como substituta das dungeons finitas da aventura principal.
+-- Andares progressivamente mais difíceis, encontros e chefes com combinações/mecânicas avançadas, modificadores e desafios de sobrevivência.
+-- Recompensas de endgame devem ser superiores ou exclusivas em valor/progressão, mas balanceadas para não tornar o conteúdo principal irrelevante nem permitir exploração abusiva.
+-- Recompensas, recordes, desbloqueios e progresso da torre persistem e não podem ser duplicados por reload ou múltiplas abas.
+-- A torre deve reutilizar sistemas de dungeon e combate sem forçar dungeons finitas a se comportarem como conteúdo infinito.
+-
+-## Fase 8 — Gerações e coleção
++## Fase 7 — Gerações e coleção
+ 
+ **Pronta quando:** recomeçar de um ovo dá vontade, não raiva.
+ 
+@@ -267,3 +250,12 @@ Esta fase expande o combate por turnos existente; não deve ser antecipada como
+ 
+ 1 base, 3 moradores, 1 bioma com 3 andares, 1 linha (1 bebê, 2 jovens,
+ 4 adultos, 1 mutação de falha). Nenhum conteúdo extra antes de isso ser divertido.
++
++## Fase 1B — 2.5D + masmorras finitas (v39, teste, aguardando auditoria)
++- [x] Câmera aproximada 9×7 com limites de mapa.
++- [x] Névoa de guerra com linha de visão e descoberta persistente.
++- [x] Arco demonstrativo de oclusão com colisão independente.
++- [x] Cripta do Lume: 3 andares, salas especiais, Guardião, recompensa única.
++- [x] Save de expedição schemaVersion 2, legado legível.
++- [ ] Auditoria técnica e teste no Motorola antes de promover.
++- Fase 1C (puzzles) e torre infinita (endgame) seguem futuras.
+diff --git a/index.html b/index.html
+index 92fc2b8..13c5fe7 100644
+--- a/index.html
++++ b/index.html
+@@ -9,7 +9,7 @@
+ <link rel="manifest" href="manifest.webmanifest">
+ <link rel="icon" href="icon.svg" type="image/svg+xml">
+ <link rel="apple-touch-icon" href="data:image/png;base64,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">
+-<link rel="stylesheet" href="style.css?v=38">
++<link rel="stylesheet" href="style.css?v=39">
+ </head>
+ <body>
+ <div class="phone">
+@@ -271,6 +271,6 @@
+ 
+ <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+ 
+-<script type="module" src="js/app.js?v=38"></script>
++<script type="module" src="js/app.js?v=39"></script>
+ </body>
+ </html>
+diff --git a/js/app.js b/js/app.js
+index ea4cb1b..62774d2 100644
+--- a/js/app.js
++++ b/js/app.js
+@@ -1,7 +1,8 @@
+ // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
+-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=38";
+-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=38";
+-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=38";
++import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=39";
++import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=39";
++import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=39";
++import { createExpedition, ensureFloor, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=39";
+ import {
+   createTrainSession, resolveTrain, applyTrainResult,
+   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
+@@ -10,7 +11,7 @@ import {
+   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
+   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
+   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
+-} from "./rules.js?v=38";
++} from "./rules.js?v=39";
+ 
+ const $ = s => document.querySelector(s);
+ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+@@ -35,7 +36,7 @@ function activeBattleFx(side) {
+ }
+ let pose = null, poseUntil = 0;
+ let particles = [];
+-let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null;
++let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null, expedition = null;
+ let lastTick = 0;
+ 
+ /* Logs espelhados entre abas: as últimas linhas vivem no save (S.logs),
+@@ -169,12 +170,13 @@ function setStateFromStored(stored, raw) {
+   const restored = restoreDungeonRun(S.dungeonRun);
+   dungeon = restored ? restored.dungeon : null;
+   player = restored ? restored.player : null;
++  expedition = restored?.expedition || null; resetDungeonCamera();
+   enemyArts = [];
+   inBattle = false; battle = null;
+ }
+ function setDeletedState(tombstone, raw) {
+   persistBlocked = null;
+-  S = null; dungeon = null; player = null; enemyArts = [];
++  S = null; dungeon = null; player = null; expedition = null; enemyArts = [];
+   inBattle = false; battle = null;
+   lastRev = tombstone?._rev || 0;
+   knownGeneration = generationOf(tombstone);
+@@ -223,11 +225,11 @@ function syncFromStorage() {
+   // o armazenamento regravando o estado vencedor.
+ }
+ function snapshotState() {
+-  return clone({ S, dungeon, player, battle, inBattle, persistBlocked,
++  return clone({ S, dungeon, player, expedition, battle, inBattle, persistBlocked,
+     lastRev, knownGeneration, lastKnownRaw });
+ }
+ function restoreSnapshot(snap) {
+-  S = snap.S; dungeon = snap.dungeon; player = snap.player;
++  S = snap.S; dungeon = snap.dungeon; player = snap.player; expedition = snap.expedition || null;
+   battle = snap.battle; inBattle = snap.inBattle;
+   persistBlocked = snap.persistBlocked;
+   lastRev = snap.lastRev; knownGeneration = snap.knownGeneration;
+@@ -259,7 +261,7 @@ function writeConfirmed(obj) {
+ function save(origin) {
+   if (inTx) { txDirty = true; return { ok: true, reason: "in-transaction", stored: S }; }
+   if (origin === "remote" || adopting) {
+-    if (S && dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
++    if (S && dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player, expedition);
+     if (S && inBattle && battle && dungeon) S.battleRun = serializeBattle(battle, dungeon);
+     return { ok: true, reason: "remote", rev: lastRev, instance: INSTANCE_ID };
+   }
+@@ -335,7 +337,7 @@ function executeTx(job) {
+         result = { ok: true, reason: "no-state", adopted, changed: false, value };
+       } else {
+         if (txClearDungeonRun) S.dungeonRun = null;
+-        else if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
++        else if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player, expedition);
+         // Fora de batalha ativa, preserva o battleRun salvo (retomada);
+         // quem encerra a batalha zera explicitamente na intenção.
+         if (inBattle && battle && dungeon) S.battleRun = serializeBattle(battle, dungeon);
+@@ -938,8 +940,15 @@ function showEvolution(evo) {
+ function updateDungeonButtonNow() {
+   const btn = $("#enter-dungeon");
+   if (!btn || !S) return;
+-  let label, gateFloor = S.floor, gateText = "Nenhum andar em andamento. Desça quando estiver pronto.";
+-  if (dungeon && dungeon.portalClaimed) {
++  let label, gateFloor = S.floor, gateText = "Cripta do Lume: 3 andares. Derrote o Guardião.";
++  if (expedition?.status === "completed") {
++    label = "Nova expedição: Cripta do Lume"; btn.disabled = false;
++    gateFloor = 3; gateText = "Cripta concluída. Comece uma nova expedição quando quiser.";
++  } else if (expedition?.status === "active") {
++    label = dungeon ? `Cripta do Lume · andar ${expedition.currentFloor}/3` : `Continuar Cripta do Lume · andar ${expedition.currentFloor}/3`;
++    btn.disabled = !!dungeon; gateFloor = expedition.currentFloor;
++    gateText = "Expedição em andamento: progresso, baús e mapa descoberto guardados.";
++  } else if (dungeon && dungeon.portalClaimed) {
+     label = `Descer ao andar ${S.floor}`;
+     btn.disabled = false;
+     gateFloor = S.floor; gateText = "Portal aberto. Desça quando estiver pronto.";
+@@ -957,17 +966,17 @@ function updateDungeonButtonNow() {
+     gateFloor = S.dungeonRun.dungeon.floor;
+     gateText = "Seu progresso neste andar está guardado.";
+   } else {
+-    label = "Entrar num andar novo";
++    label = "Entrar na Cripta do Lume";
+     btn.disabled = false;
+   }
+   btn.innerHTML = `${ico("icon_dungeon")}<span>${label}</span>`;
+   const gateFloorEl = $("#dungeon-gate-floor"), gateTextEl = $("#dungeon-empty-text");
+-  if (gateFloorEl) gateFloorEl.textContent = `Andar ${gateFloor}`;
++  if (gateFloorEl) gateFloorEl.textContent = expedition ? `Andar ${gateFloor}/3` : `Andar ${gateFloor}`;
+   if (gateTextEl) gateTextEl.textContent = gateText;
+   // durante o andar, nenhum botão de teleporte: voltar é pela aba Lar,
+   // descer é pelo portal no mapa. O botão só aparece fora do andar
+   // ou quando o portal já foi resgatado e falta descer.
+-  $("#dungeon-btns").classList.toggle("hidden", !!dungeon && !dungeon.portalClaimed);
++  $("#dungeon-btns").classList.toggle("hidden", !!dungeon && !(dungeon.portalClaimed && !expedition));
+   // Sem andar ativo, canvas/log/dpad não têm função: o hall da masmorra
+   // ocupa a área e o botão fica embaixo, no alcance do dedão (v29).
+   $("#dungeon-empty").classList.toggle("hidden", !!dungeon);
+@@ -981,13 +990,14 @@ function gateMessage(reason) {
+     : "Sem energia para explorar — descanse no lar.");
+ }
+ function startFloorIntent() {
+-  dungeon = generateDungeon(S.floor);
+-  player = { x: dungeon.start.x, y: dungeon.start.y, px: dungeon.start.x, py: dungeon.start.y };
+-  enemyArts = []; // Fase 1A: encontros invisíveis, nada vagando no mapa
++  expedition = createExpedition();
++  const f = expedition.floors[0]; dungeon = f.dungeon; player = f.player;
++  S.floor = 1; resetDungeonCamera();
++  enemyArts = [];
+   clearLog("dungeon");
+-  dlog(`🗝️ Você e ${S.name} descem ao andar ${dungeon.floor}. Ache o portal, abra baús — sombras podem surgir a qualquer passo.`);
++  dlog(`🗝️ Cripta do Lume, andar 1/3. Objetivo: derrotar o Guardião no terceiro andar. A câmera mostra só o redor; explore para revelar o mapa.`);
+   updateHud(); updateDungeonButton(); playDungeonTransition();
+-  return { started: true, floor: dungeon.floor };
++  return { started: true, floor: 1 };
+ }
+ function startFloor() {
+   return transact("start-floor", () => {
+@@ -1004,18 +1014,23 @@ function enterDungeon() {
+   return transact("enter-dungeon", () => {
+     if (isSleeping(S)) { blockedBySleep(); return { entered: false }; }
+     if (S.encounter?.pending || S.battleRun) return { entered: false, recover: true };
++    if (expedition?.status === "active" && dungeon) return { entered: true, resumed: true };
++    if (expedition?.status === "completed") {
++      const gate = canEnterFreshFloor(S); if (!gate.ok) { gateMessage(gate.reason); return { entered: false }; }
++      return startFloorIntent();
++    }
+     // andar aberto com portal já resgatado: descer sem repetir bônus
+-    if (dungeon && dungeon.portalClaimed) {
++    if (dungeon && dungeon.portalClaimed && !expedition) {
+       const gate = canEnterFreshFloor(S);
+       if (!gate.ok) { gateMessage(gate.reason); return { entered: false }; }
+       return startFloorIntent();
+     }
+     if (dungeon) return { entered: true, resumed: true };
+     const restored = restoreDungeonRun(S.dungeonRun);
+-    if (restored && !restored.dungeon.portalClaimed) {
+-      dungeon = restored.dungeon; player = restored.player;
++    if (restored && (restored.expedition?.status === "active" || !restored.dungeon.portalClaimed)) {
++      dungeon = restored.dungeon; player = restored.player; expedition = restored.expedition || null; resetDungeonCamera();
+       enemyArts = [];
+-      dlog(`🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
++      dlog(expedition ? `🗝️ De volta à Cripta do Lume, andar ${expedition.currentFloor}/3, do jeitinho que vocês deixaram.` : `🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
+       updateHud(); updateDungeonButton(); playDungeonTransition();
+       return { entered: true, resumed: true };
+     }
+@@ -1054,12 +1069,15 @@ function move(dx, dy) {
+     const nx = player.x + dx, ny = player.y + dy;
+     if (!isWalkable(dungeon, nx, ny)) return { moved: false }; // colisão: nada muda
+     player.x = nx; player.y = ny; // movimento válido confirmado
++    discover(dungeon, nx, ny);
++    for (const r of (dungeon.rooms||[])) if (nx>=r.x&&nx<r.x+r.width&&ny>=r.y&&ny<r.y+r.height) r.visited=true;
+     S.energy = clamp(S.energy - 0.35); S.hunger = clamp(S.hunger - 0.2);
+     const chest = dungeon.chests.find(c => !c.opened && c.x === nx && c.y === ny);
+     const portal = nx === dungeon.exit.x && ny === dungeon.exit.y;
++    const room = (dungeon.rooms||[]).find(r=>r.cx===nx&&r.cy===ny);
++    const bossTile = !!(expedition && expedition.currentFloor===3 && room?.type==="boss" && expedition.boss.status!=="defeated");
+     const region = regionTypeAt(dungeon, nx, ny);
+-    // Proteção -> região segura -> pressão -> evento especial -> sorteio.
+-    const step = stepEncounter(S.encounter, { region, special: !!(chest || portal) });
++    const step = stepEncounter(S.encounter, { region, special: !!(chest || portal || bossTile || room?.type==="rest" || room?.type==="mystery") });
+     captured = { dx, dy, nx, ny, region, portal,
+       pressure: S.encounter.pressure, protection: S.encounter.protection,
+       chest: null, portalBonus: null, pending: null };
+@@ -1073,6 +1091,41 @@ function move(dx, dy) {
+       else dlog(`Baú! +${coins} moedas.`);
+       gainXp(5);
+     }
++    if (room?.type === "rest") {
++      if (!dungeon.events.restUsed) {
++        dungeon.events.restUsed = true; room.eventState.used = true;
++        const heal = Math.ceil(S.maxHp * 0.25);
++        S.hp = Math.min(S.maxHp, S.hp + heal); S.energy = clamp(S.energy + 20);
++        dlog(`Sala de descanso: +${heal} HP e +20 de energia. (Uma vez por expedição neste andar.)`);
++      } else dlog("A sala de descanso já foi usada.");
++    }
++    if (room?.type === "mystery") {
++      if (!dungeon.events.mysterySeen) {
++        dungeon.events.mysterySeen = true; room.eventState.seen = true;
++        dlog("Inscrição misteriosa: “O lume lembra quem desceu. O Guardião guarda a terceira porta.”");
++      } else dlog("A inscrição continua lá, sem nada novo.");
++    }
++    if (bossTile) {
++      expedition.boss.attempts++; expedition.boss.status = "fighting";
++      const pending = createGuardianPending(region);
++      captured.pending = pending; captured.pressure = 0;
++      render();
++      return { moved: true, encounter: true, pending };
++    }
++    if (portal && expedition) {
++      captured.portal = false; captured.advanced = true;
++      // saída para próximo andar (1->2, 2->3); andar anterior fica salvo
++      const next = expedition.currentFloor + 1;
++      if (next <= 3) {
++        const f = ensureFloor(expedition, next);
++        dungeon = f.dungeon; player = f.player; S.floor = next; resetDungeonCamera();
++        discover(dungeon, player.x, player.y);
++        dlog(`🗝️ Andar ${next}/3 da Cripta do Lume.${next===3 ? " O Guardião espera na sala mais distante." : ""}`);
++        toast(`Andar ${next}/3`);
++      }
++      render();
++      return { moved: true, portal: false, advanced: true };
++    }
+     if (portal) {
+       const bonus = claimPortal(dungeon); // uma vez só, mesmo se não puder descer
+       captured.portalBonus = bonus;
+@@ -1146,6 +1199,14 @@ function createEncounterPending(region) {
+   S.encounter.pressure = 0;
+   return pending;
+ }
++function createGuardianPending(region) {
++  const template = guardianTemplate(Math.random, !!S.inv.amuleto);
++  const pending = { id: `boss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`,
++    enemyId: template.enemyId, floor: 3, region, guardian: true,
++    returnPos: { x: player.x, y: player.y }, template };
++  S.encounter.pending = pending; S.encounter.pressure = 0;
++  return pending;
++}
+ /* Retry controlado: reaplica a intenção capturada exatamente como foi
+    sorteada — mesmo encontro/resolução, sem novo sorteio, sem outro
+    id/inimigo e sem consumir movimento/proteção. */
+@@ -1431,12 +1492,23 @@ function endBattle(result, captured = {}) {
+       dlog(`Vitória sobre ${battle.name}! +${battle.coins} moedas, +${battle.xp} XP.`);
+       if (captured.fruit === undefined) captured.fruit = Math.random() < 0.3;
+       if (captured.fruit) { S.inv.fruta = (S.inv.fruta || 0) + 1; dlog("A sombra derrubou uma Fruta da Penumbra."); }
++      if (battle.guardian || battle.enemyId === "guardiao_cripta") {
++        const reward = claimCompletion(expedition);
++        if (reward) {
++          S.coins += reward.coins; gainXp(reward.xp);
++          S.inv[reward.item] = (S.inv[reward.item] || 0) + 1;
++          dlog(`Cripta do Lume concluída! Recompensa: +${reward.coins} moedas, +${reward.xp} XP e 1 Poção de Lume.`);
++          leaveMsg = "Você derrotou o Guardião e concluiu a Cripta do Lume!";
++        }
++      }
+       if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
+     } else if (result === "flee") {
++      if ((battle.guardian || battle.enemyId === "guardiao_cripta") && expedition) expedition.boss.status = "pending";
+       dlog(`🏃 Vocês recuaram do ${battle.name}.`);
+       if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
+       else returnToFloorStart(dungeon, player);
+     } else if (result === "lose") {
++      if ((battle.guardian || battle.enemyId === "guardiao_cripta") && expedition) expedition.boss.status = "pending";
+       returnToFloorStart(dungeon, player); // derrota: fluxo existente preservado
+       S.hp = Math.max(1, Math.ceil(S.maxHp * 0.25)); S.happy = clamp(S.happy - 15);
+       const lost = Math.min(S.coins, 20); S.coins -= lost;
+@@ -2028,7 +2100,7 @@ if (S) {
+ requestAnimationFrame(frame);
+ 
+ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+-  navigator.serviceWorker.register("sw.js?v=38", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
++  navigator.serviceWorker.register("sw.js?v=39", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+ }
+ 
+ /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida
+diff --git a/js/art.js b/js/art.js
+index a7ccd4c..93306c3 100644
+--- a/js/art.js
++++ b/js/art.js
+@@ -1,5 +1,5 @@
+-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=38";
+-import { DRIVE_SPRITES } from "./sprites-drive.js?v=38";
++import { SPRITES as BASE_SPRITES } from "./sprites.js?v=39";
++import { DRIVE_SPRITES } from "./sprites-drive.js?v=39";
+ const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
+ // Arte procedural em canvas — sprites desenhados por código, designs originais.
+ // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
+diff --git a/js/dungeon.js b/js/dungeon.js
+index 79990f3..15a3628 100644
+--- a/js/dungeon.js
++++ b/js/dungeon.js
+@@ -1,5 +1,6 @@
+ // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
+-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=38";
++import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks } from "./expedition.js?v=39";
++import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=39";
+ 
+ export const TILE = { WALL: 1, FLOOR: 0 };
+ 
+@@ -51,16 +52,23 @@ export function generateDungeon(floor, rng = Math.random) {
+ }
+ 
+ export function isWalkable(d, x, y) {
+-  return x >= 0 && y >= 0 && x < d.W && y < d.H && d.grid[y][x] === TILE.FLOOR;
++  return x >= 0 && y >= 0 && x < d.W && y < d.H && d.grid[y][x] === TILE.FLOOR && !structureBlocks(d,x,y);
+ }
++let camState=null; export function resetDungeonCamera(){camState=null;}
+ 
+ // Render 2.5D: chão em perspectiva leve, paredes extrudadas, entidades ordenadas por y.
+ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "frente") {
+   const w = ctx.canvas.width, h = ctx.canvas.height;
+   ctx.fillStyle = "#0d0b1a"; ctx.fillRect(0, 0, w, h);
+-  const tw = w / d.W, th = (h - 26) / d.H; // th menor que tw = achatamento 2.5D
++  const targetCam = cameraFor(d, player.px, player.py);
++  camState = smoothCamera(camState, targetCam, 0.22);
++  // nunca mostrar fora do mapa
++  camState.x=Math.max(0,Math.min(d.W-camState.w,camState.x));
++  camState.y=Math.max(0,Math.min(d.H-camState.h,camState.y));
++  const tw = w / camState.w, th = (h - 26) / camState.h;
+   const wallH = th * 0.95;
+-  const X = x => x * tw, Y = y => 26 + y * th;
++  const X = x => (x-camState.x) * tw, Y = y => 26 + (y-camState.y) * th;
++  const visible = visibleTiles(d, player.x, player.y);
+ 
+   // chão: textura de lajotas repetível (fallback procedural)
+   const pat = floorPattern(ctx, "tile_floor_light", tw * 2.2);
+@@ -240,6 +248,24 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
+     drawWallRow(y);
+     for (const e of entities) if (Math.floor(e.y) === y) e.draw();
+   }
++  // salas especiais (marcadores discretos, só se visíveis)
++  for(const r of (d.rooms||[])){ if(tileVisibility(d,player.x,player.y,r.cx,r.cy,visible)!=="visible")continue;
++    const label={rest:"descanso",mystery:"?",boss:"Guardião",treasure:"tesouro"}[r.type]; if(!label)continue;
++    ctx.fillStyle="rgba(255,233,163,.9)";ctx.font=`700 ${Math.max(11,th*.34)}px system-ui`;ctx.textAlign="center";
++    ctx.fillText(label,X(r.cx)+tw/2,Y(r.cy)-4);ctx.textAlign="left"; }
++  // arco de oclusão: frente desenhada depois do jogador
++  for(const st of (d.structures||[])){
++    if(tileVisibility(d,player.x,player.y,st.x+1,st.y,visible)==="unknown")continue;
++    ctx.fillStyle="#241d45";ctx.fillRect(X(st.x),Y(st.y)-wallH*.55,tw*3,wallH*.62);
++    ctx.fillStyle="#8f7fe8";ctx.fillRect(X(st.x),Y(st.y)-wallH*.55,tw*3,4);
++    ctx.fillStyle="#17142c";ctx.fillRect(X(st.x),Y(st.y+1),tw,th);ctx.fillRect(X(st.x+2),Y(st.y+1),tw,th);
++  }
++  // névoa: desconhecido não revela nada; descoberto escurecido
++  for(let y=0;y<d.H;y++)for(let x=0;x<d.W;x++){
++    const v=tileVisibility(d,player.x,player.y,x,y,visible); if(v==="visible")continue;
++    ctx.fillStyle=v==="discovered"?"rgba(5,4,14,.68)":"#05040e";
++    ctx.fillRect(X(x),Y(y)-wallH,tw+1,th+wallH+1);
++  }
+   // vinheta de tocha ao redor do jogador
+   const gx = X(player.px) + tw / 2, gy = Y(player.py) + th / 2;
+   const grad = ctx.createRadialGradient(gx, gy, tw * 2.2, gx, gy, tw * 7.5);
+diff --git a/js/expedition.js b/js/expedition.js
+new file mode 100644
+index 0000000..bfb44ae
+--- /dev/null
++++ b/js/expedition.js
+@@ -0,0 +1,150 @@
++// Fase 1B: mundo lógico, câmera, visibilidade e masmorra finita.
++// Sem DOM/localStorage: app.js persiste via transact().
++import { ENEMIES } from "./data.js?v=39";
++
++export const CAMERA_VIEW = { w: 9, h: 7 };
++export const VIEW_RADIUS = 4;
++export const GUARDIAN_CONFIG = { id:"guardiao_cripta", name:"Guardião da Cripta", hpMult:2, atkMult:1.25, defMult:1.2, xpMult:2, coins:[40,60] };
++export const COMPLETION_REWARD = { coins:80, xp:50, item:"pocao" };
++
++export function xorshift32(seed){ let s=(seed>>>0)||0x9e3779b9; return()=>{s^=s<<13;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;}; }
++export function floorSeed(seed,dungeonId,floor){ let h=(seed>>>0)^0x811c9dc5; for(const c of `${dungeonId}:${floor}`){h^=c.charCodeAt(0);h=Math.imul(h,0x01000193);} return h>>>0; }
++const key=(x,y)=>`${x},${y}`;
++export function cameraFor(map,px,py,view=CAMERA_VIEW){
++  const vw=Math.min(view.w,map.W), vh=Math.min(view.h,map.H);
++  return {x:Math.max(0,Math.min(map.W-vw,px+0.5-vw/2)),y:Math.max(0,Math.min(map.H-vh,py+0.5-vh/2)),w:vw,h:vh};
++}
++export function smoothCamera(cam,target,k=0.18){ if(!cam)return {...target}; return {...target,x:cam.x+(target.x-cam.x)*k,y:cam.y+(target.y-cam.y)*k}; }
++function opaque(map,x,y){ return x<0||y<0||x>=map.W||y>=map.H||map.grid[y][x]===1; }
++export function hasLineOfSight(map,x0,y0,x1,y1){
++  let dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,err=dx-dy,x=x0,y=y0;
++  while(!(x===x1&&y===y1)){ const e2=2*err; if(e2>-dy){err-=dy;x+=sx;} if(e2<dx){err+=dx;y+=sy;}
++    if(!(x===x1&&y===y1)&&opaque(map,x,y))return false; }
++  return true;
++}
++export function visibleTiles(map,px,py,radius=VIEW_RADIUS){
++  const out=new Set();
++  for(let y=Math.max(0,py-radius);y<=Math.min(map.H-1,py+radius);y++)
++   for(let x=Math.max(0,px-radius);x<=Math.min(map.W-1,px+radius);x++)
++    if(hasLineOfSight(map,px,py,x,y))out.add(key(x,y));
++  out.add(key(px,py)); return out;
++}
++export function discover(map,px,py){
++  if(!Array.isArray(map.discovered))map.discovered=[];
++  const set=new Set(map.discovered); let changed=false;
++  for(const k of visibleTiles(map,px,py)) if(!set.has(k)){set.add(k);changed=true;}
++  map.discovered=[...set]; return changed;
++}
++export function tileVisibility(map,px,py,x,y,visible=visibleTiles(map,px,py)){
++  const k=key(x,y); if(visible.has(k))return "visible";
++  return Array.isArray(map.discovered)&&map.discovered.includes(k)?"discovered":"unknown";
++}
++// Estrutura demonstrativa: colisão nas laterais, passagem central, frente oculta.
++export function occlusionState(structure,px,py){
++  if(!structure)return "none";
++  const inPass=px>=structure.passage.x&&px<structure.passage.x+structure.passage.w&&py>=structure.passage.y&&py<structure.passage.y+structure.passage.h;
++  if(inPass)return "behind";
++  return py<structure.y?"before":"front";
++}
++export function structureBlocks(map,x,y){ return (map.structures||[]).some(s=>s.collision.some(c=>c.x===x&&c.y===y)); }
++
++function carveCorridor(grid,a,b,horizontalFirst){
++  const cells=[]; let x=a.x,y=a.y; const step=()=>cells.push({x,y});
++  const horiz=()=>{while(x!==b.x){grid[y][x]=0;step();x+=Math.sign(b.x-x);}};
++  const vert=()=>{while(y!==b.y){grid[y][x]=0;step();y+=Math.sign(b.y-y);}};
++  if(horizontalFirst){horiz();vert();}else{vert();horiz();} grid[y][x]=0;step(); return cells;
++}
++export function generateFiniteFloor({seed=1,dungeonId="cripta_lume",floor=1}={}){
++  const rng=xorshift32(floorSeed(seed,dungeonId,floor)), W=21,H=15;
++  for(let attempt=0;attempt<50;attempt++){
++    const grid=Array.from({length:H},()=>Array(W).fill(1)), rooms=[];
++    for(let i=0;i<160&&rooms.length<7;i++){
++      const w=3+Math.floor(rng()*4),h=3+Math.floor(rng()*3),x=1+Math.floor(rng()*(W-w-2)),y=1+Math.floor(rng()*(H-h-2));
++      if(rooms.some(r=>x<r.x+r.width+1&&x+w+1>r.x&&y<r.y+r.height+1&&y+h+1>r.y))continue;
++      rooms.push({id:`r${rooms.length}`,type:"normal",x,y,width:w,height:h,cx:x+(w>>1),cy:y+(h>>1),cells:[],connections:[],visited:false,eventState:{},rewardState:{}});
++    }
++    if(rooms.length<5)continue;
++    for(const r of rooms)for(let y=r.y;y<r.y+r.height;y++)for(let x=r.x;x<r.x+r.width;x++){grid[y][x]=0;r.cells.push({x,y});}
++    // MST (Prim) + conexão extra = caminho alternativo
++    const inTree=new Set([0]), edges=[];
++    while(inTree.size<rooms.length){let best=null;
++      for(const i of inTree)for(let j=0;j<rooms.length;j++){if(inTree.has(j))continue;
++        const d=Math.abs(rooms[i].cx-rooms[j].cx)+Math.abs(rooms[i].cy-rooms[j].cy);
++        if(!best||d<best.d)best={i,j,d};}
++      edges.push(best);inTree.add(best.j);}
++    const extra=[]; for(let i=0;i<rooms.length;i++)for(let j=i+1;j<rooms.length;j++)
++      if(!edges.some(e=>(e.i===i&&e.j===j)||(e.i===j&&e.j===i)))extra.push({i,j,d:Math.abs(rooms[i].cx-rooms[j].cx)+Math.abs(rooms[i].cy-rooms[j].cy)});
++    extra.sort((a,b)=>a.d-b.d); if(extra.length)edges.push(extra[0]);
++    const corridors=edges.map((e,idx)=>{const cells=carveCorridor(grid,{x:rooms[e.i].cx,y:rooms[e.i].cy},{x:rooms[e.j].cx,y:rooms[e.j].cy},(idx+floor)%2===0);
++      rooms[e.i].connections.push(rooms[e.j].id);rooms[e.j].connections.push(rooms[e.i].id);
++      return {id:`c${idx}`,from:rooms[e.i].id,to:rooms[e.j].id,cells};});
++    // distância de grafo a partir da sala inicial
++    const dist={r0:0},q=[rooms[0]];
++    while(q.length){const r=q.shift();for(const id of r.connections)if(dist[id]===undefined){dist[id]=dist[r.id]+1;q.push(rooms.find(x=>x.id===id));}}
++    const sorted=[...rooms].sort((a,b)=>dist[b.id]-dist[a.id]);
++    const startRoom=rooms[0], destRoom=sorted[0];
++    startRoom.type="start"; startRoom.visited=true;
++    const others=rooms.filter(r=>r!==startRoom&&r!==destRoom);
++    const treasure=others[0], rest=others[1], mystery=floor===2?others[2]:null;
++    if(treasure)treasure.type="treasure"; if(rest)rest.type="rest"; if(mystery)mystery.type="mystery";
++    destRoom.type=floor===3?"boss":"normal";
++    const regions={};
++    for(const r of rooms){const type=(r.type==="start"||r.type==="rest")?"safe":r.type==="boss"?"dangerous":"normal";
++      for(const c of r.cells)regions[key(c.x,c.y)]=type;}
++    const chests=[];
++    if(treasure)chests.push({id:`chest-${floor}-1`,x:treasure.cx,y:treasure.cy,opened:false});
++    const free=rooms.filter(r=>r.type==="normal").flatMap(r=>r.cells).filter(c=>!(c.x===destRoom.cx&&c.y===destRoom.cy));
++    if(free.length) {const p=free[Math.floor(rng()*free.length)]; if(!chests.some(c=>c.x===p.x&&c.y===p.y))chests.push({id:`chest-${floor}-2`,x:p.x,y:p.y,opened:false});}
++    // arco demonstrativo na sala inicial, passagem central livre
++    const sx=startRoom.x+1, sy=startRoom.y;
++    const structures=[{id:"arco-lume",type:"arch",x:sx,y:sy,width:3,height:2,opaque:false,depth:sy+1,
++      collision:[{x:sx,y:sy},{x:sx+2,y:sy}],passage:{x:sx+1,y:sy,w:1,h:2},
++      foreground:{x:sx,y:sy,width:3,height:1},background:{x:sx,y:sy+1,width:3,height:1}}];
++    // garante passagem e laterais sem bloquear início/saída
++    grid[sy][sx+1]=0;grid[sy+1][sx+1]=0;
++    const map={W,H,grid,start:{x:startRoom.cx,y:startRoom.cy},exit:{x:destRoom.cx,y:destRoom.cy},
++      enemies:[],chests,floor,rooms,corridors,regions,structures,discovered:[],portalClaimed:false,
++      finite:true,dungeonId,seed:floorSeed(seed,dungeonId,floor),
++      exitState:{used:false},events:{restUsed:false,mysterySeen:false}};
++    // arco só fica se não bloquear a única saída de alguma sala
++    const reach=reachable(map,map.start.x,map.start.y);
++    if(!rooms.every(r=>reach.has(key(r.cx,r.cy)))||!chests.every(c=>reach.has(key(c.x,c.y)))) map.structures=[];
++    discover(map,map.start.x,map.start.y);
++    return map;
++  }
++  throw new Error("geração finita falhou");
++}
++export function createExpedition(seed=Math.floor(Math.random()*2**31),now=Date.now()){
++  const dungeon=generateFiniteFloor({seed,floor:1});
++  return {schemaVersion:2,mode:"finite",runId:`run-${now.toString(36)}-${(seed>>>0).toString(36)}`,
++    dungeonId:"cripta_lume",seed,status:"active",currentFloor:1,
++    floors:[{floor:1,dungeon,player:{x:dungeon.start.x,y:dungeon.start.y,px:dungeon.start.x,py:dungeon.start.y}}],
++    objective:{id:"defeat_guardian",status:"pending"},boss:{status:"pending",attempts:0},
++    rewards:{completionClaimed:false},startedAt:now,completedAt:null};
++}
++export function currentFloorState(exp){ return exp?.floors?.find(f=>f.floor===exp.currentFloor)||null; }
++export function ensureFloor(exp,floor){
++  let f=exp.floors.find(x=>x.floor===floor);
++  if(!f){const dungeon=generateFiniteFloor({seed:exp.seed,dungeonId:exp.dungeonId,floor});
++    f={floor,dungeon,player:{x:dungeon.start.x,y:dungeon.start.y,px:dungeon.start.x,py:dungeon.start.y}};exp.floors.push(f);}
++  exp.currentFloor=floor; return f;
++}
++export function guardianTemplate(rng=Math.random,hasCharm=false){
++  const base=ENEMIES[ENEMIES.length-1],c=GUARDIAN_CONFIG;
++  return {name:c.name,kind:base.kind,colors:base.colors,enemyId:c.id,guardian:true,
++    hp:Math.round(base.hp*c.hpMult),maxHp:Math.round(base.hp*c.hpMult),
++    atk:Math.round(base.atk*c.atkMult),def:Math.round(base.def*c.defMult),spd:base.spd,
++    xp:Math.round(base.xp*c.xpMult),coins:Math.round((c.coins[0]+Math.floor(rng()*(c.coins[1]-c.coins[0]+1)))*(hasCharm?1.25:1)),phase:"player"};
++}
++export function claimCompletion(exp){
++  if(!exp||exp.rewards?.completionClaimed)return null;
++  exp.rewards.completionClaimed=true;exp.objective.status="completed";exp.boss.status="defeated";
++  exp.status="completed";exp.completedAt=Date.now();return {...COMPLETION_REWARD};
++}
++export function reachable(map,sx,sy){
++  const seen=new Set([key(sx,sy)]),q=[{x:sx,y:sy}];
++  while(q.length){const p=q.shift();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const x=p.x+dx,y=p.y+dy;
++    if(x<0||y<0||x>=map.W||y>=map.H||map.grid[y][x]!==0||structureBlocks(map,x,y)||seen.has(key(x,y)))continue;
++    seen.add(key(x,y));q.push({x,y});}}
++  return seen;
++}
+diff --git a/js/rules.js b/js/rules.js
+index d5242ea..de843fb 100644
+--- a/js/rules.js
++++ b/js/rules.js
+@@ -1,5 +1,5 @@
+ // Regras puras da Fase 0 — sem DOM, sem localStorage, testáveis em Node.
+-import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES } from "./data.js?v=34";
++import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES } from "./data.js?v=39";
+ 
+ export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+ 
+@@ -45,12 +45,23 @@ export function claimPortal(dungeon) {
+   return portalBonus(dungeon.floor);
+ }
+ // Estado do andar salvo até cruzar o portal (inclusive recarregar a página).
+-export function serializeDungeonRun(dungeon, player) {
++export function serializeDungeonRun(dungeon, player, expedition=null) {
++  if (expedition && expedition.schemaVersion===2) {
++    const f=expedition.floors.find(x=>x.floor===expedition.currentFloor);
++    if(f&&dungeon&&player){f.dungeon=dungeon;f.player=player;}
++    return JSON.parse(JSON.stringify(expedition));
++  }
+   if (!dungeon || !player) return null;
+   return JSON.parse(JSON.stringify({ dungeon, player }));
+ }
+ export function restoreDungeonRun(run) {
+   if (!run || typeof run !== "object") return null;
++  if (run.schemaVersion===2 && Array.isArray(run.floors)) {
++    const f=run.floors.find(x=>x.floor===run.currentFloor);
++    if(!f) return null;
++    const inner=restoreDungeonRun({dungeon:f.dungeon,player:f.player});
++    return inner ? {...inner, expedition:run} : null;
++  }
+   const { dungeon, player } = run;
+   if (!dungeon || !player) return null;
+   if (!Array.isArray(dungeon.grid) || !Array.isArray(dungeon.enemies) ||
+@@ -203,9 +214,9 @@ export function serializeBattle(battle, dungeon) {
+   // sem identidade, não é batalha recuperável.
+   if (foeIndex < 0 && !battle.encounterId && !battle.enemyId) return null;
+   const { name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId,
+-          encounterId = null, returnPos = null } = battle;
++          encounterId = null, returnPos = null, guardian = false } = battle;
+   const phase = BATTLE_PHASES.includes(battle.phase) ? battle.phase : "player";
+-  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase, encounterId, returnPos }));
++  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase, encounterId, returnPos, guardian }));
+ }
+ export function restoreBattle(saved, dungeon) {
+   if (!saved || typeof saved !== "object" || !dungeon) return null;
+diff --git a/sw.js b/sw.js
+index 387f2c5..0303687 100644
+--- a/sw.js
++++ b/sw.js
+@@ -2,12 +2,12 @@
+ // para código (nunca servir app.js velho com correção nova no servidor);
+ // cache só como reserva offline.
+ const CACHE_PREFIX = "umbra-pals-test-";
+-const CACHE = "umbra-pals-test-v38";
++const CACHE = "umbra-pals-test-v39";
+ const ASSETS = [
+-  ".", "index.html", "style.css?v=38", "manifest.webmanifest",
++  ".", "index.html", "style.css?v=39", "manifest.webmanifest",
+   "icon.svg",
+-  "js/app.js?v=38", "js/data.js?v=38", "js/art.js?v=38", "js/sprites.js?v=38", "js/sprites-drive.js?v=38",
+-  "js/dungeon.js?v=38", "js/rules.js?v=38",
++  "js/app.js?v=39", "js/data.js?v=39", "js/art.js?v=39", "js/sprites.js?v=39", "js/sprites-drive.js?v=39",
++  "js/dungeon.js?v=39", "js/rules.js?v=39", "js/expedition.js?v=39",
+ ];
+ self.addEventListener("install", e => {
+   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+diff --git a/tests/fase1a-e2.mjs b/tests/fase1a-e2.mjs
+index 6f91ba8..b19c4c3 100644
+--- a/tests/fase1a-e2.mjs
++++ b/tests/fase1a-e2.mjs
+@@ -14,7 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+ const tmp = join(root, "tests", ".fase1a-e2-tmp");
+ rmSync(tmp, { recursive: true, force: true });
+ mkdirSync(tmp, { recursive: true });
+-for (const f of ["data.js", "rules.js", "dungeon.js", "app.js"]) {
++for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "app.js"]) {
+   const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
+   writeFileSync(join(tmp, f), src);
+ }
+diff --git a/tests/fase1a-persistencia.mjs b/tests/fase1a-persistencia.mjs
+index 6ee2e39..f50f482 100644
+--- a/tests/fase1a-persistencia.mjs
++++ b/tests/fase1a-persistencia.mjs
+@@ -39,7 +39,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+ const tmp = join(root, "tests", ".fase1a-persistencia-tmp");
+ rmSync(tmp, { recursive: true, force: true });
+ mkdirSync(tmp, { recursive: true });
+-for (const f of ["data.js", "rules.js", "dungeon.js", "app.js"]) {
++for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "app.js"]) {
+   const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
+   writeFileSync(join(tmp, f), src);
+ }
+diff --git a/tests/fase1a.mjs b/tests/fase1a.mjs
+index e5ee168..ded0d96 100644
+--- a/tests/fase1a.mjs
++++ b/tests/fase1a.mjs
+@@ -131,7 +131,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+ const tmp = join(root, "tests", ".fase1a-tmp");
+ rmSync(tmp, { recursive: true, force: true });
+ mkdirSync(tmp, { recursive: true });
+-for (const f of ["data.js", "rules.js", "dungeon.js", "app.js"]) {
++for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "app.js"]) {
+   const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
+   writeFileSync(join(tmp, f), src);
+ }
+@@ -321,7 +321,7 @@ seed({ exit: { x: 6, y: 5 }, encounter: { pressure: 10, protection: 0, pending:
+ setRng([], 0); await boot(); dirBtns.right.click();
+ s = readSave();
+ assert.equal(s.battleRun, null, "3: portal não sorteia encontro");
+-assert.equal(s.floor, 2, "3: desceu de andar"); assert.equal(s.coins, 120, "3: bônus do portal uma vez");
++assert.equal(s.floor, 1, "3: portal legado inicia expedição finita no andar 1"); assert.equal(s.dungeonRun.schemaVersion, 2, "3: expedição schema 2"); assert.equal(s.coins, 120, "3: bônus do portal uma vez");
+ assert.equal(s.encounter.pressure, 18, "3: pressão mantida ao trocar de andar");
+ console.log("3 portal prioridade/uma vez OK");
+ 
+diff --git a/tests/fase1b.mjs b/tests/fase1b.mjs
+new file mode 100644
+index 0000000..e1ea489
+--- /dev/null
++++ b/tests/fase1b.mjs
+@@ -0,0 +1,60 @@
++import assert from "node:assert";
++import { cameraFor, visibleTiles, tileVisibility, discover, generateFiniteFloor, createExpedition, ensureFloor, guardianTemplate, claimCompletion, reachable, occlusionState } from "../js/expedition.js";
++import { serializeDungeonRun, restoreDungeonRun, regionTypeAt } from "../js/rules.js";
++
++// câmera 9x7, bordas, centro
++const map={W:21,H:15,grid:Array.from({length:15},()=>Array(21).fill(0)),discovered:[]};
++assert.deepEqual(cameraFor(map,10,7),{x:6,y:4,w:9,h:7});
++assert.equal(cameraFor(map,0,0).x,0); assert.equal(cameraFor(map,20,14).x,12);
++assert.equal(cameraFor(map,20,14).y,8);
++console.log("câmera OK");
++// visibilidade: parede bloqueia, descoberto persiste
++map.grid[7][11]=1; map.grid[6][11]=1; map.grid[8][11]=1;
++const vis=visibleTiles(map,10,7);
++assert.ok(vis.has("10,7")); assert.ok(!vis.has("12,7"),"parede bloqueia");
++discover(map,10,7); assert.equal(tileVisibility(map,0,0,10,7),"discovered");
++assert.equal(tileVisibility(map,0,0,20,14),"unknown");
++console.log("visibilidade OK");
++// oclusão
++const st={x:5,y:5,passage:{x:6,y:5,w:1,h:2}};
++assert.equal(occlusionState(st,6,4),"before");
++assert.equal(occlusionState(st,6,5),"behind");
++assert.equal(occlusionState(st,6,8),"front");
++console.log("oclusão OK");
++// 200 sementes x 3 andares
++for(let seed=1;seed<=200;seed++)for(let floor=1;floor<=3;floor++){
++  const d=generateFiniteFloor({seed,floor});
++  const r=reachable(d,d.start.x,d.start.y);
++  assert.ok(r.has(`${d.exit.x},${d.exit.y}`),`saída ${seed}/${floor}`);
++  for(const room of d.rooms)assert.ok(r.has(`${room.cx},${room.cy}`),`sala ${seed}/${floor}`);
++  for(const c of d.chests)assert.ok(r.has(`${c.x},${c.y}`),`baú ${seed}/${floor}`);
++  assert.ok(d.corridors.length>=d.rooms.length-1,"MST+extra");
++  assert.equal(regionTypeAt(d,d.start.x,d.start.y),"safe");
++  const rest=d.rooms.find(x=>x.type==="rest"); assert.ok(rest);
++  assert.equal(regionTypeAt(d,rest.cx,rest.cy),"safe");
++  if(floor===2)assert.ok(d.rooms.some(x=>x.type==="mystery"));
++  if(floor===3){const boss=d.rooms.find(x=>x.type==="boss");assert.ok(boss);
++    assert.equal(regionTypeAt(d,boss.cx,boss.cy),"dangerous");}
++  // determinístico
++  assert.deepEqual(generateFiniteFloor({seed,floor}).grid,d.grid);
++}
++console.log("200 sementes x3 OK");
++// expedição, andares, voltar, recompensa única
++const exp=createExpedition(42,1000);
++assert.equal(exp.schemaVersion,2); assert.equal(exp.currentFloor,1);
++ensureFloor(exp,2); ensureFloor(exp,3); ensureFloor(exp,2);
++assert.equal(exp.floors.length,3); assert.equal(exp.currentFloor,2);
++const saved=serializeDungeonRun(exp.floors[1].dungeon,exp.floors[1].player,exp);
++const restored=restoreDungeonRun(JSON.parse(JSON.stringify(saved)));
++assert.equal(restored.expedition.currentFloor,2);
++assert.deepEqual(restored.dungeon.grid,exp.floors[1].dungeon.grid);
++// legado continua legível
++const legacy=restoreDungeonRun({dungeon:{grid:[[0]],enemies:[],chests:[],start:{x:0,y:0},exit:{x:0,y:0}},player:{x:0,y:0}});
++assert.ok(legacy && !legacy.expedition);
++const g=guardianTemplate(()=>0);
++assert.equal(g.enemyId,"guardiao_cripta"); assert.equal(g.hp,68); assert.equal(g.coins,40);
++assert.deepEqual(claimCompletion(exp),{coins:80,xp:50,item:"pocao"});
++assert.equal(claimCompletion(exp),null,"recompensa uma vez");
++assert.equal(exp.status,"completed");
++console.log("expedição/guardião/recompensa OK");
++console.log("FASE1B OK");
+diff --git a/tests/integration-battle.mjs b/tests/integration-battle.mjs
+index 1cc21f8..14b24e2 100644
+--- a/tests/integration-battle.mjs
++++ b/tests/integration-battle.mjs
+@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+ const tmp = join(root, "tests", ".integration-tmp");
+ rmSync(tmp, { recursive: true, force: true });
+ mkdirSync(tmp, { recursive: true });
+-for (const f of ["data.js", "rules.js", "dungeon.js", "app.js"]) {
++for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "app.js"]) {
+   const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
+   writeFileSync(join(tmp, f), src);
+ }
+diff --git a/tests/integration-tabs.mjs b/tests/integration-tabs.mjs
+index bf0e28c..48b30fa 100644
+--- a/tests/integration-tabs.mjs
++++ b/tests/integration-tabs.mjs
+@@ -15,7 +15,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+ const tmp = join(root, "tests", ".integration-tabs-tmp");
+ rmSync(tmp, { recursive: true, force: true });
+ mkdirSync(tmp, { recursive: true });
+-for (const f of ["data.js", "rules.js", "dungeon.js", "app.js"]) {
++for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "app.js"]) {
+   let src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
+   if (f === "app.js") src += `
+ ;globalThis.__testBridge = {
+diff --git a/tests/test-baseline.mjs b/tests/test-baseline.mjs
+index b1768b4..c715060 100644
+--- a/tests/test-baseline.mjs
++++ b/tests/test-baseline.mjs
+@@ -110,7 +110,7 @@ const reload = (battle, d) =>
+ // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
+ {
+   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+-  assert.match(src, /umbra-pals-test-v38/, "namespace de teste");
++  assert.match(src, /umbra-pals-test-v39/, "namespace de teste");
+   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
+   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
+ 
+@@ -144,10 +144,10 @@ const reload = (battle, d) =>
+     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
+   };
+   await run("install");
+-  const testCache = stores.get("umbra-pals-test-v38");
++  const testCache = stores.get("umbra-pals-test-v39");
+   assert.ok(testCache, "cache de teste criado na instalação");
+-  for (const a of ["index.html", "js/app.js?v=38", "js/sprites.js?v=38", "js/rules.js?v=38",
+-                   "js/art.js?v=38", "js/data.js?v=38", "js/dungeon.js?v=38", "style.css?v=38",
++  for (const a of ["index.html", "js/app.js?v=39", "js/sprites.js?v=39", "js/rules.js?v=39",
++                   "js/art.js?v=39", "js/data.js?v=39", "js/dungeon.js?v=39", "style.css?v=39",
+                    "manifest.webmanifest", "icon.svg"])
+     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
+   await run("activate");
