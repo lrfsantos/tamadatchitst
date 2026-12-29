@@ -5,6 +5,7 @@ Não integrado ao jogo. Branch só de auditoria; main e principal intocados.
 ## O que mudou no Drive
 - A pasta foi reorganizada em subpastas por personagem: bau, boneca_capuz, boneca_pano, cachorro_fogo, capuz_chifres, demonio_sombra, lanterna_flutuante, olho_flutuante (14:43 -03). Os arquivos antigos continuam os mesmos (mesmos nomes/tamanhos/datas de madrugada).
 - Novidade real: `demonio_sombra/walking/` com 6 folhas de caminhada (14:10 -03).
+- Atualização 15:48 -03: nova versão de `demonio_sombra_walk_34back.png` no Drive (1412339 bytes, sha256 673807a0872495ffd8d36425ce41d538df6f3e24fcb3aeaf0488130cee77fcd3), substituindo a de 14:10 (2115646 bytes, sha256 55d4ed4d046e5540cd01fd12f8315fecfa2bd5b657114523d93e33b174d7a25e). Hash diferente: é arquivo novo, não o já publicado.
 - Pastas criadas vazias em demonio_sombra: `idle/`, `attacking/`, `combat/`, `interactions/` — estrutura preparada, sem arquivos ainda.
 
 ## Arquivos novos (originais baixados)
@@ -12,7 +13,7 @@ Cada folha: PNG 1344x756 RGBA, fundo transparente real (cantos alpha 0), 6 quadr
 
 | arquivo | tamanho bytes | sha256 | bbox alpha>10 |
 |---|---:|---|---|
-| demonio_sombra_walk_34back.png | 2115646 | 55d4ed4d046e5540cd01fd12f8315fecfa2bd5b657114523d93e33b174d7a25e | (39, 209, 1306, 549) |
+| demonio_sombra_walk_34back.png | 1412339 | 673807a0872495ffd8d36425ce41d538df6f3e24fcb3aeaf0488130cee77fcd3 | (49, 219, 1295, 548) |
 | demonio_sombra_walk_34front.png | 2134366 | 19749e0f26a5ecc346a3e052ae0f6062dc1cd30afc3f05a478f7a21c1b5c88f4 | (45, 225, 1305, 558) |
 | demonio_sombra_walk_back.png | 1489412 | ba664343bcd71613a4bae26dc566edf40a37946f61b76c8479f2f5cd927e2f58 | (39, 220, 1306, 566) |
 | demonio_sombra_walk_front.png | 1519159 | b91a3f92c05156d4bbad005a000c65bcf1557ee59f9661d029ed0999fa46a414 | (38, 213, 1306, 546) |
