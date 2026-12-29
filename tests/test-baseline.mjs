@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v34/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v35/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v34");
+  const testCache = stores.get("umbra-pals-test-v35");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=34", "js/sprites.js?v=34", "js/rules.js?v=34",
-                   "js/art.js?v=34", "js/data.js?v=34", "js/dungeon.js?v=34", "style.css?v=34",
+  for (const a of ["index.html", "js/app.js?v=35", "js/sprites.js?v=35", "js/rules.js?v=35",
+                   "js/art.js?v=35", "js/data.js?v=35", "js/dungeon.js?v=35", "style.css?v=35",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -386,10 +386,38 @@ console.log("test-baseline OK — correções A, B e C");
   console.log("K segurar seta + bau item + dor fallback OK");
 }
 
-// L) v34: terceiro inicial e a bonequinha de capuz; boneca de pano e a Costurinha
+// L) v35: terceiro inicial e a bonequinha de capuz; boneca de pano e a Costurinha
 {
   const art = readFileSync(new URL("../js/art.js", import.meta.url), "utf8");
   assert.match(art, /CHAR_BY_KIND = \{[^}]*doll: "boneca_capuz"/, "inicial doll = bonequinha de capuz");
   assert.match(art, /CHAR_BY_ENEMY = \{[^}]*costurinha: "boneca_pano"/, "Costurinha = boneca de pano");
   console.log("L mapeamento bonequinha x boneca de pano OK");
+}
+
+// M) v35: transicao de encontro + animacao de evolucao (so apresentacao)
+{
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const data = readFileSync(new URL("../js/data.js", import.meta.url), "utf8");
+  assert.match(html, /id="encounter-transition"/, "overlay de encontro existe");
+  assert.match(html, /id="encounter-foe-img"/, "sprite do inimigo na transicao");
+  assert.match(html, /id="evolve-overlay"/, "overlay de evolucao existe");
+  assert.match(html, /id="evolve-img"/, "sprite na evolucao");
+  assert.match(app, /function showEncounterTransition\(name, enemyId\)/, "transicao implementada");
+  assert.match(app, /\{ encounterTransition: true \}\)/, "encontro novo pede a transicao");
+  assert.match(app, /if \(opts\.encounterTransition\) showEncounterTransition\(battle\.name, battle\.enemyId\)/,
+    "transicao so no encontro novo, nao na retomada");
+  assert.match(app, /battle\.busy \|\| encounterFxActive/, "botoes travados durante a transicao");
+  assert.match(app, /function showEvolution\(evo\)/, "animacao de evolucao implementada");
+  assert.match(app, /uiEffect\(\(\) => showEvolution\(evo\)\)/, "evolucao anima so depois do commit");
+  assert.match(app, /phase-charge[\s\S]*phase-flash[\s\S]*phase-reveal/, "carga, clarão e revelação");
+  assert.match(css, /@keyframes encounter-foe-in/, "inimigo surge da sombra");
+  assert.match(css, /@keyframes evolve-charge/, "carga da evolucao");
+  assert.match(css, /@keyframes evolve-reveal/, "revelacao da evolucao");
+  // nenhuma evolucao nova inventada: mesmos estagios e niveis de antes
+  assert.match(data, /EVOLVE_LEVELS = \[5, 10\]/, "niveis de evolucao intactos");
+  for (const n of ["Brumim", "Vesperro", "Noctivane", "Cinzarel", "Fumbra", "Eclipsia", "Vazino", "Ecoante", "Requiem"])
+    assert.ok(data.includes(n), `estagio existente preservado: ${n}`);
+  console.log("M transicao de encontro + evolucao OK");
 }

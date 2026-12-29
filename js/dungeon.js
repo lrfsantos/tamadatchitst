@@ -1,5 +1,5 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=34";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=35";
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 

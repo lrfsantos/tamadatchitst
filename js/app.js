@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=34";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=34";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=34";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=35";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=35";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=35";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -10,7 +10,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=34";
+} from "./rules.js?v=35";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -173,6 +173,7 @@ function setDeletedState(tombstone, raw) {
   lastKnownRaw = raw ?? (tombstone ? JSON.stringify(tombstone) : null);
 }
 function rebuildAdopted() {
+  hideEncounterTransition(); hideEvolution();
   $("#battle-modal").classList.add("hidden");
   if (!S) { showStarter(); return; }
   showGame(false);
@@ -824,12 +825,16 @@ function evolve(force = false) {
   if (!force && !canEvolve()) return;
   if (S.stage >= 2) return;
   const before = species().name;
+  const evoKind = line().kind;
   S.stage++;
   S.maxHp += 14; S.hp = S.maxHp; S.atk += 4; S.def += 3; S.spd += 2;
   S.happy = 100; S.bond = clamp(S.bond + 10);
   setMood("happy", 5); setPose("evolve", 5); burst("star", 42); burst("heart", 22);
   say(`Eu era ${before}… agora sou ${species().name}, ${species().title}!`, 6);
   toast(`✨ ${before} evoluiu para ${species().name}!`);
+  const evo = { kind: evoKind, fromName: before,
+    toName: species().name, toTitle: species().title };
+  uiEffect(() => showEvolution(evo)); // só depois do commit confirmado
   render();
   });
 }
@@ -848,6 +853,75 @@ function playDungeonTransitionNow() {
   void wrap.offsetWidth; // reinicia a animação cosmética a cada entrada
   wrap.classList.add("entering");
   setTimeout(() => wrap.classList.remove("entering"), 700);
+}
+
+/* Transição de encontro + animação de evolução (v35): só apresentação.
+   A batalha/evolução já foram confirmadas na transação antes de a
+   animação aparecer; nada aqui grava, sorteia ou muda regra/save. */
+let encounterFxActive = false, encounterFxTimer = null;
+let evolveFxTimers = [];
+const reducedMotion = () => typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function showEncounterTransition(name, enemyId) {
+  const el = $("#encounter-transition");
+  if (!el) return;
+  const img = $("#encounter-foe-img");
+  const src = iconUri(angleKey(CHAR_BY_ENEMY[enemyId], "frente34")) ||
+    iconUri(OW_BY_ENEMY[enemyId]) || "";
+  if (img) { img.src = src; img.style.display = src ? "" : "none"; }
+  const text = $("#encounter-text");
+  if (text) text.textContent = `Um ${name} selvagem bloqueia o caminho!`;
+  encounterFxActive = true;
+  el.classList.remove("hidden", "show");
+  void el.offsetWidth; // reinicia a animação a cada encontro
+  el.classList.add("show");
+  renderBattleNow(); // botões travados enquanto a transição cobre a tela
+  clearTimeout(encounterFxTimer);
+  encounterFxTimer = setTimeout(hideEncounterTransition, reducedMotion() ? 400 : 1250);
+}
+function hideEncounterTransition() {
+  clearTimeout(encounterFxTimer); encounterFxTimer = null;
+  encounterFxActive = false;
+  const el = $("#encounter-transition");
+  if (el) el.classList.add("hidden");
+  if (el) el.classList.remove("show");
+  renderBattleNow();
+}
+function hideEvolution() {
+  for (const id of evolveFxTimers) clearTimeout(id);
+  evolveFxTimers = [];
+  const el = $("#evolve-overlay");
+  if (el) { el.classList.add("hidden"); el.classList.remove("phase-charge", "phase-flash", "phase-reveal"); }
+}
+function showEvolution(evo) {
+  const el = $("#evolve-overlay");
+  if (!el || !evo) return;
+  hideEvolution();
+  const img = $("#evolve-img"), text = $("#evolve-text");
+  const char = CHAR_BY_KIND[evo.kind];
+  const beforeSrc = iconUri(angleKey(char, "frente")) || iconUri(OW_BY_KIND[evo.kind]) || "";
+  // Sem arte nova por estágio ainda: a revelação usa o sprite existente
+  // maior, em outro ângulo (e a pose especial quando ela existir).
+  const afterSrc = iconUri(poseKey(char, "especial")) ||
+    iconUri(angleKey(char, "frente34")) || beforeSrc;
+  if (img) { img.src = beforeSrc; img.style.display = beforeSrc ? "" : "none"; }
+  if (text) text.textContent = `${evo.fromName} está evoluindo…`;
+  el.classList.remove("hidden", "phase-flash", "phase-reveal");
+  el.classList.add("phase-charge");
+  const k = reducedMotion() ? 0.35 : 1;
+  evolveFxTimers = [
+    setTimeout(() => {
+      el.classList.remove("phase-charge"); el.classList.add("phase-flash");
+    }, 950 * k),
+    setTimeout(() => {
+      if (img && afterSrc) { img.src = afterSrc; img.style.display = ""; }
+      if (text) text.textContent = `${evo.fromName} evoluiu para ${evo.toName}, ${evo.toTitle}!`;
+      el.classList.remove("phase-flash"); el.classList.add("phase-reveal");
+      burstNow("star", 30); burstNow("heart", 16);
+    }, 1600 * k),
+    setTimeout(hideEvolution, 3100 * k),
+  ];
 }
 function updateDungeonButtonNow() {
   const btn = $("#enter-dungeon");
@@ -1172,7 +1246,8 @@ function startPendingBattle(pending) {
     kind: { id: pending.enemyId, name: t.name, kind: t.kind, colors: t.colors } };
   switchTab("dungeon");
   return startBattle(foe, { ...clone(t), foe, encounterId: pending.id,
-    returnPos: clone(pending.returnPos), shakeMine: 0, shakeFoe: 0, busy: false });
+    returnPos: clone(pending.returnPos), shakeMine: 0, shakeFoe: 0, busy: false },
+    { encounterTransition: true });
 }
 // Reload/adoção com pendente e sem battleRun: retoma o mesmo encontro,
 // somente se confirmado no armazenamento.
@@ -1191,7 +1266,7 @@ function recoverPendingEncounter() {
 }
 
 /* ---------- batalha ---------- */
-function startBattle(foe, saved = null) {
+function startBattle(foe, saved = null, opts = {}) {
   let prepared = null;
   return transact("start-battle", () => {
     if (!S || !dungeon) return { started: false };
@@ -1232,6 +1307,9 @@ function startBattle(foe, saved = null) {
       $("#battle-title").textContent = `Um ${battle.name} selvagem bloqueia o caminho!`;
       $("#battle-modal").classList.remove("hidden");
       renderLogNow("battle");
+      // Encontro novo: a transição cobre a tela e a batalha abre embaixo
+      // dela (persistência/turnos intactos). Retomada não repete a cena.
+      if (opts.encounterTransition) showEncounterTransition(battle.name, battle.enemyId);
     });
     renderBattle();
     return { started: true, saved: !!saved };
@@ -1264,7 +1342,7 @@ function renderBattleNow() {
   $("#battle-foe-fill").style.width = `${clamp(battle.hp / battle.maxHp * 100)}%`;
   $("#battle-mine-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(S.hp)}/${S.maxHp} · ${ico("icon_potion")} poções: ${S.inv.pocao || 0}`;
   $("#battle-foe-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(battle.hp)}/${battle.maxHp}`;
-  document.querySelectorAll("[data-battle]").forEach(b => b.disabled = battle.busy);
+  document.querySelectorAll("[data-battle]").forEach(b => b.disabled = battle.busy || encounterFxActive);
 }
 /* Resolução como intenção transacional: dentro do lock, se outra
    instância já resolveu o mesmo encounterId, adota e sai sem efeitos.
@@ -1734,6 +1812,8 @@ document.querySelectorAll("[data-action]").forEach(b =>
     transact(`care-${action}`, () => { care[action](); render(); });
   }));
 $("#evolve-btn").addEventListener("click", () => evolve());
+$("#evolve-overlay").addEventListener("click", hideEvolution);
+$("#encounter-transition").addEventListener("click", hideEncounterTransition);
 $("#home-canvas").addEventListener("pointerdown", e => {
   const r = e.currentTarget.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
@@ -1838,7 +1918,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=34", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=35", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

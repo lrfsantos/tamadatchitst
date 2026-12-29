@@ -757,3 +757,30 @@ auditoria independente; nada promovido ao principal.
 - Observacao: a bonequinha de capuz ainda nao tem poses
   feliz/dor/ataque/especial (entre as 16 faltantes); ate a arte
   chegar, usa os angulos 2.5D e o fallback de dor da v33.
+
+## 29. Transicao de encontro + animacao de evolucao (v35)
+
+- Pedido do dono (2026-12-29): nao havia tela de transicao da
+  masmorra para a batalha (a batalha so aparecia) e a evolucao
+  precisava parecer especial, no espirito da digievolucao.
+- Encontro: ao disparar encontro aleatorio confirmado, um veu cobre
+  a tela por ~1,25s — cortes dourados, o inimigo surge primeiro como
+  sombra e depois revelado com o nome ("Um X selvagem bloqueia o
+  caminho!"), usando o sprite existente do inimigo. A batalha abre
+  embaixo da transicao, com os botoes travados ate ela sair; tocar
+  pula. Retomada de batalha apos reload/aba nao repete a cena.
+  Persistencia, pendente, turnos e exatamente-uma-vez intactos: a
+  transicao e so apresentacao, depois do commit.
+- Evolucao: overlay em tres fases — carga (aneis expandindo, raios
+  girando, sprite tremendo e brilhando), clarao (silhueta branca) e
+  revelacao (sprite maior em outro angulo, pose especial quando
+  existir, nome e titulo do novo estagio, particulas). Tocar pula.
+  Somente os estagios ja existentes (Brumim->Vesperro->Noctivane,
+  Cinzarel->Fumbra->Eclipsia, Vazino->Ecoante->Requiem; niveis 5 e
+  10 + vinculo 25): nenhuma evolucao nova foi inventada.
+- Limitacao registrada: ainda nao ha arte propria por estagio, entao
+  a revelacao usa o mesmo sprite do personagem, maior e em outro
+  angulo. Quando a artista entregar os estagios 36->56->84, a troca
+  de imagem entra no mesmo ponto da animacao.
+- Movimento reduzido do sistema encurta as duas animacoes.
+- So apresentacao; nenhuma regra, save ou economia alterado.

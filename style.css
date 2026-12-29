@@ -320,3 +320,97 @@ h2 .ico-img.lg,h3 .ico-img.lg{vertical-align:-.45rem}
 
 /* modo degradado sem Web Locks (v30): aviso visível, somente leitura */
 .locks-warning{background:#5b2333;color:#ffe3e3;border:1px solid #ff8fa3;border-radius:12px;padding:10px 12px;margin:10px;font-size:14px;line-height:1.35}
+
+/* ===== transição de encontro + evolução (v35, só apresentação) ===== */
+.fx-overlay{
+  position:fixed;inset:0;display:grid;place-items:center;overflow:hidden;
+  text-align:center;padding:1.2rem;
+}
+.encounter-fx{z-index:60;background:radial-gradient(circle at 50% 42%,#3a2a6ecc 0%,#17142cf2 52%,#08061afa 100%)}
+.encounter-fx.show{animation:encounter-veil 1.25s ease-out both}
+.encounter-slashes{position:absolute;inset:-20% -10%;pointer-events:none}
+.encounter-slashes span{
+  position:absolute;left:-10%;width:120%;height:14px;border-radius:999px;
+  background:linear-gradient(90deg,transparent,#f5c451,#fff3c4,#f5c451,transparent);
+  transform:rotate(-24deg);opacity:0;
+}
+.encounter-slashes span:nth-child(1){top:34%}
+.encounter-slashes span:nth-child(2){top:50%;height:20px}
+.encounter-slashes span:nth-child(3){top:66%}
+.encounter-fx.show .encounter-slashes span{animation:encounter-slash .8s ease-out both}
+.encounter-fx.show .encounter-slashes span:nth-child(2){animation-delay:.12s}
+.encounter-fx.show .encounter-slashes span:nth-child(3){animation-delay:.24s}
+.encounter-foe-img{
+  width:min(58vw,300px);height:min(58vw,300px);object-fit:contain;image-rendering:pixelated;
+  filter:drop-shadow(0 18px 34px #000c);align-self:end;margin-bottom:.4rem;
+}
+.encounter-fx.show .encounter-foe-img{animation:encounter-foe-in 1.25s cubic-bezier(.16,1.3,.3,1) both}
+.encounter-kicker{
+  align-self:start;margin:0;color:var(--gold);font-weight:900;letter-spacing:.22em;
+  text-transform:uppercase;font-size:.95rem;text-shadow:0 2px 14px #000;
+}
+.encounter-text{
+  align-self:start;margin:.2rem auto 0;max-width:22rem;font-size:clamp(1.35rem,6vw,2rem);
+  font-weight:900;line-height:1.15;text-shadow:0 3px 18px #000;
+}
+.encounter-fx.show .encounter-kicker,.encounter-fx.show .encounter-text{animation:encounter-text-in .7s .18s ease-out both}
+@keyframes encounter-veil{0%{opacity:0}12%{opacity:1}82%{opacity:1}100%{opacity:0}}
+@keyframes encounter-slash{0%{opacity:0;transform:rotate(-24deg) translateX(-38%)}35%{opacity:1}100%{opacity:0;transform:rotate(-24deg) translateX(38%)}}
+@keyframes encounter-foe-in{
+  0%{opacity:0;transform:scale(.45) translateY(46px);filter:brightness(0) drop-shadow(0 18px 34px #000c)}
+  38%{opacity:1;filter:brightness(0) drop-shadow(0 0 34px #8b6ff0)}
+  62%{transform:scale(1.08) translateY(-8px);filter:brightness(1.5) drop-shadow(0 0 44px #f5c451)}
+  100%{opacity:1;transform:scale(1) translateY(0);filter:drop-shadow(0 18px 34px #000c)}
+}
+@keyframes encounter-text-in{from{opacity:0;transform:translateY(18px) scale(.94)}to{opacity:1;transform:none}}
+
+.evolve-fx{z-index:70;background:radial-gradient(circle at 50% 46%,#5842a8d9 0%,#1d1936f5 55%,#08061afa 100%);cursor:pointer}
+.evolve-rays{
+  position:absolute;width:150vmax;height:150vmax;left:50%;top:46%;translate:-50% -50%;
+  background:repeating-conic-gradient(from 0deg,#f5c45126 0deg 7deg,transparent 7deg 16deg);
+  border-radius:50%;pointer-events:none;opacity:.75;
+}
+.evolve-fx.phase-charge .evolve-rays,.evolve-fx.phase-reveal .evolve-rays{animation:evolve-rays-spin 7s linear infinite}
+.evolve-ring{
+  position:absolute;left:50%;top:46%;translate:-50% -50%;border-radius:50%;
+  border:4px solid #f5c451aa;box-shadow:0 0 34px #f5c45166,inset 0 0 34px #f5c45144;pointer-events:none;
+}
+.evolve-fx.phase-charge .ring-a{animation:evolve-ring 1s ease-out infinite}
+.evolve-fx.phase-charge .ring-b{animation:evolve-ring 1s .5s ease-out infinite}
+.evolve-fx.phase-reveal .ring-a{animation:evolve-ring 1.4s ease-out both}
+.evolve-img{
+  width:min(64vw,330px);height:min(64vw,330px);object-fit:contain;image-rendering:pixelated;
+  filter:drop-shadow(0 20px 38px #000c);align-self:end;margin-bottom:.2rem;position:relative;z-index:2;
+}
+.evolve-fx.phase-charge .evolve-img{animation:evolve-charge .16s ease-in-out infinite alternate}
+.evolve-fx.phase-flash .evolve-img{animation:evolve-flash-img .65s ease-in both}
+.evolve-fx.phase-reveal .evolve-img{animation:evolve-reveal 1.45s cubic-bezier(.16,1.35,.3,1) both}
+.evolve-flash{position:absolute;inset:0;background:#fffbe8;opacity:0;pointer-events:none;z-index:3}
+.evolve-fx.phase-flash .evolve-flash{animation:evolve-flash .65s ease-out both}
+.evolve-text{
+  align-self:start;margin:0 auto;max-width:24rem;position:relative;z-index:4;
+  font-size:clamp(1.45rem,6.5vw,2.2rem);font-weight:900;line-height:1.15;text-shadow:0 3px 20px #000;
+}
+.evolve-fx.phase-reveal .evolve-text{animation:encounter-text-in .65s ease-out both}
+.evolve-hint{align-self:start;margin:.35rem auto 0;color:#e6e1ffcc;font-size:.9rem;position:relative;z-index:4}
+@keyframes evolve-rays-spin{to{rotate:360deg}}
+@keyframes evolve-ring{from{width:90px;height:90px;opacity:1}to{width:min(92vw,520px);height:min(92vw,520px);opacity:0}}
+@keyframes evolve-charge{
+  from{transform:translate(-4px,2px) scale(.94);filter:brightness(1.25) drop-shadow(0 0 26px #f5c451)}
+  to{transform:translate(4px,-3px) scale(1.02);filter:brightness(1.9) drop-shadow(0 0 52px #fff3c4)}
+}
+@keyframes evolve-flash-img{
+  0%{transform:scale(1.05);filter:brightness(2.4) drop-shadow(0 0 60px #fff)}
+  55%{transform:scale(1.28);filter:brightness(0) invert(1) drop-shadow(0 0 70px #fff)}
+  100%{transform:scale(1.34);filter:brightness(0) invert(1) drop-shadow(0 0 80px #f5c451)}
+}
+@keyframes evolve-flash{0%{opacity:0}38%{opacity:.96}100%{opacity:0}}
+@keyframes evolve-reveal{
+  0%{transform:scale(1.34);filter:brightness(0) invert(1) drop-shadow(0 0 80px #f5c451)}
+  45%{transform:scale(1.18);filter:brightness(1.7) drop-shadow(0 0 64px #f5c451)}
+  100%{transform:scale(1.12);filter:drop-shadow(0 20px 38px #000c)}
+}
+@media(prefers-reduced-motion:reduce){
+  .encounter-fx.show,.encounter-fx.show .encounter-foe-img,
+  .evolve-fx.phase-charge .evolve-img,.evolve-fx.phase-reveal .evolve-img{animation:none!important}
+}
