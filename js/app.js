@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=32";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=32";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=32";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=33";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=33";
+import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=33";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -10,7 +10,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=32";
+} from "./rules.js?v=33";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -978,7 +978,7 @@ function move(dx, dy) {
       pressure: S.encounter.pressure, protection: S.encounter.protection,
       chest: null, portalBonus: null, pending: null };
     if (chest) {
-      chest.opened = true; S.chestsOpened++;
+      chest.opened = true; chest.openedAt = Date.now(); S.chestsOpened++;
       const coins = chestCoins(dungeon.floor, !!S.inv.amuleto);
       const item = Math.random() < 0.45 ? (Math.random() < 0.5 ? "pocao" : "fruta") : null;
       captured.chest = { coins, item };
@@ -1082,7 +1082,7 @@ function retryPersistBlocked() {
       if (o.chest) {
         const chest = dungeon.chests.find(c => c.x === o.nx && c.y === o.ny);
         if (chest && !chest.opened) {
-          chest.opened = true; S.chestsOpened++;
+          chest.opened = true; chest.openedAt = Date.now(); S.chestsOpened++;
           S.coins += o.chest.coins;
           if (o.chest.item) S.inv[o.chest.item] = (S.inv[o.chest.item] || 0) + 1;
           dlog(o.chest.item
@@ -1605,8 +1605,9 @@ function frame(now) {
         : battle.shakeFoe > 0.25 ? poseKey(mineChar, lastBattleAction === "skill" ? "especial" : "ataque")
         : null;
       const mineKey = minePose?.startsWith("pose_") ? minePose : angleKey(mineChar, "dir");
+      const mineHurt = battle.shakeMine > 0.25 && !minePose?.startsWith("pose_") ? battle.shakeMine : 0;
       if (!drawSprite(bctx, mineKey || OW_BY_KIND[monsterArt().kind], mineX, ground,
-          bh * bgScale(S.stage) * (1 + S.stage * 0.18), { t, bob: bh * 0.02, float: FLOAT_KINDS.has(monsterArt().kind) }))
+          bh * bgScale(S.stage) * (1 + S.stage * 0.18), { t, bob: bh * 0.02, float: FLOAT_KINDS.has(monsterArt().kind), hurt: mineHurt }))
         drawMonster(bctx, mineX, ground, bh, { ...monsterArt(), t, mood: "ok" });
       const foeChar = CHAR_BY_ENEMY[battle.enemyId];
       // Inimigo a direita olhando para a esquerda: perfil "esq" no
@@ -1617,7 +1618,8 @@ function frame(now) {
         : null;
       const foeKey = foePose?.startsWith("pose_") ? foePose : angleKey(foeChar, "esq");
       const foeFlip = !!foeKey?.startsWith("pose_");
-      if (!foeKey || !drawSprite(bctx, foeKey, foeX, ground, bh, { flip: foeFlip, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId) })) {
+      const foeHurt = battle.shakeFoe > 0.25 && !foePose?.startsWith("pose_") ? battle.shakeFoe : 0;
+      if (!foeKey || !drawSprite(bctx, foeKey, foeX, ground, bh, { flip: foeFlip, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId), hurt: foeHurt })) {
         if (!drawSprite(bctx, OW_BY_ENEMY[battle.enemyId], foeX, ground, bh,
             { flip: true, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId) })) {
           bctx.save(); bctx.translate(foeX, 0); bctx.scale(-1, 1); bctx.translate(-foeX, 0);
@@ -1748,10 +1750,36 @@ document.querySelectorAll("[data-dev]").forEach(b =>
     transact(`dev-${b.dataset.dev}`, () => { devTools[b.dataset.dev](); render(); });
   }));
 $("#enter-dungeon").addEventListener("click", () => enterDungeon());
-document.querySelectorAll("[data-dir]").forEach(b => b.addEventListener("click", () => {
+/* Controle moderno: segurar a seta anda sem parar (toque = 1 passo,
+   segurar = repete apos uma pausa curta). Soltar/sair/cancelar para;
+   batalha, portal ou bloqueio tambem param a repeticao. */
+let holdTimer = null, holdDelay = null;
+function stopHold() {
+  if (holdTimer) clearInterval(holdTimer);
+  if (holdDelay) clearTimeout(holdDelay);
+  holdTimer = holdDelay = null;
+}
+document.querySelectorAll("[data-dir]").forEach(b => {
   const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[b.dataset.dir];
-  move(d[0], d[1]);
-}));
+  b.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    stopHold();
+    move(d[0], d[1]);
+    holdDelay = setTimeout(() => {
+      holdTimer = setInterval(() => {
+        if (!dungeon || inBattle || persistBlocked || S?.encounter?.pending || S?.battleRun) { stopHold(); return; }
+        move(d[0], d[1]);
+      }, 175);
+    }, 300);
+  });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel", "lostpointercapture"])
+    b.addEventListener(ev, stopHold);
+  b.addEventListener("contextmenu", e => e.preventDefault());
+  // Teclado (Enter/Espaco no botao focado) continua andando 1 passo.
+  b.addEventListener("click", e => { if (!e || e.detail === 0) move(d[0], d[1]); });
+});
+window.addEventListener("blur", stopHold);
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopHold(); });
 document.addEventListener("keydown", e => {
   if (!dungeon || $("#tab-dungeon").classList.contains("hidden")) return;
   const map = { ArrowUp: [0,-1], w: [0,-1], ArrowDown: [0,1], s: [0,1],
@@ -1810,7 +1838,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=32", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=33", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

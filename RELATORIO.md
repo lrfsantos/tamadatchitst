@@ -724,3 +724,24 @@ auditoria independente; nada promovido ao principal.
   direcao do oponente. Pose faltante cai para o perfil do lado certo;
   fallbacks (sprite antigo e desenho procedural) do inimigo tambem
   sao espelhados. Nenhuma regra, save ou economia alterado.
+
+## 27. Segurar seta, bau de item e dor do olho (v33)
+
+- Navegacao moderna: segurar a seta do dpad anda sem parar (toque =
+  1 passo; segurar repete apos 300ms, a cada 175ms). Soltar, sair do
+  botao, cancelar, perder foco ou ocultar a aba para; batalha, portal
+  e bloqueio de persistencia tambem param a repeticao. Teclado no
+  botao focado continua 1 passo. Cada passo continua sendo a mesma
+  transacao de movimento da Fase 1A/E2.
+- Bau de ITEM diferenciado do bau MONSTRO: o item nao usa mais o
+  sprite do personagem bau (olhos/dentes/pernas); e um bau classico
+  de madeira desenhado, com cadeado dourado e brilho enquanto
+  interagivel. Ao abrir, a tampa gira com clarão (650ms, `openedAt`)
+  e o estado aberto fica apagado, interior escuro, sem brilho —
+  claramente nao interagivel. Regra/recompensa inalteradas: abrir
+  continua uma vez so, na mesma transacao do passo.
+- Fallback de dor: personagem sem pose "dor" (olho e demais poses
+  faltantes) nao fica parado apanhando — tremida forte, achatamento
+  e flash vermelho via `drawSprite(..., { hurt })`, nos dois lados
+  da batalha. Quando a arte da pose chegar, ela assume sozinha.
+- So apresentacao/controle; nenhuma regra, save ou economia alterado.

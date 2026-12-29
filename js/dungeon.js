@@ -1,5 +1,5 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=32";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=33";
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -112,23 +112,69 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     ctx.textAlign = "center"; ctx.fillText("portal", cx, Y(d.exit.y) - 4);
     ctx.textAlign = "left";
   }
-  // baús
+  // baús de ITEM: baú clássico de madeira (sem olhos/dentes/pernas —
+  // esse é o baú MONSTRO, personagem próprio, nunca usado aqui).
+  // Fechado: brilho e cadeado dourado. Abrindo: tampa gira e sai luz.
+  // Aberto: tampa aberta, interior escuro e apagado, sem brilho —
+  // claramente não interagível mais.
   for (const ch of d.chests) {
-    const cx = X(ch.x) + tw / 2, cy = Y(ch.y) + th * 0.72;
-    if (drawSprite(ctx, ch.opened ? "pose_bau_dor" : "ang_bau_frente", cx, cy + th * 0.28, th * 1.25, { t: t + ch.x, bob: ch.opened ? 0 : th * 0.04, shadow: false })) continue;
-    ctx.fillStyle = "rgba(0,0,0,.4)";
-    ctx.beginPath(); ctx.ellipse(cx, cy + 3, tw * 0.34, th * 0.16, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = ch.opened ? "#5a4a35" : "#8a5a2b";
-    ctx.fillRect(cx - tw * 0.3, cy - th * 0.42, tw * 0.6, th * 0.44);
-    ctx.fillStyle = ch.opened ? "#6e5a40" : "#a8743a";
-    ctx.fillRect(cx - tw * 0.3, cy - th * 0.62, tw * 0.6, th * 0.24);
-    if (!ch.opened) {
-      ctx.fillStyle = "#f5c451";
-      ctx.fillRect(cx - 3, cy - th * 0.46, 6, th * 0.3);
-      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 4 + ch.x);
-      ctx.fillText("✦", cx + tw * 0.22, cy - th * 0.66);
+    const cx = X(ch.x) + tw / 2, base = Y(ch.y) + th * 0.92;
+    const bw = tw * 0.78, bh2 = th * 0.62;
+    const openP = !ch.opened ? 0
+      : ch.openedAt ? Math.min(1, (Date.now() - ch.openedAt) / 650) : 1;
+    const ease = 1 - (1 - openP) ** 3;
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,.45)";
+    ctx.beginPath(); ctx.ellipse(cx, base + 2, bw * 0.52, th * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+    if (openP > 0 && openP < 1) { // clarão da abertura
+      ctx.globalAlpha = 0.55 * Math.sin(openP * Math.PI);
+      ctx.fillStyle = "#ffe9a3";
+      ctx.beginPath(); ctx.ellipse(cx, base - bh2, bw * (0.4 + openP * 0.7), th * (0.3 + openP * 0.6), 0, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1;
     }
+    // corpo
+    ctx.fillStyle = ch.opened ? "#4c3a26" : "#7a4a21";
+    ctx.fillRect(cx - bw / 2, base - bh2 * 0.62, bw, bh2 * 0.62);
+    ctx.fillStyle = ch.opened ? "#5d4830" : "#96602c";
+    ctx.fillRect(cx - bw / 2, base - bh2 * 0.62, bw, bh2 * 0.16);
+    ctx.strokeStyle = "rgba(30,18,8,.8)"; ctx.lineWidth = 2;
+    ctx.strokeRect(cx - bw / 2, base - bh2 * 0.62, bw, bh2 * 0.62);
+    // cintas de metal
+    ctx.fillStyle = ch.opened ? "#6b6f7a" : "#9aa3b5";
+    ctx.fillRect(cx - bw * 0.34, base - bh2 * 0.62, bw * 0.09, bh2 * 0.62);
+    ctx.fillRect(cx + bw * 0.25, base - bh2 * 0.62, bw * 0.09, bh2 * 0.62);
+    // interior escuro quando aberto
+    if (openP > 0.05) {
+      ctx.fillStyle = "#17100a";
+      ctx.fillRect(cx - bw / 2 + 3, base - bh2 * 0.62, bw - 6, bh2 * 0.2 * ease);
+    }
+    // tampa: gira para trás conforme openP
+    ctx.save();
+    ctx.translate(cx - bw / 2, base - bh2 * 0.62);
+    ctx.rotate(-ease * 1.85);
+    ctx.fillStyle = ch.opened ? "#5d4830" : "#a8743a";
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, -bh2 * 0.3);
+    ctx.quadraticCurveTo(bw / 2, -bh2 * 0.52, bw, -bh2 * 0.3);
+    ctx.lineTo(bw, 0); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(30,18,8,.8)"; ctx.stroke();
+    ctx.fillStyle = ch.opened ? "#6b6f7a" : "#9aa3b5";
+    ctx.fillRect(bw * 0.16, -bh2 * 0.42, bw * 0.09, bh2 * 0.42);
+    ctx.fillRect(bw * 0.75, -bh2 * 0.42, bw * 0.09, bh2 * 0.42);
+    ctx.restore();
+    if (!ch.opened) {
+      // cadeado dourado + brilho: sinal de interagível
+      ctx.fillStyle = "#f5c451";
+      ctx.fillRect(cx - bw * 0.09, base - bh2 * 0.72, bw * 0.18, bh2 * 0.3);
+      ctx.fillStyle = "#8a5a00";
+      ctx.beginPath(); ctx.arc(cx, base - bh2 * 0.58, bw * 0.045, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(t * 3 + ch.x));
+      ctx.fillStyle = "#ffe9a3"; ctx.font = `${Math.max(12, th * 0.5)}px system-ui`;
+      ctx.textAlign = "center";
+      ctx.fillText("✦", cx + bw * 0.42, base - bh2 * 1.02 + Math.sin(t * 4 + ch.x) * 2);
+      ctx.textAlign = "left"; ctx.globalAlpha = 1;
+    }
+    ctx.restore();
   }
 
   // entidades + paredes ordenadas por linha (profundidade)

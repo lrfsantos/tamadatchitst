@@ -1,5 +1,5 @@
-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=32";
-import { DRIVE_SPRITES } from "./sprites-drive.js?v=32";
+import { SPRITES as BASE_SPRITES } from "./sprites.js?v=33";
+import { DRIVE_SPRITES } from "./sprites-drive.js?v=33";
 const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
 // Arte procedural em canvas — sprites desenhados por código, designs originais.
 // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
@@ -347,7 +347,7 @@ export function bgScale(stage = 0) { return [1.0, 0.85, 0.7][stage] ?? 0.55; }
 export const FLOAT_KINDS = new Set(["imp", "eye", "blob"]);
 export const FLOAT_ENEMIES = new Set(["olhudo", "sombriza", "gargulino"]);
 export function iconUri(key) { return SPRITES[key] || null; }
-export function drawSprite(ctx, key, x, y, h, { flip = false, t = 0, bob = 0, shadow = true, float = false } = {}) {
+export function drawSprite(ctx, key, x, y, h, { flip = false, t = 0, bob = 0, shadow = true, float = false, hurt = 0 } = {}) {
   const im = spriteImg(key);
   if (!im) return false;
   const w = h * im.naturalWidth / im.naturalHeight;
@@ -358,6 +358,15 @@ export function drawSprite(ctx, key, x, y, h, { flip = false, t = 0, bob = 0, sh
     `rgba(0,0,0,${float ? 0.25 : 0.42})`);
   ctx.imageSmoothingEnabled = false; // pixel nítido
   if (flip) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+  // Fallback de dor (pose "dor" faltante, ex.: olho): tremida forte,
+  // achatamento e flash vermelho — nunca fica parado apanhando.
+  if (hurt > 0) {
+    const k = Math.min(1, hurt);
+    ctx.translate(x + Math.sin(t * 55) * h * 0.05 * k, by);
+    ctx.scale(1 + 0.13 * k, 1 - 0.16 * k);
+    ctx.translate(-x, -by);
+    try { ctx.filter = `brightness(${1 + 0.7 * k}) sepia(${0.85 * k}) hue-rotate(${-48 * k}deg) saturate(${1 + 2.2 * k})`; } catch {}
+  }
   ctx.drawImage(im, x - w / 2, by - h, w, h);
   ctx.restore();
   return true;

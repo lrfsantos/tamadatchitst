@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v32/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v33/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v32");
+  const testCache = stores.get("umbra-pals-test-v33");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=32", "js/sprites.js?v=32", "js/rules.js?v=32",
-                   "js/art.js?v=32", "js/data.js?v=32", "js/dungeon.js?v=32", "style.css?v=32",
+  for (const a of ["index.html", "js/app.js?v=33", "js/sprites.js?v=33", "js/rules.js?v=33",
+                   "js/art.js?v=33", "js/data.js?v=33", "js/dungeon.js?v=33", "style.css?v=33",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -368,4 +368,20 @@ console.log("test-baseline OK — correções A, B e C");
   assert.doesNotMatch(app, /angleKey\((?:mineChar|foeChar), "frente34"\)/,
     "batalha não usa mais a mesma vista 3/4 dos dois lados");
   console.log("J batalha espelhada: lados opostos se encarando OK");
+}
+
+// K) v33: segurar seta anda, bau de item != bau monstro, dor fallback
+{
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const dun = readFileSync(new URL("../js/dungeon.js", import.meta.url), "utf8");
+  const art = readFileSync(new URL("../js/art.js", import.meta.url), "utf8");
+  assert.match(app, /addEventListener\("pointerdown"/, "segurar seta comeca no pointerdown");
+  assert.match(app, /setInterval\(\(\) => \{[\s\S]*?move\(d\[0\], d\[1\]\)/, "segurar repete o passo");
+  assert.match(app, /pointerup.*pointerleave.*pointercancel|for \(const ev of \["pointerup"/, "soltar para");
+  assert.match(app, /chest\.openedAt = Date\.now\(\)/, "abertura do bau marca animacao");
+  assert.doesNotMatch(dun, /pose_bau|ang_bau/, "bau de item nao usa sprite do bau monstro");
+  assert.match(dun, /openP/, "animacao de abertura do bau");
+  assert.match(app, /mineHurt|foeHurt/, "fallback de dor na batalha");
+  assert.match(art, /hurt > 0/, "drawSprite aplica efeito de dor");
+  console.log("K segurar seta + bau item + dor fallback OK");
 }
