@@ -10,12 +10,13 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import assert from "node:assert";
+import { createExpedition, ensureFloor, guardianTemplate } from "../js/expedition.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".integration-tabs-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "dungeon.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "app.js"]) {
   let src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   if (f === "app.js") src += `
 ;globalThis.__testBridge = {
@@ -24,6 +25,9 @@ for (const f of ["data.js", "rules.js", "dungeon.js", "app.js"]) {
   get state() { return { inBattle, battleRun: S?.battleRun || null,
     pending: S?.encounter?.pending || null, persistBlocked }; },
   transactNoop: () => transact("test-noop", () => ({ noop: true })),
+  move, battleAction, enterDungeon, retryPersistBlocked,
+  get battle() { return battle; }, get expedition() { return expedition; },
+  get dungeon() { return dungeon; }, get player() { return player; }, get S() { return S; },
   adoptSnapshot: (snap, raw) => { setStateFromStored(snap, raw);
     document.querySelector("#battle-modal").classList.add("hidden"); },
 };`;
@@ -213,7 +217,7 @@ function seed({ hp = 42, foeHp = 26, foeAtk = 6, coins = 100 } = {}) {
     logs: { dungeon: ["🗝️ Linha da masmorra"], battle: ["⚔️ Início da batalha"] },
     dungeonRun: { dungeon, player: { x: 3, y: 3, px: 3, py: 3 } },
     battleRun: { foeIndex: 0, name: "Sombriza", kind: "blob",
-      colors: dungeon.enemies[0].kind.colors, hp: foeHp, maxHp: 26,
+      colors: dungeon.enemies[0].kind.colors, hp: foeHp, maxHp: Math.max(26, foeHp),
       atk: foeAtk, def: 3, spd: 6, xp: 14, coins: 12, enemyId: "sombriza", phase: "player" },
   }));
 }
@@ -272,8 +276,10 @@ const report = (id, extra) => console.log(
   report("E1 adoção sem recursão", `eventos=${delivered} foeHp=${s.battleRun.hp}`);
 }
 // E2 — ação legítima após adoção sincroniza nos dois sentidos
+// foeHp alto: dois críticos matariam o inimigo e B resolveria a vitória
+// ao adotar (gravação legítima), quebrando a premissa do cenário.
 {
-  const { A, B } = await twoTabs();
+  const { A, B } = await twoTabs({ foeHp: 60 });
   activate(A, () => A.battleBtns.attack.click()); pump();
   const bBefore = B.saves;
   flush(B); // foeTurn agendado na adoção de B: mudança produzida, pode gravar
@@ -316,8 +322,9 @@ const report = (id, extra) => console.log(
   report("E4 vitória fatal", "wins=1 coins=112");
 }
 // E5 — instância antiga desatualizada não sobrescreve save mais novo
+// foeHp alto pelo mesmo motivo do E2 (críticos não podem matar aqui).
 {
-  const { A, B } = await twoTabs();
+  const { A, B } = await twoTabs({ foeHp: 60 });
   activate(A, () => A.battleBtns.attack.click()); // eventos p/ B ficam na fila
   flush(A);                                        // resposta inimiga em A
   activate(A, () => A.battleBtns.attack.click()); // A avança de novo
@@ -593,5 +600,358 @@ for (const moverName of ["A", "B"]) {
   lockManager.async = false;
 }
 
+// G — Guardião real: pending.template -> batalha -> reload -> vitória -> conclusão única
+{
+  lockManager.async = true;
+  seed({ coins: 100 }); instances = {}; queue = [];
+  const exp = createExpedition(42, 1000); ensureFloor(exp, 2); ensureFloor(exp, 3);
+  const f3 = exp.floors.find(f=>f.floor===3);
+  f3.player = { x:f3.dungeon.exit.x, y:f3.dungeon.exit.y, px:f3.dungeon.exit.x, py:f3.dungeon.exit.y };
+  exp.boss = { status:"fighting", attempts:1 };
+  const template = guardianTemplate(()=>0);
+  const save = JSON.parse(store.get(SAVE_KEY));
+  save.atk = 999; save.floor = 3; save.dungeonRun = exp; save.battleRun = null;
+  save.encounter = { pressure:0, protection:0, lastResolvedId:null,
+    pending:{ id:"boss-g", enemyId:template.enemyId, floor:3, region:"dangerous",
+      returnPos:{x:f3.dungeon.exit.x,y:f3.dungeon.exit.y}, guardian:true, template } };
+  store.set(SAVE_KEY, JSON.stringify(save));
+  let A = await boot("A"); await settleAll(A, A);
+  assert.equal(A.bridge.battle?.guardian, true, "G: batalha consome guardian do pending");
+  assert.deepEqual([A.bridge.battle.name,A.bridge.battle.hp,A.bridge.battle.atk,A.bridge.battle.coins],
+    [template.name,template.hp,template.atk,template.coins], "G: atributos do template");
+  assert.equal(readSave().battleRun.guardian, true, "G: battleRun persiste guardian");
+  const B = await boot("B"); await settleAll(A, B); // reload/nova aba restaura
+  assert.deepEqual([B.bridge.battle?.guardian,B.bridge.battle?.hp,B.bridge.battle?.enemyId],
+    [true,template.hp,"guardiao_cripta"], "G: reload restaura Guardião");
+  activate(B, () => B.battleBtns.attack.click());
+  await settleAll(A, B);
+  const s = readSave();
+  assert.equal(s.dungeonRun.status, "completed", "G: expedição concluída");
+  assert.equal(s.dungeonRun.rewards.completionClaimed, true, "G: recompensa reivindicada");
+  assert.equal(s.coins, 100 + template.coins + 80, "G: moedas batalha+conclusão uma vez");
+  assert.equal(s.inv.pocao, 3, "G: poção da conclusão");
+  assert.equal(s.wins, 1, "G: uma vitória");
+  assert.equal(modalOf(B).classList.contains("hidden"), true, "G: modal fechado");
+  console.log("G guardião real", "template/reload/vitória/conclusão única");
+  lockManager.async = false;
+}
+// H — escada de volta: andar 2 -> 1 pela sala inicial, e descer de novo pelo portal
+{
+  lockManager.async = true;
+  seed({ coins: 100 }); instances = {}; queue = [];
+  const exp = createExpedition(123, 1000); ensureFloor(exp, 2);
+  const f2 = exp.floors.find(f=>f.floor===2), d2 = f2.dungeon;
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  const nb = dirs.map(([dx,dy])=>({x:d2.start.x+dx,y:d2.start.y+dy,dx,dy}))
+    .find(p=>d2.grid[p.y]?.[p.x]===0 && !(d2.structures||[]).some(st=>st.collision.some(c=>c.x===p.x&&c.y===p.y)));
+  assert.ok(nb, "H: vizinho da escada");
+  f2.player = { x:nb.x, y:nb.y, px:nb.x, py:nb.y };
+  const save = JSON.parse(store.get(SAVE_KEY));
+  save.floor = 2; save.dungeonRun = exp; save.battleRun = null;
+  save.encounter = { pressure:0, protection:4, lastResolvedId:null, pending:null };
+  store.set(SAVE_KEY, JSON.stringify(save));
+  const A = await boot("A"); await settleAll(A, A);
+  activate(A, () => A.bridge.move(-nb.dx, -nb.dy));
+  await settleAll(A, A);
+  assert.equal(A.bridge.expedition.currentFloor, 1, "H: voltou ao andar 1");
+  assert.deepEqual([A.bridge.player.x,A.bridge.player.y],
+    [A.bridge.dungeon.exit.x,A.bridge.dungeon.exit.y], "H: chega na saída do andar 1");
+  assert.equal(readSave().dungeonRun.currentFloor, 1, "H: volta persistida");
+  // sai do portal e volta a ele: desce de novo, estado do andar 2 preservado
+  const d1=A.bridge.dungeon;
+  const off = dirs.map(([dx,dy])=>({x:d1.exit.x+dx,y:d1.exit.y+dy,dx,dy}))
+    .find(p=>d1.grid[p.y]?.[p.x]===0);
+  activate(A, () => A.bridge.move(off.dx, off.dy)); await settleAll(A, A);
+  activate(A, () => A.bridge.move(-off.dx, -off.dy)); await settleAll(A, A);
+  assert.equal(A.bridge.expedition.currentFloor, 2, "H: desceu de novo ao andar 2");
+  assert.equal(readSave().dungeonRun.floors.length, 2, "H: andares preservados sem regenerar");
+  console.log("H escada volta", "2->1 pela inicial, 1->2 pelo portal");
+  lockManager.async = false;
+}
+
+// G2 — Guardião pela entrada real: pisar no centro gera pendente+batalha;
+// fuga, derrota e nova tentativa; vitória conclui uma vez.
+{
+  lockManager.async = true;
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  const neighbor=(d,c)=>dirs.map(([dx,dy])=>({x:c.x+dx,y:c.y+dy,dx,dy}))
+    .find(p=>d.grid[p.y]?.[p.x]===0 && !(d.structures||[]).some(st=>st.collision.some(q=>q.x===p.x&&q.y===p.y)));
+  async function seedGuardian({hp=42,atk=999,spd=999}={}){
+    seed({coins:100}); instances={}; queue=[];
+    const exp=createExpedition(42,1000); ensureFloor(exp,2); ensureFloor(exp,3);
+    const f3=exp.floors.find(f=>f.floor===3), nb=neighbor(f3.dungeon,f3.dungeon.exit);
+    assert.ok(nb,"G2: vizinho do centro do Guardião");
+    f3.player={x:nb.x,y:nb.y,px:nb.x,py:nb.y};
+    const save=JSON.parse(store.get(SAVE_KEY));
+    save.hp=hp; save.atk=atk; save.spd=spd; save.floor=3; save.dungeonRun=exp; save.battleRun=null;
+    save.encounter={pressure:0,protection:4,lastResolvedId:null,pending:null};
+    store.set(SAVE_KEY,JSON.stringify(save));
+    const A=await boot("A"); await settleAll(A,A);
+    assert.equal(A.bridge.battle,null,"G2: sem batalha antes de entrar");
+    activate(A,()=>A.bridge.move(-nb.dx,-nb.dy)); await settleAll(A,A);
+    const s=readSave();
+    assert.equal(s.encounter.pending?.guardian,true,"G2: entrada real gera pendente do Guardião");
+    assert.equal(s.dungeonRun.boss.attempts,1,"G2: tentativa 1");
+    assert.equal(A.bridge.battle?.enemyId,"guardiao_cripta","G2: batalha do Guardião abre");
+    assert.equal(modalOf(A).classList.contains("hidden"),false,"G2: modal visível");
+    return {A,exp,nb,pendingId:s.encounter.pending.id};
+  }
+  // fuga -> volta ao centro -> nova tentativa -> vitória
+  {
+    const {A,pendingId}=await seedGuardian();
+    const realRandom=Math.random; Math.random=()=>0;
+    activate(A,()=>A.battleBtns.flee.click()); await settleAll(A,A);
+    Math.random=realRandom;
+    let s=readSave();
+    assert.equal(s.dungeonRun.boss.status,"pending","G2 fuga: boss volta a pending");
+    assert.equal(s.dungeonRun.status,"active","G2 fuga: expedição não conclui");
+    assert.equal(s.encounter.pending,null,"G2 fuga: pendente resolvido");
+    assert.equal(modalOf(A).classList.contains("hidden"),true,"G2 fuga: modal fechado");
+    // sai do centro e entra de novo: nova tentativa, novo id
+    const d=A.bridge.dungeon, off=neighbor(d,d.exit);
+    A.bridge.S.encounter.protection=99;
+    activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A);
+    activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A);
+    s=readSave();
+    assert.equal(s.dungeonRun.boss.attempts,2,"G2 retry pós-fuga: tentativa 2");
+    assert.notEqual(s.encounter.pending?.id,pendingId,"G2 retry: novo id");
+    assert.equal(A.bridge.battle?.guardian,true,"G2 retry: batalha reabre");
+    activate(A,()=>A.battleBtns.attack.click()); await settleAll(A,A);
+    s=readSave();
+    assert.equal(s.dungeonRun.status,"completed","G2 vitória: conclui");
+    assert.equal(s.dungeonRun.rewards.completionClaimed,true,"G2 vitória: recompensa uma vez");
+    assert.equal(s.wins,1,"G2 vitória: uma vitória");
+  }
+  // derrota -> acorda no início do andar 3 -> nova tentativa pela entrada real
+  {
+    const {A}=await seedGuardian({hp:1,atk:1,spd:1});
+    activate(A,()=>A.battleBtns.attack.click()); await settleAll(A,A);
+    let s=readSave();
+    assert.equal(s.dungeonRun.boss.status,"pending","G2 derrota: boss pending");
+    assert.equal(s.dungeonRun.status,"active","G2 derrota: expedição preservada");
+    assert.equal(s.encounter.pending,null,"G2 derrota: pendente resolvido");
+    // derrota sai da masmorra; reentra retomando a expedição no andar 3
+    activate(A,()=>A.bridge.enterDungeon()); await settleAll(A,A);
+    assert.equal(A.bridge.expedition.currentFloor,3,"G2 derrota: retoma andar 3");
+    // caminho real do início ao centro (BFS), proteção alta p/ sem encontro aleatório
+    const d=A.bridge.dungeon, start={x:A.bridge.player.x,y:A.bridge.player.y};
+    assert.deepEqual([start.x,start.y],[d.start.x,d.start.y],"G2 derrota: volta ao início");
+    const prev=new Map([[`${start.x},${start.y}`,null]]), q=[start];
+    while(q.length){const p=q.shift(); if(p.x===d.exit.x&&p.y===d.exit.y)break;
+      for(const[dx,dy]of dirs){const x=p.x+dx,y=p.y+dy,k=`${x},${y}`;
+        if(prev.has(k)||d.grid[y]?.[x]!==0||(d.structures||[]).some(st=>st.collision.some(c=>c.x===x&&c.y===y)))continue;
+        prev.set(k,{x:p.x,y:p.y,dx,dy}); q.push({x,y});}}
+    const path=[]; let cur={x:d.exit.x,y:d.exit.y};
+    while(prev.get(`${cur.x},${cur.y}`)){const st=prev.get(`${cur.x},${cur.y}`); path.unshift(st); cur=st;}
+    assert.ok(path.length,"G2 derrota: caminho ao Guardião existe");
+    A.bridge.S.encounter.protection=999; A.bridge.S.hp=42; A.bridge.S.atk=999;
+    for(const st of path){A.bridge.S.encounter.protection=4; A.bridge.S.encounter.pressure=0; activate(A,()=>A.bridge.move(st.dx,st.dy)); await settleAll(A,A);}
+    s=readSave();
+    assert.equal(s.dungeonRun.boss.attempts,2,"G2 retry pós-derrota: tentativa 2");
+    assert.equal(A.bridge.battle?.guardian,true,"G2 retry pós-derrota: batalha reabre");
+  }
+  console.log("G2 guardião entrada real","fuga/derrota/retry/vitória");
+  lockManager.async=false;
+}
+// H2 — ciclo completo 1->2->1->2->3->2->3 com posição exata de cada andar,
+// incluindo retry após falha de gravação na transição.
+{
+  lockManager.async=true;
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  const neighbor=(d,c)=>dirs.map(([dx,dy])=>({x:c.x+dx,y:c.y+dy,dx,dy}))
+    .find(p=>d.grid[p.y]?.[p.x]===0 && !(d.structures||[]).some(st=>st.collision.some(q=>q.x===p.x&&q.y===p.y)));
+  const floorPlayer=(s,n)=>{const f=s.dungeonRun.floors.find(x=>x.floor===n);return [f.player.x,f.player.y];};
+  seed({coins:100}); instances={}; queue=[];
+  const exp=createExpedition(123,1000);
+  const d1=exp.floors[0].dungeon, nb1=neighbor(d1,d1.exit);
+  exp.floors[0].player={x:nb1.x,y:nb1.y,px:nb1.x,py:nb1.y};
+  const save=JSON.parse(store.get(SAVE_KEY));
+  save.floor=1; save.dungeonRun=exp; save.battleRun=null;
+  save.encounter={pressure:0,protection:999,lastResolvedId:null,pending:null};
+  store.set(SAVE_KEY,JSON.stringify(save));
+  const A=await boot("A"); await settleAll(A,A);
+  A.bridge.S.encounter.protection=999;
+  // 1 -> 2 pelo portal
+  activate(A,()=>A.bridge.move(-nb1.dx,-nb1.dy)); await settleAll(A,A);
+  let s=readSave();
+  assert.equal(s.dungeonRun.currentFloor,2,"H2: 1->2");
+  assert.deepEqual(floorPlayer(s,1),[d1.exit.x,d1.exit.y],"H2: andar 1 salvo na posição exata do portal");
+  const d2=A.bridge.dungeon;
+  assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d2.start.x,d2.start.y],"H2: chega no início do 2");
+  // 2 -> 1 pela sala inicial (sai e volta ao tile inicial)
+  let off=neighbor(d2,d2.start);
+  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A);
+  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A);
+  s=readSave();
+  assert.equal(s.dungeonRun.currentFloor,1,"H2: 2->1");
+  assert.deepEqual(floorPlayer(s,2),[d2.start.x,d2.start.y],"H2: andar 2 salvo na posição exata da escada");
+  assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d1.exit.x,d1.exit.y],"H2: retorno exato ao portal do 1");
+  // 1 -> 2 de novo (sai do portal e volta)
+  off=neighbor(A.bridge.dungeon,A.bridge.dungeon.exit);
+  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A);
+  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A);
+  s=readSave();
+  assert.equal(s.dungeonRun.currentFloor,2,"H2: 1->2 de novo");
+  assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d2.start.x,d2.start.y],"H2: retorno exato ao início do 2");
+  // anda até a saída do 2 (BFS) e desce ao 3
+  const d=A.bridge.dungeon, start={x:A.bridge.player.x,y:A.bridge.player.y};
+  const prev=new Map([[`${start.x},${start.y}`,null]]), q=[start];
+  while(q.length){const p=q.shift(); if(p.x===d.exit.x&&p.y===d.exit.y)break;
+    for(const[dx,dy]of dirs){const x=p.x+dx,y=p.y+dy,k=`${x},${y}`;
+      if(prev.has(k)||d.grid[y]?.[x]!==0||(d.structures||[]).some(st=>st.collision.some(c=>c.x===x&&c.y===y)))continue;
+      prev.set(k,{x:p.x,y:p.y,dx,dy}); q.push({x,y});}}
+  const path=[]; let cur={x:d.exit.x,y:d.exit.y};
+  while(prev.get(`${cur.x},${cur.y}`)){const st=prev.get(`${cur.x},${cur.y}`); path.unshift(st); cur=st;}
+  A.bridge.S.encounter.protection=999;
+  for(const st of path){A.bridge.S.encounter.protection=4; A.bridge.S.encounter.pressure=0; activate(A,()=>A.bridge.move(st.dx,st.dy)); await settleAll(A,A);}
+  s=readSave();
+  assert.equal(s.dungeonRun.currentFloor,3,"H2: 2->3");
+  assert.deepEqual(floorPlayer(s,2),[d.exit.x,d.exit.y],"H2: andar 2 salvo na posição exata do portal");
+  const d3=A.bridge.dungeon;
+  assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d3.start.x,d3.start.y],"H2: chega no início do 3");
+  // 3 -> 2 -> 3
+  off=neighbor(d3,d3.start);
+  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A);
+  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A);
+  s=readSave();
+  assert.equal(s.dungeonRun.currentFloor,2,"H2: 3->2");
+  assert.deepEqual(floorPlayer(s,3),[d3.start.x,d3.start.y],"H2: andar 3 salvo na posição exata da escada");
+  assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d.exit.x,d.exit.y],"H2: retorno exato ao portal do 2");
+  off=neighbor(A.bridge.dungeon,A.bridge.dungeon.exit);
+  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A);
+  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A);
+  s=readSave();
+  assert.equal(s.dungeonRun.currentFloor,3,"H2: 2->3 de novo");
+  assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d3.start.x,d3.start.y],"H2: retorno exato ao início do 3");
+  assert.equal(s.dungeonRun.floors.length,3,"H2: três andares, sem regenerar");
+  console.log("H2 ciclo andares","1-2-1-2-3-2-3 posição exata");
+  // retry: falha de gravação na transição, depois retry preserva origem exata
+  seed({coins:100}); instances={}; queue=[];
+  const exp2=createExpedition(123,1000);
+  const e1=exp2.floors[0].dungeon, enb=neighbor(e1,e1.exit);
+  exp2.floors[0].player={x:enb.x,y:enb.y,px:enb.x,py:enb.y};
+  const save2=JSON.parse(store.get(SAVE_KEY));
+  save2.floor=1; save2.dungeonRun=exp2; save2.battleRun=null;
+  save2.encounter={pressure:0,protection:999,lastResolvedId:null,pending:null};
+  store.set(SAVE_KEY,JSON.stringify(save2));
+  const B=await boot("B"); await settleAll(B,B);
+  const realSet=B.localStorage.setItem; let failOnce=true;
+  B.localStorage.setItem=(k,v)=>{ if(failOnce&&k===SAVE_KEY){failOnce=false; throw new Error("quota");} return realSet(k,v); };
+  activate(B,()=>B.bridge.move(-enb.dx,-enb.dy)); await settleAll(B,B);
+  assert.equal(B.bridge.expedition.currentFloor,1,"H2 retry: falha não troca de andar");
+  assert.ok(B.bridge.state.persistBlocked,"H2 retry: intenção preservada");
+  B.localStorage.setItem=realSet;
+  activate(B,()=>B.bridge.move(1,0)); await settleAll(B,B); // seta dispara retry
+  s=readSave();
+  assert.equal(s.dungeonRun.currentFloor,2,"H2 retry: transição reaplicada");
+  assert.deepEqual(floorPlayer(s,1),[e1.exit.x,e1.exit.y],"H2 retry: origem salva na posição exata");
+  console.log("H2 retry transição","falha de gravação -> origem exata");
+  lockManager.async=false;
+}
+
+// G3 — falha de gravação ao entrar no Guardião: retry idempotente
+// (mesmo id, attempts=1, status fighting), reload e resolução única
+// em fuga, derrota e vitória.
+{
+  lockManager.async=true;
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  const neighbor=(d,c)=>dirs.map(([dx,dy])=>({x:c.x+dx,y:c.y+dy,dx,dy}))
+    .find(p=>d.grid[p.y]?.[p.x]===0 && !(d.structures||[]).some(st=>st.collision.some(q=>q.x===p.x&&q.y===p.y)));
+  async function g3Scenario(kind, opts){
+    seed({coins:100}); instances={}; queue=[];
+    const exp=createExpedition(42,1000); ensureFloor(exp,2); ensureFloor(exp,3);
+    const f3=exp.floors.find(f=>f.floor===3), nb=neighbor(f3.dungeon,f3.dungeon.exit);
+    assert.ok(nb,`G3 ${kind}: vizinho do centro`);
+    f3.player={x:nb.x,y:nb.y,px:nb.x,py:nb.y};
+    const save=JSON.parse(store.get(SAVE_KEY));
+    Object.assign(save,opts); save.floor=3; save.dungeonRun=exp; save.battleRun=null;
+    save.encounter={pressure:0,protection:4,lastResolvedId:null,pending:null};
+    store.set(SAVE_KEY,JSON.stringify(save));
+    const A=await boot("A"); await settleAll(A,A);
+    assert.equal(A.bridge.battle,null,`G3 ${kind}: sem batalha antes`);
+    const realSet=A.localStorage.setItem; let failOnce=true;
+    A.localStorage.setItem=(k,v)=>{ if(failOnce&&k===SAVE_KEY){failOnce=false; throw new Error("quota");} return realSet(k,v); };
+    activate(A,()=>A.bridge.move(-nb.dx,-nb.dy)); await settleAll(A,A);
+    A.localStorage.setItem=realSet;
+    assert.equal(failOnce,false,`G3 ${kind}: falha injetada na transação de entrada`);
+    assert.equal(A.bridge.battle,null,`G3 ${kind}: batalha não abre antes de persistir`);
+    assert.equal(modalOf(A).classList.contains("hidden"),true,`G3 ${kind}: modal oculto após falha`);
+    let s=readSave();
+    assert.equal(s.encounter.pending,null,`G3 ${kind}: pendente não persistiu na falha`);
+    assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status],[0,"pending"],
+      `G3 ${kind}: rollback desfaz tentativa`);
+    const blocked=A.bridge.state.persistBlocked;
+    assert.ok(blocked?.outcome?.pending?.guardian,`G3 ${kind}: intenção do Guardião capturada`);
+    const pendingId=blocked.outcome.pending.id;
+    assert.deepEqual(blocked.outcome.guardianAttempt,
+      {encounterId:pendingId,attempts:1,status:"fighting"},`G3 ${kind}: estado esperado capturado`);
+    // retry pela seta (fluxo real)
+    activate(A,()=>A.bridge.move(1,0)); await settleAll(A,A);
+    s=readSave();
+    assert.equal(s.encounter.pending?.id,pendingId,`G3 ${kind}: mesmo id após retry`);
+    assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status],[1,"fighting"],
+      `G3 ${kind}: attempts=1 e fighting após retry`);
+    assert.equal(A.bridge.battle?.enemyId,"guardiao_cripta",`G3 ${kind}: batalha abre após retry`);
+    assert.equal(A.bridge.battle?.encounterId,pendingId,`G3 ${kind}: batalha com mesmo id`);
+    assert.equal(modalOf(A).classList.contains("hidden"),false,`G3 ${kind}: modal visível`);
+    const coinsAfterRetry=s.coins;
+    // repetir recuperação/retry: idempotente
+    activate(A,()=>A.bridge.retryPersistBlocked()); await settleAll(A,A);
+    activate(A,()=>A.bridge.recoverPendingEncounter()); await settleAll(A,A);
+    s=readSave();
+    assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status,s.encounter.pending?.id,s.coins],
+      [1,"fighting",pendingId,coinsAfterRetry],`G3 ${kind}: retry repetido não duplica`);
+    // reload: nova instância restaura a mesma batalha
+    const B=await boot("B"); await settleAll(A,B);
+    assert.equal(B.bridge.battle?.encounterId,pendingId,`G3 ${kind}: reload mesma batalha`);
+    assert.equal(B.bridge.battle?.guardian,true,`G3 ${kind}: reload Guardião`);
+    s=readSave();
+    assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status],[1,"fighting"],
+      `G3 ${kind}: reload sem nova tentativa`);
+    return {A,B,pendingId,coinsBefore:coinsAfterRetry};
+  }
+  // fuga
+  {
+    const {B}=await g3Scenario("fuga",{hp:42,atk:999,spd:999});
+    const realRandom=Math.random; Math.random=()=>0;
+    activate(B,()=>B.battleBtns.flee.click()); await settleAll(B,B);
+    Math.random=realRandom;
+    const s=readSave();
+    assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status,s.dungeonRun.status,
+      s.encounter.pending,s.battleRun,s.wins,s.coins],[1,"pending","active",null,null,0,100],
+      "G3 fuga: resolução única sem recompensa/conclusão");
+    assert.equal(modalOf(B).classList.contains("hidden"),true,"G3 fuga: modal fechado");
+  }
+  // derrota
+  {
+    const {B}=await g3Scenario("derrota",{hp:1,atk:1,spd:1});
+    activate(B,()=>B.battleBtns.attack.click()); await settleAll(B,B);
+    const s=readSave();
+    assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status,s.dungeonRun.status,
+      s.encounter.pending,s.battleRun,s.wins,s.coins],[1,"pending","active",null,null,0,80],
+      "G3 derrota: penalidade existente uma vez, resolução única sem recompensa/conclusão");
+  }
+  // vitória
+  {
+    const {B,pendingId}=await g3Scenario("vitória",{hp:42,atk:999,spd:999});
+    const battleCoins=B.bridge.battle.coins;
+    activate(B,()=>B.battleBtns.attack.click()); await settleAll(B,B);
+    let s=readSave();
+    assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status,s.dungeonRun.status,
+      s.dungeonRun.rewards.completionClaimed,s.encounter.pending,s.battleRun,s.wins],
+      [1,"defeated","completed",true,null,null,1],"G3 vitória: conclusão única");
+    assert.equal(s.coins,100+battleCoins+80,"G3 vitória: moedas uma vez");
+    assert.equal(s.inv.pocao,3,"G3 vitória: poção uma vez");
+    // repetir recuperação após resolução não ressuscita nem duplica
+    activate(B,()=>B.bridge.retryPersistBlocked()); await settleAll(B,B);
+    activate(B,()=>B.bridge.recoverPendingEncounter()); await settleAll(B,B);
+    s=readSave();
+    assert.deepEqual([s.coins,s.wins,s.encounter.pending,s.encounter.lastResolvedId],
+      [100+battleCoins+80,1,null,pendingId],"G3 vitória: sem duplicar após retry/recover");
+  }
+  console.log("G3 retry guardião","falha gravação/idempotente/reload/fuga/derrota/vitória");
+  lockManager.async=false;
+}
+
+console.log("INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b");
 rmSync(tmp, { recursive: true, force: true });
-console.log("INTEGRATION-TABS OK cenários E1-E8 + F1-F9 sincronização visual");

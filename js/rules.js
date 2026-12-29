@@ -1,5 +1,5 @@
 // Regras puras da Fase 0 — sem DOM, sem localStorage, testáveis em Node.
-import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES } from "./data.js?v=34";
+import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES } from "./data.js?v=39";
 
 export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
@@ -45,12 +45,23 @@ export function claimPortal(dungeon) {
   return portalBonus(dungeon.floor);
 }
 // Estado do andar salvo até cruzar o portal (inclusive recarregar a página).
-export function serializeDungeonRun(dungeon, player) {
+export function serializeDungeonRun(dungeon, player, expedition=null) {
+  if (expedition && expedition.schemaVersion===2) {
+    const f=expedition.floors.find(x=>x.floor===expedition.currentFloor);
+    if(f&&dungeon&&player){f.dungeon=dungeon;f.player=player;}
+    return JSON.parse(JSON.stringify(expedition));
+  }
   if (!dungeon || !player) return null;
   return JSON.parse(JSON.stringify({ dungeon, player }));
 }
 export function restoreDungeonRun(run) {
   if (!run || typeof run !== "object") return null;
+  if (run.schemaVersion===2 && Array.isArray(run.floors)) {
+    const f=run.floors.find(x=>x.floor===run.currentFloor);
+    if(!f) return null;
+    const inner=restoreDungeonRun({dungeon:f.dungeon,player:f.player});
+    return inner ? {...inner, expedition:run} : null;
+  }
   const { dungeon, player } = run;
   if (!dungeon || !player) return null;
   if (!Array.isArray(dungeon.grid) || !Array.isArray(dungeon.enemies) ||
@@ -203,9 +214,9 @@ export function serializeBattle(battle, dungeon) {
   // sem identidade, não é batalha recuperável.
   if (foeIndex < 0 && !battle.encounterId && !battle.enemyId) return null;
   const { name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId,
-          encounterId = null, returnPos = null } = battle;
+          encounterId = null, returnPos = null, guardian = false } = battle;
   const phase = BATTLE_PHASES.includes(battle.phase) ? battle.phase : "player";
-  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase, encounterId, returnPos }));
+  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase, encounterId, returnPos, guardian }));
 }
 export function restoreBattle(saved, dungeon) {
   if (!saved || typeof saved !== "object" || !dungeon) return null;

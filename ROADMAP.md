@@ -1,10 +1,13 @@
 # Roadmap — Umbra Pals
 
-> Este documento é o plano. O protótipo, a estabilização da Fase 0 e os tiles
-> básicos já estão implementados no ambiente de teste (ver [README.md](README.md)
-> e [RELATORIO.md](RELATORIO.md)); a Fase 0 está em validação/aprovação para
-> eventual promoção, e a Fase 1A ainda não começou. As fases abaixo são
-> planejamento; cada marco exige implementação, auditoria e testes reais.
+> Este documento é o plano e o registro das decisões aprovadas. Fase 0
+> estabilizada e aprovada pelo dono; **Fase 1A (encontros aleatórios por
+> pressão invisível, batalha por turnos) aprovada e promovida ao principal
+> na v38**; Fase 1B (base 2.5D + masmorras finitas) em desenvolvimento no
+> teste (v39, aguardando auditoria). Sem inimigos em tempo real perseguindo
+> o jogador. A aventura principal é de masmorras finitas; a torre infinita
+> é modo de endgame separado, futuro. Cada marco exige implementação,
+> auditoria e testes reais.
 
 ## Direção de arte (decisão do dono)
 
@@ -267,3 +270,14 @@ Esta fase expande o combate por turnos existente; não deve ser antecipada como 
 
 1 base, 3 moradores, 1 bioma com 3 andares, 1 linha (1 bebê, 2 jovens,
 4 adultos, 1 mutação de falha). Nenhum conteúdo extra antes de isso ser divertido.
+
+## Registro v39 — Fase 1B no teste (aguardando auditoria)
+
+- Câmera aproximada 9×7, névoa de guerra com linha de visão e descoberta
+  persistente, oclusão 2.5D demonstrativa.
+- Cripta do Lume: masmorra finita de 3 andares, salas especiais, regiões
+  segura/normal/perigosa, Guardião e recompensa de conclusão uma única vez.
+- Andares conectados com ida e volta (escada de retorno pela sala inicial;
+  descer de novo pelo portal), estado de cada andar persistido.
+- Fase 1C (puzzles) e torre infinita (endgame) seguem futuras, conforme as
+  fases 1A–1E acima, que permanecem como decisões aprovadas.

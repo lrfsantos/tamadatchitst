@@ -1,5 +1,6 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=38";
+import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=39";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=39";
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -51,26 +52,45 @@ export function generateDungeon(floor, rng = Math.random) {
 }
 
 export function isWalkable(d, x, y) {
-  return x >= 0 && y >= 0 && x < d.W && y < d.H && d.grid[y][x] === TILE.FLOOR;
+  return x >= 0 && y >= 0 && x < d.W && y < d.H && d.grid[y][x] === TILE.FLOOR && !structureBlocks(d,x,y);
+}
+let camState=null, fogCache=null, fogComputations=0;
+export const fogCacheStats=()=>({computations:fogComputations});
+export function resetDungeonCamera(){camState=null;fogCache=null;}
+// Névoa: visibleTiles só recalcula quando mapa/posição lógica mudam,
+// nunca a cada frame de animação.
+function cachedVisible(d,x,y){
+  if(fogCache&&fogCache.d===d&&fogCache.x===x&&fogCache.y===y)return fogCache.visible;
+  fogComputations++; const visible=visibleTiles(d,x,y); fogCache={d,x,y,visible}; return visible;
 }
 
 // Render 2.5D: chão em perspectiva leve, paredes extrudadas, entidades ordenadas por y.
 export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "frente") {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   ctx.fillStyle = "#0d0b1a"; ctx.fillRect(0, 0, w, h);
-  const tw = w / d.W, th = (h - 26) / d.H; // th menor que tw = achatamento 2.5D
+  const targetCam = cameraFor(d, player.px, player.py);
+  camState = smoothCamera(camState, targetCam, 0.22);
+  // nunca mostrar fora do mapa
+  camState.x=Math.max(0,Math.min(d.W-camState.w,camState.x));
+  camState.y=Math.max(0,Math.min(d.H-camState.h,camState.y));
+  const tw = w / camState.w, th = (h - 26) / camState.h;
   const wallH = th * 0.95;
-  const X = x => x * tw, Y = y => 26 + y * th;
+  const X = x => (x-camState.x) * tw, Y = y => 26 + (y-camState.y) * th;
+  const visible = cachedVisible(d, player.x, player.y);
+  // viewport: só tiles dentro do enquadramento (+1 de margem p/ paredes altas)
+  const vx0=Math.max(0,Math.floor(camState.x)-1), vx1=Math.min(d.W-1,Math.ceil(camState.x+camState.w));
+  const vy0=Math.max(0,Math.floor(camState.y)-1), vy1=Math.min(d.H-1,Math.ceil(camState.y+camState.h));
+  const inView=(x,y)=>x>=vx0&&x<=vx1&&y>=vy0&&y<=vy1;
 
   // chão: textura de lajotas repetível (fallback procedural)
   const pat = floorPattern(ctx, "tile_floor_light", tw * 2.2);
   if (pat) {
     ctx.save(); ctx.beginPath();
-    for (let y = 0; y < d.H; y++) for (let x = 0; x < d.W; x++)
+    for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++)
       if (d.grid[y][x] === TILE.FLOOR) ctx.rect(X(x), Y(y), tw + 1, th + 1);
     ctx.clip(); ctx.fillStyle = pat; ctx.fillRect(0, 0, w, h); ctx.restore();
   }
-  for (let y = 0; y < d.H; y++) for (let x = 0; x < d.W; x++) {
+  for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
     if (d.grid[y][x] !== TILE.FLOOR) continue;
     if (!pat) { ctx.fillStyle = (x + y) % 2 ? "#4a4478" : "#403a6b"; ctx.fillRect(X(x), Y(y), tw + 1, th + 1); }
     // variação escura em alguns tiles (determinística)
@@ -82,9 +102,9 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     ctx.strokeStyle = "rgba(20,16,44,.45)"; ctx.lineWidth = 1; ctx.strokeRect(X(x)+.5, Y(y)+.5, tw, th);
   }
   // escada de subida no início (entrada do andar)
-  drawTexture(ctx, "tile_stairs_up", X(d.start.x) - tw * 0.12, Y(d.start.y) - th * 0.55, tw * 1.24, th * 1.6, 5);
+  if(inView(d.start.x,d.start.y)) drawTexture(ctx, "tile_stairs_up", X(d.start.x) - tw * 0.12, Y(d.start.y) - th * 0.55, tw * 1.24, th * 1.6, 5);
   // portal de saída
-  {
+  if(inView(d.exit.x,d.exit.y)) {
     const cx = X(d.exit.x) + tw / 2, cy = Y(d.exit.y) + th / 2;
     const pulse = 0.75 + 0.25 * Math.sin(t * 3);
     ctx.save();
@@ -117,7 +137,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   // Fechado: brilho e cadeado dourado. Abrindo: tampa gira e sai luz.
   // Aberto: tampa aberta, interior escuro e apagado, sem brilho —
   // claramente não interagível mais.
-  for (const ch of d.chests) {
+  for (const ch of d.chests) { if(!inView(ch.x,ch.y)) continue;
     const cx = X(ch.x) + tw / 2, base = Y(ch.y) + th * 0.92;
     const bw = tw * 0.78, bh2 = th * 0.62;
     const openP = !ch.opened ? 0
@@ -179,7 +199,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
 
   // entidades + paredes ordenadas por linha (profundidade)
   const drawWallRow = y => {
-    for (let x = 0; x < d.W; x++) {
+    for (let x = vx0; x <= vx1; x++) {
       if (d.grid[y][x] !== TILE.WALL) continue;
       const front = y + 1 < d.H && d.grid[y + 1][x] === TILE.FLOOR;
       const px = X(x), py = Y(y);
@@ -236,9 +256,34 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
       drawMonster(ctx, cx - trainerSide * tw * 0.1, cy - stepBob, th * depth, { ...monsterArt, t, mood: "ok" });
   } });
 
-  for (let y = 0; y < d.H; y++) {
+  // Oclusão ordenada por profundidade: fundo do arco antes do jogador;
+  // frente (viga) depois quando ele está atrás/na passagem ou ao norte,
+  // antes quando ele já passou para a frente (sul) da estrutura.
+  const arch=(d.structures||[])[0]||null;
+  const archState=arch?occlusionState(arch,player.x,player.y):"none";
+  const archKnown=arch&&inView(arch.x+1,arch.y)&&tileVisibility(d,player.x,player.y,arch.x+1,arch.y,visible)!=="unknown";
+  const drawArchBack=()=>{ if(!archKnown)return;
+    ctx.fillStyle="#17142c";ctx.fillRect(X(arch.x),Y(arch.y+1),tw,th);ctx.fillRect(X(arch.x+2),Y(arch.y+1),tw,th); };
+  const drawArchFront=()=>{ if(!archKnown)return;
+    ctx.fillStyle="#241d45";ctx.fillRect(X(arch.x),Y(arch.y)-wallH*.55,tw*3,wallH*.62);
+    ctx.fillStyle="#8f7fe8";ctx.fillRect(X(arch.x),Y(arch.y)-wallH*.55,tw*3,4); };
+  for (let y = vy0; y <= vy1; y++) {
     drawWallRow(y);
+    if(arch&&y===arch.y+1)drawArchBack();
+    if(arch&&archState==="front"&&y===arch.y)drawArchFront();
     for (const e of entities) if (Math.floor(e.y) === y) e.draw();
+    if(arch&&archState!=="front"&&y===Math.max(arch.y,Math.floor(player.py)))drawArchFront();
+  }
+  // salas especiais (marcadores discretos, só se visíveis)
+  for(const r of (d.rooms||[])){ if(tileVisibility(d,player.x,player.y,r.cx,r.cy,visible)!=="visible")continue;
+    const label={rest:"descanso",mystery:"?",boss:"Guardião",treasure:"tesouro"}[r.type]; if(!label)continue;
+    ctx.fillStyle="rgba(255,233,163,.9)";ctx.font=`700 ${Math.max(11,th*.34)}px system-ui`;ctx.textAlign="center";
+    ctx.fillText(label,X(r.cx)+tw/2,Y(r.cy)-4);ctx.textAlign="left"; }
+  // névoa: desconhecido não revela nada; descoberto escurecido
+  for(let y=vy0;y<=vy1;y++)for(let x=vx0;x<=vx1;x++){
+    const v=tileVisibility(d,player.x,player.y,x,y,visible); if(v==="visible")continue;
+    ctx.fillStyle=v==="discovered"?"rgba(5,4,14,.68)":"#05040e";
+    ctx.fillRect(X(x),Y(y)-wallH,tw+1,th+wallH+1);
   }
   // vinheta de tocha ao redor do jogador
   const gx = X(player.px) + tw / 2, gy = Y(player.py) + th / 2;

@@ -131,7 +131,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".fase1a-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "dungeon.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "app.js"]) {
   const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   writeFileSync(join(tmp, f), src);
 }
@@ -321,7 +321,7 @@ seed({ exit: { x: 6, y: 5 }, encounter: { pressure: 10, protection: 0, pending: 
 setRng([], 0); await boot(); dirBtns.right.click();
 s = readSave();
 assert.equal(s.battleRun, null, "3: portal não sorteia encontro");
-assert.equal(s.floor, 2, "3: desceu de andar"); assert.equal(s.coins, 120, "3: bônus do portal uma vez");
+assert.equal(s.floor, 1, "3: portal legado inicia expedição finita no andar 1"); assert.equal(s.dungeonRun.schemaVersion, 2, "3: expedição schema 2"); assert.equal(s.coins, 120, "3: bônus do portal uma vez");
 assert.equal(s.encounter.pressure, 18, "3: pressão mantida ao trocar de andar");
 console.log("3 portal prioridade/uma vez OK");
 

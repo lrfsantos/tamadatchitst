@@ -1,7 +1,8 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=38";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=38";
-import { generateDungeon, isWalkable, drawDungeon } from "./dungeon.js?v=38";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=39";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=39";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=39";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=39";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -10,7 +11,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=38";
+} from "./rules.js?v=39";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -35,7 +36,7 @@ function activeBattleFx(side) {
 }
 let pose = null, poseUntil = 0;
 let particles = [];
-let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null;
+let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null, expedition = null;
 let lastTick = 0;
 
 /* Logs espelhados entre abas: as últimas linhas vivem no save (S.logs),
@@ -169,12 +170,13 @@ function setStateFromStored(stored, raw) {
   const restored = restoreDungeonRun(S.dungeonRun);
   dungeon = restored ? restored.dungeon : null;
   player = restored ? restored.player : null;
+  expedition = restored?.expedition || null; resetDungeonCamera();
   enemyArts = [];
   inBattle = false; battle = null;
 }
 function setDeletedState(tombstone, raw) {
   persistBlocked = null;
-  S = null; dungeon = null; player = null; enemyArts = [];
+  S = null; dungeon = null; player = null; expedition = null; enemyArts = [];
   inBattle = false; battle = null;
   lastRev = tombstone?._rev || 0;
   knownGeneration = generationOf(tombstone);
@@ -223,11 +225,11 @@ function syncFromStorage() {
   // o armazenamento regravando o estado vencedor.
 }
 function snapshotState() {
-  return clone({ S, dungeon, player, battle, inBattle, persistBlocked,
+  return clone({ S, dungeon, player, expedition, battle, inBattle, persistBlocked,
     lastRev, knownGeneration, lastKnownRaw });
 }
 function restoreSnapshot(snap) {
-  S = snap.S; dungeon = snap.dungeon; player = snap.player;
+  S = snap.S; dungeon = snap.dungeon; player = snap.player; expedition = snap.expedition || null;
   battle = snap.battle; inBattle = snap.inBattle;
   persistBlocked = snap.persistBlocked;
   lastRev = snap.lastRev; knownGeneration = snap.knownGeneration;
@@ -259,7 +261,7 @@ function writeConfirmed(obj) {
 function save(origin) {
   if (inTx) { txDirty = true; return { ok: true, reason: "in-transaction", stored: S }; }
   if (origin === "remote" || adopting) {
-    if (S && dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
+    if (S && dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player, expedition);
     if (S && inBattle && battle && dungeon) S.battleRun = serializeBattle(battle, dungeon);
     return { ok: true, reason: "remote", rev: lastRev, instance: INSTANCE_ID };
   }
@@ -335,7 +337,7 @@ function executeTx(job) {
         result = { ok: true, reason: "no-state", adopted, changed: false, value };
       } else {
         if (txClearDungeonRun) S.dungeonRun = null;
-        else if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player);
+        else if (dungeon && player) S.dungeonRun = serializeDungeonRun(dungeon, player, expedition);
         // Fora de batalha ativa, preserva o battleRun salvo (retomada);
         // quem encerra a batalha zera explicitamente na intenção.
         if (inBattle && battle && dungeon) S.battleRun = serializeBattle(battle, dungeon);
@@ -938,8 +940,15 @@ function showEvolution(evo) {
 function updateDungeonButtonNow() {
   const btn = $("#enter-dungeon");
   if (!btn || !S) return;
-  let label, gateFloor = S.floor, gateText = "Nenhum andar em andamento. Desça quando estiver pronto.";
-  if (dungeon && dungeon.portalClaimed) {
+  let label, gateFloor = S.floor, gateText = "Cripta do Lume: 3 andares. Derrote o Guardião.";
+  if (expedition?.status === "completed") {
+    label = "Nova expedição: Cripta do Lume"; btn.disabled = false;
+    gateFloor = 3; gateText = "Cripta concluída. Comece uma nova expedição quando quiser.";
+  } else if (expedition?.status === "active") {
+    label = dungeon ? `Cripta do Lume · andar ${expedition.currentFloor}/3` : `Continuar Cripta do Lume · andar ${expedition.currentFloor}/3`;
+    btn.disabled = !!dungeon; gateFloor = expedition.currentFloor;
+    gateText = "Expedição em andamento: progresso, baús e mapa descoberto guardados.";
+  } else if (dungeon && dungeon.portalClaimed) {
     label = `Descer ao andar ${S.floor}`;
     btn.disabled = false;
     gateFloor = S.floor; gateText = "Portal aberto. Desça quando estiver pronto.";
@@ -957,17 +966,17 @@ function updateDungeonButtonNow() {
     gateFloor = S.dungeonRun.dungeon.floor;
     gateText = "Seu progresso neste andar está guardado.";
   } else {
-    label = "Entrar num andar novo";
+    label = "Entrar na Cripta do Lume";
     btn.disabled = false;
   }
   btn.innerHTML = `${ico("icon_dungeon")}<span>${label}</span>`;
   const gateFloorEl = $("#dungeon-gate-floor"), gateTextEl = $("#dungeon-empty-text");
-  if (gateFloorEl) gateFloorEl.textContent = `Andar ${gateFloor}`;
+  if (gateFloorEl) gateFloorEl.textContent = expedition ? `Andar ${gateFloor}/3` : `Andar ${gateFloor}`;
   if (gateTextEl) gateTextEl.textContent = gateText;
   // durante o andar, nenhum botão de teleporte: voltar é pela aba Lar,
   // descer é pelo portal no mapa. O botão só aparece fora do andar
   // ou quando o portal já foi resgatado e falta descer.
-  $("#dungeon-btns").classList.toggle("hidden", !!dungeon && !dungeon.portalClaimed);
+  $("#dungeon-btns").classList.toggle("hidden", !!dungeon && !(dungeon.portalClaimed && !expedition));
   // Sem andar ativo, canvas/log/dpad não têm função: o hall da masmorra
   // ocupa a área e o botão fica embaixo, no alcance do dedão (v29).
   $("#dungeon-empty").classList.toggle("hidden", !!dungeon);
@@ -981,13 +990,14 @@ function gateMessage(reason) {
     : "Sem energia para explorar — descanse no lar.");
 }
 function startFloorIntent() {
-  dungeon = generateDungeon(S.floor);
-  player = { x: dungeon.start.x, y: dungeon.start.y, px: dungeon.start.x, py: dungeon.start.y };
-  enemyArts = []; // Fase 1A: encontros invisíveis, nada vagando no mapa
+  expedition = createExpedition();
+  const f = expedition.floors[0]; dungeon = f.dungeon; player = f.player;
+  S.floor = 1; resetDungeonCamera();
+  enemyArts = [];
   clearLog("dungeon");
-  dlog(`🗝️ Você e ${S.name} descem ao andar ${dungeon.floor}. Ache o portal, abra baús — sombras podem surgir a qualquer passo.`);
+  dlog(`🗝️ Cripta do Lume, andar 1/3. Objetivo: derrotar o Guardião no terceiro andar. A câmera mostra só o redor; explore para revelar o mapa.`);
   updateHud(); updateDungeonButton(); playDungeonTransition();
-  return { started: true, floor: dungeon.floor };
+  return { started: true, floor: 1 };
 }
 function startFloor() {
   return transact("start-floor", () => {
@@ -1004,18 +1014,23 @@ function enterDungeon() {
   return transact("enter-dungeon", () => {
     if (isSleeping(S)) { blockedBySleep(); return { entered: false }; }
     if (S.encounter?.pending || S.battleRun) return { entered: false, recover: true };
+    if (expedition?.status === "active" && dungeon) return { entered: true, resumed: true };
+    if (expedition?.status === "completed") {
+      const gate = canEnterFreshFloor(S); if (!gate.ok) { gateMessage(gate.reason); return { entered: false }; }
+      return startFloorIntent();
+    }
     // andar aberto com portal já resgatado: descer sem repetir bônus
-    if (dungeon && dungeon.portalClaimed) {
+    if (dungeon && dungeon.portalClaimed && !expedition) {
       const gate = canEnterFreshFloor(S);
       if (!gate.ok) { gateMessage(gate.reason); return { entered: false }; }
       return startFloorIntent();
     }
     if (dungeon) return { entered: true, resumed: true };
     const restored = restoreDungeonRun(S.dungeonRun);
-    if (restored && !restored.dungeon.portalClaimed) {
-      dungeon = restored.dungeon; player = restored.player;
+    if (restored && (restored.expedition?.status === "active" || !restored.dungeon.portalClaimed)) {
+      dungeon = restored.dungeon; player = restored.player; expedition = restored.expedition || null; resetDungeonCamera();
       enemyArts = [];
-      dlog(`🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
+      dlog(expedition ? `🗝️ De volta à Cripta do Lume, andar ${expedition.currentFloor}/3, do jeitinho que vocês deixaram.` : `🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
       updateHud(); updateDungeonButton(); playDungeonTransition();
       return { entered: true, resumed: true };
     }
@@ -1054,13 +1069,17 @@ function move(dx, dy) {
     const nx = player.x + dx, ny = player.y + dy;
     if (!isWalkable(dungeon, nx, ny)) return { moved: false }; // colisão: nada muda
     player.x = nx; player.y = ny; // movimento válido confirmado
+    discover(dungeon, nx, ny);
+    for (const r of (dungeon.rooms||[])) if (nx>=r.x&&nx<r.x+r.width&&ny>=r.y&&ny<r.y+r.height) r.visited=true;
     S.energy = clamp(S.energy - 0.35); S.hunger = clamp(S.hunger - 0.2);
     const chest = dungeon.chests.find(c => !c.opened && c.x === nx && c.y === ny);
     const portal = nx === dungeon.exit.x && ny === dungeon.exit.y;
+    const stairsBack = !!(expedition && expedition.currentFloor > 1 && nx === dungeon.start.x && ny === dungeon.start.y);
+    const room = (dungeon.rooms||[]).find(r=>r.cx===nx&&r.cy===ny);
+    const bossTile = !!(expedition && expedition.currentFloor===3 && room?.type==="boss" && expedition.boss.status!=="defeated");
     const region = regionTypeAt(dungeon, nx, ny);
-    // Proteção -> região segura -> pressão -> evento especial -> sorteio.
-    const step = stepEncounter(S.encounter, { region, special: !!(chest || portal) });
-    captured = { dx, dy, nx, ny, region, portal,
+    const step = stepEncounter(S.encounter, { region, special: !!(chest || portal || stairsBack || bossTile || room?.type==="rest" || room?.type==="mystery") });
+    captured = { dx, dy, nx, ny, region, portal, stairsBack, floorChange: null,
       pressure: S.encounter.pressure, protection: S.encounter.protection,
       chest: null, portalBonus: null, pending: null };
     if (chest) {
@@ -1072,6 +1091,61 @@ function move(dx, dy) {
       if (item) { S.inv[item] = (S.inv[item] || 0) + 1; dlog(`Baú! +${coins} moedas e ${ITEMS[item].name}.`); }
       else dlog(`Baú! +${coins} moedas.`);
       gainXp(5);
+    }
+    if (room?.type === "rest") {
+      if (!dungeon.events.restUsed) {
+        dungeon.events.restUsed = true; room.eventState.used = true;
+        const heal = Math.ceil(S.maxHp * 0.25);
+        S.hp = Math.min(S.maxHp, S.hp + heal); S.energy = clamp(S.energy + 20);
+        dlog(`Sala de descanso: +${heal} HP e +20 de energia. (Uma vez por expedição neste andar.)`);
+      } else dlog("A sala de descanso já foi usada.");
+    }
+    if (room?.type === "mystery") {
+      if (!dungeon.events.mysterySeen) {
+        dungeon.events.mysterySeen = true; room.eventState.seen = true;
+        dlog("Inscrição misteriosa: “O lume lembra quem desceu. O Guardião guarda a terceira porta.”");
+      } else dlog("A inscrição continua lá, sem nada novo.");
+    }
+    if (bossTile) {
+      expedition.boss.attempts++; expedition.boss.status = "fighting";
+      const pending = createGuardianPending(region);
+      captured.pending = pending; captured.pressure = 0;
+      // Estado final esperado da tentativa: retry reaplica exatamente
+      // isto (sem ++ de novo), mesmo após rollback do snapshot.
+      captured.guardianAttempt = { encounterId: pending.id,
+        attempts: expedition.boss.attempts, status: "fighting" };
+      render();
+      return { moved: true, encounter: true, pending };
+    }
+    if (stairsBack) {
+      captured.portal = false; captured.advanced = true;
+      const prev = expedition.currentFloor - 1;
+      captured.floorChange = prev;
+      saveFloorState(expedition, dungeon, player); // origem completa antes da troca
+      const f = ensureFloor(expedition, prev);
+      dungeon = f.dungeon; player = f.player; S.floor = prev; resetDungeonCamera();
+      // chega na saída do andar anterior; sair e voltar ao portal desce de novo
+      player.x = dungeon.exit.x; player.y = dungeon.exit.y; player.px = player.x; player.py = player.y;
+      discover(dungeon, player.x, player.y);
+      dlog(`🗝️ Vocês subiram de volta ao andar ${prev}/3. Baús, descanso e mapa descoberto continuam como deixaram.`);
+      toast(`Andar ${prev}/3`);
+      render();
+      return { moved: true, portal: false, advanced: true };
+    }
+    if (portal && expedition) {
+      captured.portal = false; captured.advanced = true; captured.floorChange = expedition.currentFloor + 1;
+      // saída para próximo andar (1->2, 2->3); andar anterior fica salvo
+      const next = expedition.currentFloor + 1;
+      if (next <= 3) {
+        saveFloorState(expedition, dungeon, player); // origem completa antes da troca
+        const f = ensureFloor(expedition, next);
+        dungeon = f.dungeon; player = f.player; S.floor = next; resetDungeonCamera();
+        discover(dungeon, player.x, player.y);
+        dlog(`🗝️ Andar ${next}/3 da Cripta do Lume.${next===3 ? " O Guardião espera na sala mais distante." : ""}`);
+        toast(`Andar ${next}/3`);
+      }
+      render();
+      return { moved: true, portal: false, advanced: true };
     }
     if (portal) {
       const bonus = claimPortal(dungeon); // uma vez só, mesmo se não puder descer
@@ -1113,7 +1187,8 @@ function move(dx, dy) {
       if (verifyPersistedEncounter(result.stored, pending)) startPendingBattle(pending);
       else {
         persistBlocked = { kind: "encounter", id: pending.id, pending,
-          dx, dy, region: pending.region };
+          dx, dy, region: pending.region,
+          guardianAttempt: captured?.guardianAttempt || null };
         toast("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
       }
     }
@@ -1146,9 +1221,23 @@ function createEncounterPending(region) {
   S.encounter.pressure = 0;
   return pending;
 }
+function createGuardianPending(region) {
+  const template = guardianTemplate(Math.random, !!S.inv.amuleto);
+  const pending = { id: `boss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`,
+    enemyId: template.enemyId, floor: 3, region, guardian: true,
+    returnPos: { x: player.x, y: player.y }, template };
+  S.encounter.pending = pending; S.encounter.pressure = 0;
+  return pending;
+}
 /* Retry controlado: reaplica a intenção capturada exatamente como foi
    sorteada — mesmo encontro/resolução, sem novo sorteio, sem outro
    id/inimigo e sem consumir movimento/proteção. */
+function applyGuardianAttempt(attempt) {
+  if (!attempt || !expedition?.boss) return;
+  // Idempotente: nunca incrementa; só eleva até o número capturado.
+  expedition.boss.attempts = Math.max(expedition.boss.attempts || 0, attempt.attempts || 0);
+  expedition.boss.status = "fighting";
+}
 function retryPersistBlocked() {
   if (!persistBlocked || !S) return Promise.resolve(false);
   const blocked = persistBlocked;
@@ -1185,7 +1274,16 @@ function retryPersistBlocked() {
           toast(`Andar concluído! +${o.portalBonus} moedas.`);
         }
       }
+      if (o.floorChange && expedition) {
+        saveFloorState(expedition, dungeon, player); // retry: origem antes da troca
+        const f = ensureFloor(expedition, o.floorChange);
+        dungeon = f.dungeon; player = f.player; S.floor = o.floorChange; resetDungeonCamera();
+        if (o.stairsBack) { player.x = dungeon.exit.x; player.y = dungeon.exit.y; player.px = player.x; player.py = player.y; }
+        discover(dungeon, player.x, player.y);
+      }
       if (o.pending) S.encounter.pending = clone(o.pending);
+      if (o.guardianAttempt?.encounterId === o.pending?.id)
+        applyGuardianAttempt(o.guardianAttempt);
       render();
       return { ready: true, portal: o.portal, pending: o.pending };
     }, { after: result => {
@@ -1211,14 +1309,47 @@ function retryPersistBlocked() {
   }
   if (blocked.kind === "encounter") {
     const { pending, dx = 0, dy = 0 } = blocked;
+    const guardianAttempt = blocked.guardianAttempt ||
+      (pending?.guardian && expedition?.boss
+        ? { encounterId: pending.id, attempts: expedition.boss.attempts, status: "fighting" }
+        : null);
     if (!pending) { persistBlocked = null; return Promise.resolve(false); }
-    if (verifyPersistedEncounter(readStored().parsed, pending)) {
-      persistBlocked = null;
-      startPendingBattle(pending);
-      return Promise.resolve(true);
+    const storedNow = readStored().parsed;
+    if (verifyPersistedEncounter(storedNow, pending)) {
+      const bossStored = storedNow?.dungeonRun?.boss;
+      const needsFix = guardianAttempt && bossStored &&
+        ((bossStored.attempts || 0) < guardianAttempt.attempts || bossStored.status !== "fighting");
+      if (!needsFix) {
+        persistBlocked = null;
+        startPendingBattle(pending);
+        return Promise.resolve(true);
+      }
+      // Pendente já persistido: adota o existente, corrige só boss
+      // (sem novo id/tentativa) e abre após confirmar a gravação.
+      return transact("retry-guardian-state", () => {
+        if (S.encounter?.pending?.id !== pending.id) return { ready: false, recover: true };
+        applyGuardianAttempt(guardianAttempt);
+        return { ready: true };
+      }, { after: result => {
+        if (result.ok && result.value?.ready &&
+            verifyPersistedEncounter(result.stored || readStored().parsed, pending)) {
+          persistBlocked = null;
+          startPendingBattle(pending);
+        } else if (result.value?.recover) {
+          persistBlocked = null;
+          recoverPendingEncounter();
+        } else if (!result.adopted) {
+          toast("Ainda não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
+          render();
+        }
+      } });
     }
     return transact("retry-encounter", () => {
-      if (S.encounter?.pending?.id === pending.id) return { ready: true };
+      if (S.encounter?.pending?.id === pending.id) {
+        if (guardianAttempt?.encounterId === pending.id)
+          applyGuardianAttempt(guardianAttempt);
+        return { ready: true };
+      }
       if (S.encounter?.pending || S.battleRun) return { ready: false, recover: true };
       if (!dungeon || !player) return { ready: false };
       // Reaplica o movimento capturado sobre o estado vigente.
@@ -1227,6 +1358,8 @@ function retryPersistBlocked() {
       S.energy = clamp(S.energy - 0.35); S.hunger = clamp(S.hunger - 0.2);
       S.encounter.pending = clone(pending);
       S.encounter.pressure = 0;
+      if (guardianAttempt?.encounterId === pending.id)
+        applyGuardianAttempt(guardianAttempt);
       render();
       return { ready: true };
     }, { after: result => {
@@ -1258,6 +1391,7 @@ function startPendingBattle(pending) {
     kind: { id: pending.enemyId, name: t.name, kind: t.kind, colors: t.colors } };
   switchTab("dungeon");
   return startBattle(foe, { ...clone(t), foe, encounterId: pending.id,
+    enemyId: pending.enemyId, guardian: !!(pending.guardian || t.guardian),
     returnPos: clone(pending.returnPos), shakeMine: 0, shakeFoe: 0, busy: false },
     { encounterTransition: true });
 }
@@ -1304,7 +1438,10 @@ function recoverPendingEncounter() {
   if (S.battleRun && S.battleRun.encounterId !== pendingId) return "deferred";
   if (!verifyPersistedEncounter(stored, pending)) {
     persistBlocked = { kind: "encounter", id: pendingId, pending: clone(pending),
-      dx: 0, dy: 0, region: pending.region };
+      dx: 0, dy: 0, region: pending.region,
+      guardianAttempt: pending.guardian && expedition?.boss
+        ? { encounterId: pendingId, attempts: expedition.boss.attempts, status: "fighting" }
+        : null };
     toast("Não foi possível salvar o encontro. Toque numa seta para tentar de novo.");
     return "blocked";
   }
@@ -1431,12 +1568,23 @@ function endBattle(result, captured = {}) {
       dlog(`Vitória sobre ${battle.name}! +${battle.coins} moedas, +${battle.xp} XP.`);
       if (captured.fruit === undefined) captured.fruit = Math.random() < 0.3;
       if (captured.fruit) { S.inv.fruta = (S.inv.fruta || 0) + 1; dlog("A sombra derrubou uma Fruta da Penumbra."); }
+      if (battle.guardian || battle.enemyId === "guardiao_cripta") {
+        const reward = claimCompletion(expedition);
+        if (reward) {
+          S.coins += reward.coins; gainXp(reward.xp);
+          S.inv[reward.item] = (S.inv[reward.item] || 0) + 1;
+          dlog(`Cripta do Lume concluída! Recompensa: +${reward.coins} moedas, +${reward.xp} XP e 1 Poção de Lume.`);
+          leaveMsg = "Você derrotou o Guardião e concluiu a Cripta do Lume!";
+        }
+      }
       if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
     } else if (result === "flee") {
+      if ((battle.guardian || battle.enemyId === "guardiao_cripta") && expedition) expedition.boss.status = "pending";
       dlog(`🏃 Vocês recuaram do ${battle.name}.`);
       if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
       else returnToFloorStart(dungeon, player);
     } else if (result === "lose") {
+      if ((battle.guardian || battle.enemyId === "guardiao_cripta") && expedition) expedition.boss.status = "pending";
       returnToFloorStart(dungeon, player); // derrota: fluxo existente preservado
       S.hp = Math.max(1, Math.ceil(S.maxHp * 0.25)); S.happy = clamp(S.happy - 15);
       const lost = Math.min(S.coins, 20); S.coins -= lost;
@@ -2004,6 +2152,7 @@ if (S) {
   const restored = restoreDungeonRun(S.dungeonRun);
   if (restored) {
     dungeon = restored.dungeon; player = restored.player;
+    expedition = restored.expedition || null;
     enemyArts = [];
   }
   showGame(false);
@@ -2028,7 +2177,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=38", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=39", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

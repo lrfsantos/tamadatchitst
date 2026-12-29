@@ -121,3 +121,13 @@ rodando sem build e offline.
 Todos os direitos reservados ao autor do repositório, salvo indicação contrária em
 arquivo `LICENSE`. Jogar é grátis; reutilizar código/arte comercialmente, só com
 autorização escrita do autor.
+
+## Fase 1B (v39, teste): câmera, névoa e Cripta do Lume
+- Câmera aproximada 9×7 tiles acompanhando o jogador, limitada às bordas.
+- Névoa de guerra: desconhecido oculto, descoberto escurecido, visível com
+  linha de visão bloqueada por paredes; descoberta persiste no save.
+- Primeira masmorra finita, **Cripta do Lume**: 3 andares, salas de tesouro,
+  descanso (25% HP + 20 energia, uma vez), misteriosa (andar 2) e Guardião
+  no andar 3. Conclusão: 80 moedas, 50 XP e 1 Poção de Lume, uma vez.
+- Encontros aleatórios da Fase 1A preservados; regiões segura/perigosa ativas.
+- Novo módulo `js/expedition.js` (mundo lógico/câmera/visibilidade/geração).
