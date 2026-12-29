@@ -1,4 +1,16 @@
-# Umbra Pals v39 — evidências para reauditoria (pós-reauditoria, 3ª correção — G3 retry do Guardião)
+# Umbra Pals v39 — evidências para reauditoria (4ª correção — instabilidade E5/E2)
+
+## Correção honesta sobre a rodada anterior
+A auditora tem razão: na rodada anterior, a 2ª das 3 execuções de `integration-tabs.mjs` FALHOU em E5 (`B não sobrescreve ao adotar`), e o relatório afirmou incorretamente "3 execuções verdes". A saída integral mostrava a falha. Erro de leitura do executor, registrado aqui.
+
+## Investigação e causa raiz (reproduzida)
+Reproduzi a falha localmente (1 em ~4-10 execuções, também em E2 com a mesma asserção). Causa: premissa do teste, não defeito do produto. Em E2/E5, A ataca duas vezes um inimigo de 26 HP; dano com crítico chega a ~17 por golpe, então dois críticos matam o inimigo. A ainda não resolveu (timer não disparado), B adota o estado com inimigo morto e resolve a vitória legitimamente ao adotar (`startBattle` -> `endBattle("win")`, exactly-once), gravando uma revisão. Ou seja: a gravação de B é a resolução correta, não sobrescrita de estado velho. A asserção "adotar não grava" só vale se o inimigo sobreviver aos dois ataques.
+Correção em `tests/integration-tabs.mjs`: E2 e E5 usam `foeHp: 60` (sobrevive a dois críticos com folga) e o seed ajusta `maxHp` ao `foeHp`. Nenhuma asserção enfraquecida; nenhum código de produção alterado nesta rodada.
+
+## Resultados desta rodada (saída integral ao final)
+Suíte completa verde: smoke, fase0, test-baseline, fase1a, fase1a-e2, fase1a-persistencia, integration-battle, fase1b (200 sementes). `integration-tabs`: 10 execuções consecutivas verdes (exit 0 em todas) + 20 execuções extras sem falha.
+
+---
 
 Base: `lrfsantos/tamadatchitst` main v38 `0528075c403603cd93b90d62d6545182207af8ff` (confirmada por clone nesta rodada; main continua nela).
 v39 continua LOCAL, sem commit na main, sem publicação, principal intocado. Esta branch `auditoria-v39` contém só evidências sobre a base v38.
@@ -35,12 +47,12 @@ Correções da rodada anterior mantidas: render só do viewport, névoa com cach
  tests/fase1a.mjs              |   4 +-
  tests/fase1b.mjs              | 144 ++++++++++++++
  tests/integration-battle.mjs  |   2 +-
- tests/integration-tabs.mjs    | 361 +++++++++++++++++++++++++++++++++++++++++-
+ tests/integration-tabs.mjs    | 370 +++++++++++++++++++++++++++++++++++++++++-
  tests/test-baseline.mjs       |   8 +-
- 17 files changed, 1028 insertions(+), 74 deletions(-)
+ 17 files changed, 1034 insertions(+), 77 deletions(-)
 ```
 Novos: `js/expedition.js`, `tests/fase1b.mjs`, `RELATORIO-FASE1B-2.5D.md` (conteúdo integral no patch).
-Diff completo: `AUDITORIA-V39-DIFF-v38-v39.patch` nesta branch (1575 linhas, SHA-256 a7b1324d0bc38343ed3dbccf83ad92cfe67dd24111f736dc75308f70e1e91370), verificado com `git apply` sobre clone limpo da v38, reproduzindo byte a byte os 17 arquivos da v39 local.
+Diff completo: `AUDITORIA-V39-DIFF-v38-v39.patch` nesta branch (1607 linhas, SHA-256 6da888b8d656cb3d89aef0c365fbeaf31fdaf8a9362974083f52219a71a053f2), verificado com `git apply` sobre clone limpo da v38, reproduzindo byte a byte os 17 arquivos da v39 local.
 
 ## Save e compatibilidade
 Chave `umbra-pals-test-save-v1` inalterada. Expedição schemaVersion 2 em `S.dungeonRun`; save legado `{dungeon,player}` continua legível (`restoreDungeonRun`). Toda mutação via `transact()` existente.
@@ -285,4 +297,284 @@ H2 retry transição falha de gravação -> origem exata
 G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
 INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
 exit=0
+```
+
+### integration-tabs execução 1/10 (exit 0)
+```
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=19
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zmor-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zmph-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
+G2 guardião entrada real fuga/derrota/retry/vitória
+H2 ciclo andares 1-2-1-2-3-2-3 posição exata
+H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
+```
+
+### integration-tabs execução 2/10 (exit 0)
+```
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=20
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96znih-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96znj8-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
+G2 guardião entrada real fuga/derrota/retry/vitória
+H2 ciclo andares 1-2-1-2-3-2-3 posição exata
+H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
+```
+
+### integration-tabs execução 3/10 (exit 0)
+```
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=18
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zocy-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zodq-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
+G2 guardião entrada real fuga/derrota/retry/vitória
+H2 ciclo andares 1-2-1-2-3-2-3 posição exata
+H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
+```
+
+### integration-tabs execução 4/10 (exit 0)
+```
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=17
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->36
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zp6e-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zp76-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
+G2 guardião entrada real fuga/derrota/retry/vitória
+H2 ciclo andares 1-2-1-2-3-2-3 posição exata
+H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
+```
+
+### integration-tabs execução 5/10 (exit 0)
+```
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=20
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zq07-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zq0y-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
+G2 guardião entrada real fuga/derrota/retry/vitória
+H2 ciclo andares 1-2-1-2-3-2-3 posição exata
+H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
+```
+
+### integration-tabs execução 6/10 (exit 0)
+```
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=18
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zqtg-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zqu7-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
+G2 guardião entrada real fuga/derrota/retry/vitória
+H2 ciclo andares 1-2-1-2-3-2-3 posição exata
+H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
+```
+
+### integration-tabs execução 7/10 (exit 0)
+```
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=18
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zrmz-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zrnq-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
+G2 guardião entrada real fuga/derrota/retry/vitória
+H2 ciclo andares 1-2-1-2-3-2-3 posição exata
+H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
+```
+
+### integration-tabs execução 8/10 (exit 0)
+```
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=20
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->33
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zsg5-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zsgx-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
+G2 guardião entrada real fuga/derrota/retry/vitória
+H2 ciclo andares 1-2-1-2-3-2-3 posição exata
+H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
+```
+
+### integration-tabs execução 9/10 (exit 0)
+```
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=18
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zt8y-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zt9r-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
+G2 guardião entrada real fuga/derrota/retry/vitória
+H2 ciclo andares 1-2-1-2-3-2-3 posição exata
+H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
+```
+
+### integration-tabs execução 10/10 (exit 0)
+```
+E1 adoção sem recursão OK saves A=3 B=0 eventos A=0 B=1 rev=3 eventos=1 foeHp=19
+E2 ação após adoção OK saves A=4 B=1 eventos A=1 B=2 rev=5 sincroniza A->B e B->A
+E3 resposta única OK saves A=4 B=0 eventos A=0 B=0 rev=4 HP 42->39
+E4 vitória fatal OK saves A=0 B=1 eventos A=0 B=1 rev=4 wins=1 coins=112
+E5 aba antiga OK saves A=5 B=0 eventos A=0 B=3 rev=5 rev estável=5
+E6 log espelhado OK saves A=3 B=1 eventos A=1 B=1 rev=4 linhas=3
+E7 resolução duplicada vitória OK saves A=2 B=1 eventos A=1 B=1 rev=3 wins=1 coins=112 proteção=4
+E8 resolução duplicada derrota OK saves A=3 B=1 eventos A=1 B=2 rev=4 hp=11 coins=80 proteção=4
+F encontro por movimento A OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zu31-0cyk5rcy modal nas duas
+F encontro por movimento B OK saves A=1 B=1 eventos A=1 B=1 rev=2 id=enc-my96zu3t-0cyk5rcy modal nas duas
+F3 recuperação dupla OK saves A=0 B=1 eventos A=1 B=0 rev=1 modal nas duas
+F4 aba atrasada OK saves A=2 B=0 eventos A=0 B=2 rev=2 convergiu
+F5 segundo plano OK saves A=1 B=1 eventos A=1 B=1 rev=2 modal ao voltar
+F6 reload OK saves A=0 B=0 eventos A=1 B=0 rev=1 modal nas duas
+F7 resolução dupla OK saves A=1 B=2 eventos A=2 B=1 rev=3 wins=1 coins=112 modal fechado nas duas
+F8 deferred txBusy OK saves A=0 B=1 eventos A=1 B=0 rev=1 deferred -> adoção pós-fila, modal nas duas
+F9 resolução remota OK saves A=2 B=1 eventos A=1 B=0 rev=3 resolved, sem ressuscitar
+G guardião real template/reload/vitória/conclusão única
+H escada volta 2->1 pela inicial, 1->2 pelo portal
+G2 guardião entrada real fuga/derrota/retry/vitória
+H2 ciclo andares 1-2-1-2-3-2-3 posição exata
+H2 retry transição falha de gravação -> origem exata
+G3 retry guardião falha gravação/idempotente/reload/fuga/derrota/vitória
+INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b
 ```
