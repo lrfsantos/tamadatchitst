@@ -142,11 +142,34 @@ export function bossProgressOf(state) {
       (Array.isArray(state.roster) && state.roster.some(m => m?.lineId === "vigia_linhagem")));
     p = { firstVictoryClaimed: evidence, firstVictoryAt: null,
           victories: evidence ? 1 : 0, resolvedEncounterIds: [],
+          resolvedEncounters: {},
           migratedFromLegacy: true, migrationEvidence: evidence };
     state.bossProgress[GUARDIAN_ID] = p;
   }
   p.firstVictoryClaimed = !!p.firstVictoryClaimed;
   p.victories = Number.isFinite(p.victories) ? Math.max(0, Math.floor(p.victories)) : 0;
+  // V45.1: registro PERMANENTE de resoluções do chefe (sem janela
+  // móvel): ids nunca são descartados; resolvedEncounters guarda o
+  // resultado por encounterId p/ retry estável. Migração: ids antigos
+  // da lista (<=50) e lastBossReward entram no registro; resultados
+  // desconhecidos de ids migrados ficam marcados, nunca re-concedidos.
   if (!Array.isArray(p.resolvedEncounterIds)) p.resolvedEncounterIds = [];
+  if (!p.resolvedEncounters || typeof p.resolvedEncounters !== "object" ||
+      Array.isArray(p.resolvedEncounters)) p.resolvedEncounters = {};
+  const seen = new Set();
+  p.resolvedEncounterIds = p.resolvedEncounterIds.filter(id =>
+    typeof id === "string" && id && !seen.has(id) && seen.add(id));
+  for (const id of Object.keys(p.resolvedEncounters))
+    if (!seen.has(id)) { seen.add(id); p.resolvedEncounterIds.push(id); }
+  const last = state.lastBossReward;
+  if (last?.encounterId && !seen.has(last.encounterId)) {
+    p.resolvedEncounterIds.push(last.encounterId); seen.add(last.encounterId);
+  }
+  if (last?.encounterId && last.result &&
+      !p.resolvedEncounters[last.encounterId])
+    p.resolvedEncounters[last.encounterId] = last.result;
+  for (const id of p.resolvedEncounterIds)
+    if (!p.resolvedEncounters[id])
+      p.resolvedEncounters[id] = { encounterId: id, migrated: true };
   return p;
 }

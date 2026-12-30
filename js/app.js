@@ -1860,6 +1860,12 @@ function endBattle(result, captured = {}) {
       // adota o fim, fecha o modal local, sem recompensa duplicada.
       return { resolved: false, already: true };
     }
+    // V45.1: encontro do chefe já resolvido (mesmo antigo, fora do
+    // lastResolvedId) nunca reprocessa: sem XP/ouro/itens/pedra/wins.
+    if (result === "win" && encounterId &&
+        (battle.guardian || battle.enemyId === "guardiao_cripta") &&
+        bossProgressOf(S).resolvedEncounterIds.includes(encounterId))
+      return { resolved: false, already: true };
     const returnPos = battle.returnPos ||
       (S.encounter.pending && S.encounter.pending.returnPos) || null;
     if (!claimEncounterResolution(S.encounter, encounterId))

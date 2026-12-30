@@ -644,6 +644,9 @@ assert.equal(readSave().battleRun?.bossState, "RAGE_ACTIVE", "G: transformação
   assert.equal(s.dungeonRun.status, "completed", "G: expedição concluída");
   assert.equal(s.dungeonRun.rewards.completionClaimed, true, "G: recompensa reivindicada");
   assert.equal(s.coins, 100 + 210, "G: primeira vitória 10x referência (21) uma vez");
+  // V45.1 XP integrado persistido: nível1/xp0 +260 -> nível3/xp90
+  // (xpNeed 70+100 consumidos), sem XP de conclusão duplicado.
+  assert.deepEqual([s.level, s.xp], [3, 90], "G: +260 XP efetivos no save");
   assert.equal(s.bossProgress.guardiao_cripta.victories, 1, "G: primeira vitória persistida");
   assert.equal(s.inv.pocao, 3, "G: poção garantida da tabela do chefe");
   assert.equal(s.wins, 1, "G: uma vitória");
@@ -653,6 +656,46 @@ assert.equal(readSave().battleRun?.bossState, "RAGE_ACTIVE", "G: transformação
   for (let i = 0; i < 6; i++) { pump(); await settleAll(A, B); }
   assert.equal(modalOf(B).classList.contains("hidden"), true, "G: modal fechado");
   console.log("G guardião real", "template/reload/vitória/conclusão única");
+  lockManager.async = false;
+}
+
+// G4 — V45.1: vitória posterior integrada = +78 XP/+63 ouro persistidos
+{
+  lockManager.async = true;
+  seed({ coins: 100 }); instances = {}; queue = [];
+  const exp = createExpedition(43, 1000); ensureFloor(exp, 2); ensureFloor(exp, 3);
+  const f3 = exp.floors.find(f=>f.floor===3);
+  f3.player = { x:f3.dungeon.exit.x, y:f3.dungeon.exit.y, px:f3.dungeon.exit.x, py:f3.dungeon.exit.y };
+  exp.boss = { status:"fighting", attempts:1 };
+  const template = guardianTemplate(()=>0);
+  const save = JSON.parse(store.get(SAVE_KEY));
+  save.atk = 999; save.floor = 3; save.level = 5; save.xp = 10;
+  save.bossProgress = { guardiao_cripta: { firstVictoryClaimed: true,
+    firstVictoryAt: 1, victories: 1, resolvedEncounterIds: ["boss-g"],
+    resolvedEncounters: { "boss-g": { encounterId: "boss-g", xp: 260, coins: 210 } } } };
+  save.dungeonRun = exp; save.battleRun = null;
+  save.encounter = { pressure:0, protection:0, lastResolvedId:null,
+    pending:{ id:"boss-g4", enemyId:template.enemyId, floor:3, region:"dangerous",
+      returnPos:{x:f3.dungeon.exit.x,y:f3.dungeon.exit.y}, guardian:true, template } };
+  store.set(SAVE_KEY, JSON.stringify(save));
+  const A = await boot("A"); const B = await boot("B"); await settleAll(A, B);
+  activate(B, () => B.battleBtns.attack.click()); // Normal
+  await settleAll(A, B); for (let i=0;i<6;i++){pump(); await settleAll(A,B);}
+  assert.equal(readSave().battleRun?.bossState, "RAGE_ACTIVE", "G4: Rage obrigatório");
+  assert.deepEqual([readSave().level, readSave().xp, readSave().coins], [5, 10, 100],
+    "G4: Normal/transformação sem recompensa");
+  const realRandom = Math.random; Math.random = () => 0.99;
+  activate(B, () => B.battleBtns.attack.click()); // Rage
+  await settleAll(A, B); Math.random = realRandom;
+  for (let i = 0; i < 6; i++) { pump(); await settleAll(A, B); }
+  const s = readSave();
+  assert.deepEqual([s.level, s.xp], [5, 88], "G4: +78 XP efetivos no save");
+  assert.equal(s.coins, 100 + 63, "G4: +63 ouro (3x) uma vez, duas abas");
+  assert.equal(s.bossProgress.guardiao_cripta.victories, 2);
+  assert.deepEqual(s.bossProgress.guardiao_cripta.resolvedEncounterIds,
+    ["boss-g", "boss-g4"], "G4: registro permanente preserva id antigo");
+  assert.equal(s.wins, 1, "G4: uma vitória nesta expedição");
+  console.log("G4 vitória posterior", "+78 XP/+63 ouro persistidos, sem duplicar");
   lockManager.async = false;
 }
 // H — escada de volta: andar 2 -> 1 pela sala inicial, e descer de novo pelo portal
@@ -1115,5 +1158,5 @@ assert.equal(readSave().battleRun?.bossState, "RAGE_ACTIVE", "G: transformação
   lockManager.async=false;
 }
 
-console.log("INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2/I/J fase1b");
+console.log("INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/G4/H/H2/I/J fase1b");
 rmSync(tmp, { recursive: true, force: true });

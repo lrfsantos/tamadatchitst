@@ -109,9 +109,12 @@ export function resolveBossRewards(state, battle, rolls = {}, { forceStone = fal
   const encounterId = battle.encounterId;
   if (!encounterId) return { resolved: false, reason: "no-encounter" };
   const progress = bossProgressOf(state);
-  if (state.lastBossReward?.encounterId === encounterId ||
-      progress.resolvedEncounterIds.includes(encounterId))
-    return { resolved: false, repeated: true, result: state.lastBossReward?.result || null };
+  if (progress.resolvedEncounterIds.includes(encounterId) ||
+      progress.resolvedEncounters[encounterId] ||
+      state.lastBossReward?.encounterId === encounterId)
+    return { resolved: false, repeated: true,
+      result: progress.resolvedEncounters[encounterId] ||
+        state.lastBossReward?.result || null };
   if (bossStateOf(battle) !== "FINAL_DEFEATED")
     return { resolved: false, reason: "not-final" }; // Normal nunca recompensa
   const reference = getGuardianDungeonRewardReference();
@@ -136,10 +139,13 @@ export function resolveBossRewards(state, battle, rolls = {}, { forceStone = fal
   progress.firstVictoryClaimed = true;
   if (firstVictory) progress.firstVictoryAt = now;
   progress.victories += 1;
-  progress.resolvedEncounterIds = [...progress.resolvedEncounterIds, encounterId].slice(-50);
   battle.bossState = "REWARD_RESOLVED";
   const result = { encounterId, coins, xp, items, stone, stoneRoll,
     firstVictory, multiplier, reference, victories: progress.victories };
+  // V45.1: idempotência permanente — sem slice/janela móvel; o id e o
+  // resultado ficam no registro durável na mesma escrita das recompensas.
+  progress.resolvedEncounterIds.push(encounterId);
+  progress.resolvedEncounters[encounterId] = result;
   state.lastBossReward = { encounterId, result };
   state.lastStoneDrop = { encounterId, dropped: stone }; // compat. v42
   return { resolved: true, result };
