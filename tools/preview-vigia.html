@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia — Vigia do Santuário (teste)</title>
+<style>
+  body { margin: 0; background: #0d0b1a; color: #eee; font-family: system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  canvas { width: 100%; background: #17142c; border-radius: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  select, button { font-size: 16px; padding: 10px 14px; border-radius: 10px; border: 0; }
+  button { background: #3a2f73; color: #fff; }
+  p { color: #b9b0d9; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Vigia do Santuário — prévia de animações</h1>
+  <p>Ferramenta de teste isolada. Não altera save nem regras do jogo.
+     A transformação aqui é só apresentação: o gatilho de combate do
+     Rage Mode ainda será definido pelo diretor/auditoria.</p>
+  <canvas id="cv" width="720" height="440"></canvas>
+  <div class="row">
+    <select id="anim" aria-label="Animação"></select>
+    <button id="transform" type="button">Transformação Normal → Rage</button>
+    <button id="battle" type="button">Simular batalha (ataque/dor)</button>
+  </div>
+  <p id="info" aria-live="polite"></p>
+</main>
+<script type="module">
+import { VIGIA_DEFS, createVigiaAnimator, ensureVigiaSprites } from "../js/vigia.js?v=41";
+
+const cv = document.querySelector("#cv");
+const ctx = cv.getContext("2d");
+const sel = document.querySelector("#anim");
+const info = document.querySelector("#info");
+const animator = createVigiaAnimator();
+let form = "normal";
+
+for (const name of Object.keys(VIGIA_DEFS)) {
+  const o = document.createElement("option");
+  o.value = name; o.textContent = name;
+  sel.appendChild(o);
+}
+sel.value = "normal:idle";
+
+async function play(name) {
+  const need = name.startsWith("rage:") ? "rage"
+    : name === "transformacao" ? "transformacao" : "normal";
+  info.textContent = `Carregando ${need}…`;
+  await ensureVigiaSprites(need);
+  if (name.startsWith("rage:")) form = "rage";
+  if (name.startsWith("normal:")) form = "normal";
+  animator.play(name, { now: performance.now(), force: true });
+  const d = VIGIA_DEFS[name];
+  info.textContent = `${name}: ${d.frames.length} quadros, ${d.fps} fps, ${d.loop ? "loop" : "uma vez"}`;
+}
+sel.addEventListener("change", () => play(sel.value));
+document.querySelector("#transform").addEventListener("click", async () => {
+  await Promise.all([ensureVigiaSprites("transformacao"), ensureVigiaSprites("rage")]);
+  animator.play("transformacao", {
+    now: performance.now(), force: true,
+    onEnd: () => { form = "rage"; sel.value = "rage:idle_breathing_three_quarter"; play(sel.value); },
+  });
+  info.textContent = "Transformação: 10 quadros, termina em Rage Mode.";
+});
+document.querySelector("#battle").addEventListener("click", async () => {
+  const seq = form === "rage"
+    ? ["rage:combat_attack_combo", "rage:hit_reaction", "rage:idle_breathing_three_quarter"]
+    : ["normal:attack", "normal:hurt", "normal:idle"];
+  for (const name of seq) {
+    await play(name);
+    await new Promise(r => setTimeout(r, 900));
+  }
+});
+
+function frame(now) {
+  ctx.fillStyle = "#17142c"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "#241d45"; ctx.fillRect(0, cv.height * 0.82, cv.width, cv.height * 0.18);
+  animator.draw(ctx, cv.width / 2, cv.height * 0.92, cv.height * 0.78, { now });
+  requestAnimationFrame(frame);
+}
+play(sel.value);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

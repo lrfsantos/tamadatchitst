@@ -215,8 +215,9 @@ export function serializeBattle(battle, dungeon) {
   if (foeIndex < 0 && !battle.encounterId && !battle.enemyId) return null;
   const { name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId,
           encounterId = null, returnPos = null, guardian = false } = battle;
+  const form = battle.form === "rage" ? "rage" : "normal";
   const phase = BATTLE_PHASES.includes(battle.phase) ? battle.phase : "player";
-  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase, encounterId, returnPos, guardian }));
+  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase, encounterId, returnPos, guardian, form }));
 }
 export function restoreBattle(saved, dungeon) {
   if (!saved || typeof saved !== "object" || !dungeon) return null;
@@ -239,6 +240,7 @@ export function restoreBattle(saved, dungeon) {
   // inimiga pendente, retoma travada até ela ser executada uma vez.
   const phase = BATTLE_PHASES.includes(saved.phase) ? saved.phase : "player";
   return { ...saved, foe, returnPos, encounterId: saved.encounterId || null,
+           form: saved.form === "rage" ? "rage" : "normal",
            shakeMine: 0, shakeFoe: 0, phase, busy: phase !== "player" };
 }
 
@@ -365,7 +367,7 @@ export function claimEncounterResolution(enc, encounterId) {
 export function applyItemUse(state, itemId) {
   const item = ITEMS[itemId];
   if (!item || !(state.inv && state.inv[itemId] > 0)) return { ok: false, reason: "missing" };
-  if (item.use === "toy" || item.use === "charm") return { ok: false, reason: "permanent" };
+  if (item.use === "toy" || item.use === "charm" || item.use === "key" || item.keyItem) return { ok: false, reason: "permanent" };
   if (item.use === "heal" && state.hp >= state.maxHp) return { ok: false, reason: "full-hp" };
   if (item.use === "energy" && state.energy >= 100) return { ok: false, reason: "full-energy" };
   if (item.use === "food" && state.hunger >= 100) return { ok: false, reason: "full-hunger" };
@@ -380,4 +382,15 @@ export function applyItemUse(state, itemId) {
     state.hp = Math.min(state.maxHp, state.hp + 4);
   }
   return { ok: true, itemId };
+}
+
+/* ---------- item-chave único (gema do Vigia) ---------- */
+// Concede no máximo 1, para sempre: reentrada, reload, repetição de
+// evento ou nova expedição nunca duplicam. Retorna true só na concessão.
+export function grantKeyItemOnce(state, itemId) {
+  if (!state || !itemId) return false;
+  if (!state.inv || typeof state.inv !== "object") state.inv = {};
+  if ((state.inv[itemId] || 0) > 0) return false;
+  state.inv[itemId] = 1;
+  return true;
 }

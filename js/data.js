@@ -56,6 +56,10 @@ export const ITEMS = {
   elixir:  { icon: "⚡", name: "Elixir de Vigor", price: 35, desc: "Energia cheia na hora.", use: "energy" },
   novelo:  { icon: "🧶", name: "Novelo Infinito", price: 50, desc: "Brinquedo permanente: brincar rende mais felicidade e vínculo.", use: "toy" },
   amuleto: { icon: "🧿", name: "Amuleto do Explorador", price: 120, desc: "Permanente: +25% de moedas nas masmorras.", use: "charm" },
+  // Item-chave único da vitória sobre o Vigia do Santuário. Nome,
+  // aparência e uso definitivos serão definidos pelo diretor; não é
+  // vendável nem consumível e nunca aparece na loja.
+  gema_santuario: { icon: "◆", name: "Gema especial do Santuário", price: 0, desc: "Item-chave único obtido ao derrotar o Vigia do Santuário. Nome, aparência e uso serão definidos depois.", use: "key", keyItem: true },
 };
 
 export const PREMIUM = [

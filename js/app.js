@@ -1,8 +1,8 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=40";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=40";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=40";
-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=40";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=41";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=41";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=41";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=41";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -11,7 +11,12 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=40";
+  grantKeyItemOnce,
+} from "./rules.js?v=41";
+import {
+  VIGIA_NAME, createVigiaAnimator, ensureVigiaSprites, vigiaSpriteSource,
+  vigiaBattleAnim, vigiaIdleAnim,
+} from "./vigia.js?v=41";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -35,6 +40,10 @@ function activeBattleFx(side) {
   return fx && performance.now() < fx.until ? fx : null;
 }
 let pose = null, poseUntil = 0;
+const vigiaBattleAnimator = createVigiaAnimator();
+let vigiaTransforming = false;   // apresentação: bloqueia ações da batalha
+let vigiaDefeatUntil = 0;        // dissolução antes de resolver a vitória
+const isVigiaBattle = () => !!(battle && (battle.guardian || battle.enemyId === "guardiao_cripta"));
 let particles = [];
 let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null, expedition = null;
 // Navegação v40: confirmação explícita de portal/escada + anti-redisparo.
@@ -630,9 +639,9 @@ function renderNow() {
   const inv = Object.entries(S.inv).filter(([, q]) => q > 0);
   $("#inventory").innerHTML = inv.length
     ? inv.map(([id, q]) => {
-        const permanent = ITEMS[id].use === "toy" || ITEMS[id].use === "charm";
+        const permanent = ITEMS[id].use === "toy" || ITEMS[id].use === "charm" || ITEMS[id].keyItem;
         return `<li><span>${itemIco(id)} ${ITEMS[id].name} <b>×${q}</b></span>` +
-          (permanent ? `<span class="chip">Permanente</span>`
+          (ITEMS[id].keyItem ? `<span class="chip">Item-chave</span>` : permanent ? `<span class="chip">Permanente</span>`
                      : `<button class="btn" data-use="${id}">Usar</button>`) + `</li>`;
       }).join("")
     : `<li><span>Mochila vazia — passe na lojinha.</span></li>`;
@@ -671,7 +680,7 @@ function renderArtGallery() {
     .join("");
 }
 function renderShop() {
-  $("#shop-list").innerHTML = Object.entries(ITEMS).map(([id, it]) => {
+  $("#shop-list").innerHTML = Object.entries(ITEMS).filter(([, it]) => !it.keyItem).map(([id, it]) => {
     const owned = S.inv[id] || 0;
     const permanent = it.use === "toy" || it.use === "charm";
     return `<article class="shop-item">
@@ -888,11 +897,19 @@ function showEncounterTransition(name, enemyId) {
   const el = $("#encounter-transition");
   if (!el) return;
   const img = $("#encounter-foe-img");
-  const src = iconUri(angleKey(CHAR_BY_ENEMY[enemyId], "frente34")) ||
-    iconUri(OW_BY_ENEMY[enemyId]) || "";
+  const isVigia = enemyId === "guardiao_cripta";
+  let src = isVigia
+    ? vigiaSpriteSource("normal/poses/neutral_standing") || ""
+    : iconUri(angleKey(CHAR_BY_ENEMY[enemyId], "frente34")) ||
+      iconUri(OW_BY_ENEMY[enemyId]) || "";
   if (img) { img.src = src; img.style.display = src ? "" : "none"; }
+  if (isVigia && !src) ensureVigiaSprites("normal").then(() => {
+    const late = vigiaSpriteSource("normal/poses/neutral_standing");
+    if (img && late && encounterFxActive) { img.src = late; img.style.display = ""; }
+  });
   const text = $("#encounter-text");
-  if (text) text.textContent = `Um ${name} selvagem bloqueia o caminho!`;
+  if (text) text.textContent = isVigia
+    ? `${VIGIA_NAME} desperta!` : `Um ${name} selvagem bloqueia o caminho!`;
   encounterFxActive = true;
   el.classList.remove("hidden", "show");
   void el.offsetWidth; // reinicia a animação a cada encontro
@@ -947,7 +964,7 @@ function showEvolution(evo) {
 function updateDungeonButtonNow() {
   const btn = $("#enter-dungeon");
   if (!btn || !S) return;
-  let label, gateFloor = S.floor, gateText = "Cripta do Lume: 3 andares. Derrote o Guardião.";
+  let label, gateFloor = S.floor, gateText = "Cripta do Lume: 3 andares. Derrote o Vigia do Santuário.";
   if (expedition?.status === "completed") {
     label = "Nova expedição: Cripta do Lume"; btn.disabled = false;
     gateFloor = 3; gateText = "Cripta concluída. Comece uma nova expedição quando quiser.";
@@ -1002,7 +1019,7 @@ function startFloorIntent() {
   S.floor = 1; resetDungeonCamera();
   enemyArts = [];
   clearLog("dungeon");
-  dlog(`🗝️ Cripta do Lume, andar 1/3. Objetivo: derrotar o Guardião no terceiro andar. A câmera mostra só o redor; explore para revelar o mapa.`);
+  dlog(`🗝️ Cripta do Lume, andar 1/3. Objetivo: derrotar o Vigia do Santuário no terceiro andar. A câmera mostra só o redor; explore para revelar o mapa.`);
   updateHud(); updateDungeonButton(); playDungeonTransition();
   return { started: true, floor: 1 };
 }
@@ -1205,7 +1222,7 @@ function move(dx, dy, opts = {}) {
     if (room?.type === "mystery") {
       if (!dungeon.events.mysterySeen) {
         dungeon.events.mysterySeen = true; room.eventState.seen = true;
-        dlog("Inscrição misteriosa: “O lume lembra quem desceu. O Guardião guarda a terceira porta.”");
+        dlog("Inscrição misteriosa: “O lume lembra quem desceu. O Vigia guarda o Santuário Esquecido.”");
       } else dlog("A inscrição continua lá, sem nada novo.");
     }
     if (bossTile) {
@@ -1243,7 +1260,7 @@ function move(dx, dy, opts = {}) {
         const f = ensureFloor(expedition, next);
         dungeon = f.dungeon; player = f.player; S.floor = next; resetDungeonCamera();
         discover(dungeon, player.x, player.y);
-        dlog(`🗝️ Andar ${next}/3 da Cripta do Lume.${next===3 ? " O Guardião espera na sala mais distante." : ""}`);
+        dlog(`🗝️ Andar ${next}/3 da Cripta do Lume.${next===3 ? " O Vigia do Santuário espera na sala mais distante." : ""}`);
         toast(`Andar ${next}/3`);
       }
       render();
@@ -1561,7 +1578,9 @@ function recoverPendingEncounter() {
 function presentBattleUi(encounterTransition) {
   uiEffect(() => {
     if (!battle) return;
-    $("#battle-title").textContent = `Um ${battle.name} selvagem bloqueia o caminho!`;
+    $("#battle-title").textContent = isVigiaBattle()
+      ? `${VIGIA_NAME} protege o Santuário Esquecido!`
+      : `Um ${battle.name} selvagem bloqueia o caminho!`;
     $("#battle-modal").classList.remove("hidden");
     renderLogNow("battle");
     if (encounterTransition) showEncounterTransition(battle.name, battle.enemyId);
@@ -1600,6 +1619,13 @@ function startBattle(foe, saved = null, opts = {}) {
     }
     battle.encounterId = battle.encounterId || foe.encounterId || null;
     battle.returnPos = battle.returnPos || foe.returnPos || null;
+    if (battle.guardian || battle.enemyId === "guardiao_cripta") {
+      battle.guardian = true;
+      battle.name = VIGIA_NAME; battle.kind = "vigia";
+      battle.form = battle.form === "rage" ? "rage" : "normal";
+      ensureVigiaSprites(battle.form); // lazy: só a forma atual
+      vigiaBattleAnimator.play(vigiaIdleAnim(battle.form), { now: performance.now(), force: true });
+    }
     if (!saved) {
       clearLog("battle");
       blog(`⚔️ ${S.name} (Nv.${S.level}) contra ${battle.name} do andar ${dungeon.floor}.`);
@@ -1627,7 +1653,7 @@ function startBattle(foe, saved = null, opts = {}) {
     if (!result.value?.started || result.value.already || !battle) { render(); return; }
     // Retomada consistente: golpe fatal já dado resolve sem resposta;
     // resposta pendente executa uma vez antes de liberar os controles.
-    if (battle.hp <= 0) endBattle("win");
+    if (battle.hp <= 0) scheduleVigiaDefeatOrWin();
     else if (S.hp <= 0) endBattle("lose");
     else if (battle.phase === "enemy-pending") setTimeout(foeTurn, 350);
     else if (battle.phase === "flee-pending") setTimeout(() => endBattle("flee"), 500);
@@ -1641,7 +1667,57 @@ function renderBattleNow() {
   $("#battle-foe-fill").style.width = `${clamp(battle.hp / battle.maxHp * 100)}%`;
   $("#battle-mine-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(S.hp)}/${S.maxHp} · ${ico("icon_potion")} poções: ${S.inv.pocao || 0}`;
   $("#battle-foe-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(battle.hp)}/${battle.maxHp}`;
-  document.querySelectorAll("[data-battle]").forEach(b => b.disabled = battle.busy || encounterFxActive);
+  document.querySelectorAll("[data-battle]").forEach(b => b.disabled =
+    battle.busy || encounterFxActive || vigiaTransforming || performance.now() < vigiaDefeatUntil);
+}
+/* Transformação Normal -> Rage: infraestrutura pronta, gatilho de
+   combate AINDA NÃO definido pelo diretor/auditoria. Hoje só a prévia
+   de teste chama; nenhuma regra de entrada/saída foi inventada.
+   A sequência (10 quadros, prioridade máxima) roda como apresentação;
+   a forma só muda no save, via transação, ao final. Reload no meio:
+   forma continua Normal e a sequência pode ser refeita. */
+async function startVigiaTransformation() {
+  if (!isVigiaBattle() || battle.form === "rage" || vigiaTransforming) return false;
+  vigiaTransforming = true; renderBattleNow();
+  const [okT, okR] = await Promise.all([
+    ensureVigiaSprites("transformacao"), ensureVigiaSprites("rage")]);
+  if (!okT || !okR || !isVigiaBattle()) {
+    vigiaTransforming = false; renderBattleNow();
+    toast("Não foi possível carregar a transformação do Vigia.");
+    return false;
+  }
+  blog("O núcleo do Vigia sobrecarrega… a armadura racha por dentro!");
+  return vigiaBattleAnimator.play("transformacao", {
+    now: performance.now(), force: true,
+    onEnd: () => {
+      transact("vigia-transform", () => {
+        if (!isVigiaBattle()) return { transformed: false };
+        battle.form = "rage";
+        blog(`${VIGIA_NAME} entrou em Rage Mode!`);
+        renderBattle();
+        return { transformed: true };
+      }, { after: tx => {
+        vigiaTransforming = false;
+        if (tx.ok && tx.value?.transformed)
+          vigiaBattleAnimator.play(vigiaIdleAnim("rage"), { now: performance.now(), force: true });
+        renderBattleNow();
+      } });
+    },
+  });
+}
+/* Vitória sobre o Vigia: dissolução (Normal) toca antes da resolução.
+   Rage não tem animação de derrota no pacote: resolve direto, sem
+   reaproveitar quadro inadequado. */
+function scheduleVigiaDefeatOrWin() {
+  if (performance.now() < vigiaDefeatUntil) return; // já dissolvendo
+  if (!isVigiaBattle() || battle.form === "rage" || reducedMotion()) {
+    endBattle("win"); return;
+  }
+  ensureVigiaSprites("normal");
+  vigiaDefeatUntil = performance.now() + 1100;
+  vigiaBattleAnimator.play("normal:defeat", { now: performance.now(), force: true });
+  renderBattleNow();
+  setTimeout(() => { vigiaDefeatUntil = 0; endBattle("win"); }, 1100);
 }
 /* Resolução como intenção transacional: dentro do lock, se outra
    instância já resolveu o mesmo encounterId, adota e sai sem efeitos.
@@ -1650,13 +1726,17 @@ function renderBattleNow() {
    (resultado + sorteio da fruta) para retry sem re-sortear. */
 function endBattle(result, captured = {}) {
   if (!battle || battle.ended) return Promise.resolve(false);
+  const modalEl = $("#battle-modal");
   const encounterId = battle.encounterId ||
     (S.encounter?.pending && S.encounter.pending.id) || null;
   return transact("resolve-battle", () => {
     if (!battle || battle.ended) return { resolved: false };
     S.encounter = normalizeEncounter(S.encounter);
-    if (encounterId && S.encounter.lastResolvedId === encounterId)
+    if (encounterId && S.encounter.lastResolvedId === encounterId) {
+      // Outra aba já resolveu (ex.: dissolução do Vigia nas duas):
+      // adota o fim, fecha o modal local, sem recompensa duplicada.
       return { resolved: false, already: true };
+    }
     const returnPos = battle.returnPos ||
       (S.encounter.pending && S.encounter.pending.returnPos) || null;
     if (!claimEncounterResolution(S.encounter, encounterId))
@@ -1672,13 +1752,19 @@ function endBattle(result, captured = {}) {
       dlog(`Vitória sobre ${battle.name}! +${battle.coins} moedas, +${battle.xp} XP.`);
       if (captured.fruit === undefined) captured.fruit = Math.random() < 0.3;
       if (captured.fruit) { S.inv.fruta = (S.inv.fruta || 0) + 1; dlog("A sombra derrubou uma Fruta da Penumbra."); }
+      let gemGranted = false;
       if (battle.guardian || battle.enemyId === "guardiao_cripta") {
         const reward = claimCompletion(expedition);
         if (reward) {
           S.coins += reward.coins; gainXp(reward.xp);
           S.inv[reward.item] = (S.inv[reward.item] || 0) + 1;
+          // Gema: uma única vez para sempre, mesmo em nova expedição.
+          gemGranted = grantKeyItemOnce(S, reward.gem);
           dlog(`Cripta do Lume concluída! Recompensa: +${reward.coins} moedas, +${reward.xp} XP e 1 Poção de Lume.`);
-          leaveMsg = "Você derrotou o Guardião e concluiu a Cripta do Lume!";
+          dlog(gemGranted
+            ? "◆ O Vigia se dissolveu e deixou uma Gema especial do Santuário. Ela foi guardada como item-chave."
+            : "◆ A Gema especial do Santuário já estava com vocês; nenhuma segunda gema se formou.");
+          leaveMsg = gemGranted ? "Você derrotou o Vigia do Santuário, concluiu a Cripta do Lume e obteve a Gema especial do Santuário!" : "Você derrotou o Vigia do Santuário e concluiu a Cripta do Lume!";
         }
       }
       if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
@@ -1699,6 +1785,14 @@ function endBattle(result, captured = {}) {
     render();
     return { resolved: true, leaveMsg };
   }, { after: tx => {
+    if (tx.ok && tx.value?.already) {
+      // Resolução remota adotada: fecha a apresentação local (fora da
+      // transação, senão o rollback sem mudança descartaria o efeito).
+      battle = null; inBattle = false; vigiaDefeatUntil = 0;
+      modalEl?.classList.add("hidden");
+      render();
+      return;
+    }
     if (!tx.ok) {
       if (!tx.adopted) {
         persistBlocked = { kind: "resolution", id: encounterId, result, captured };
@@ -1741,7 +1835,7 @@ function foeTurn(captured = null) {
       return;
     }
     setBattleFx("foe", "ataque", 0.7); setBattleFx("mine", "dor", 0.7);
-    if (tx.value?.win) endBattle("win");
+    if (tx.value?.win) scheduleVigiaDefeatOrWin();
     else if (tx.value?.defeated) setTimeout(() => endBattle("lose"), 700);
   } });
 }
@@ -1751,7 +1845,7 @@ function battleAction(action, captured = null) {
     persistBlocked = null;
     return battleAction(blocked.captured.action, blocked.captured);
   }
-  if (!battle || battle.busy || battle.phase !== "player") return Promise.resolve(false);
+  if (!battle || battle.busy || battle.phase !== "player" || vigiaTransforming) return Promise.resolve(false);
   const encounterId = battle.encounterId;
   return transact("battle-action", () => {
     if (!battle || battle.ended || battle.phase !== "player" ||
@@ -1993,7 +2087,9 @@ function frame(now) {
         e.px += (e.x - e.px) * 0.22; e.py += (e.y - e.py) * 0.22;
       }
       const dc = $("#dungeon-canvas");
-      drawDungeon(dc.getContext("2d"), dungeon, player, monsterArt(), [], t, facing);
+      drawDungeon(dc.getContext("2d"), dungeon, player, monsterArt(), [], t, facing,
+        { bossStatus: expedition?.boss?.status || null,
+          bossForm: battle?.form || "normal" });
     }
     if (inBattle && battle) {
       const bc = $("#battle-canvas"), bctx = bc.getContext("2d");
@@ -2042,7 +2138,35 @@ function frame(now) {
           fallbackKey: OW_BY_KIND[monsterArt().kind] }))
         drawMonster(bctx, bc.width * 0.24, ground, bh, { ...monsterArt(), t, mood: "ok" });
       const foeChar = CHAR_BY_ENEMY[battle.enemyId];
-      if (!drawFighter({ char: foeChar, fx: foeFx, baseX: bc.width * 0.76,
+      let vigiaDrawn = false;
+      if (isVigiaBattle()) {
+        const form = battle.form === "rage" ? "rage" : "normal";
+        ensureVigiaSprites(form);
+        if (!vigiaTransforming && performance.now() >= vigiaDefeatUntil) {
+          const state = foeFx.type === "ataque" ? "ataque"
+            : foeFx.type === "especial" ? "especial"
+            : foeFx.type === "dor" ? "dor"
+            : foeFx.type === "feliz" ? "feliz"
+            : foeFx.type === "fuga" ? "fuga" : "idle";
+          const anim = vigiaBattleAnim(form, state);
+          if (anim) vigiaBattleAnimator.play(anim, { now: performance.now() });
+        }
+        // Chefe maior que o monstro do jogador, base no mesmo chão.
+        vigiaDrawn = vigiaBattleAnimator.draw(bctx, bc.width * 0.76, ground, bh * 1.22,
+          { now: performance.now() });
+        if (!vigiaDrawn) { // carregando/falha: silhueta, nunca outro bicho
+          bctx.save();
+          bctx.fillStyle = "rgba(20,23,31,.92)";
+          bctx.beginPath();
+          bctx.ellipse(bc.width * 0.76, ground - bh * 0.6, bh * 0.3, bh * 0.6, 0, 0, Math.PI * 2);
+          bctx.fill();
+          bctx.fillStyle = form === "rage" ? "#b18cff" : "#6ce5e8";
+          bctx.beginPath(); bctx.arc(bc.width * 0.76, ground - bh * 0.78, 6, 0, Math.PI * 2); bctx.fill();
+          bctx.restore();
+          vigiaDrawn = true;
+        }
+      }
+      if (!vigiaDrawn && !drawFighter({ char: foeChar, fx: foeFx, baseX: bc.width * 0.76,
           dir: -1, flip: true, phase: 2, float: FLOAT_ENEMIES.has(battle.enemyId),
           fallbackKey: OW_BY_ENEMY[battle.enemyId] })) {
         if (!drawSprite(bctx, OW_BY_ENEMY[battle.enemyId], bc.width * 0.76, ground, bh,
@@ -2105,11 +2229,17 @@ const devTools = {
     toast(`🧪 Andar ${S.floor}`);
   },
   items() {
-    for (const [id, it] of Object.entries(ITEMS))
+    for (const [id, it] of Object.entries(ITEMS)) {
+      if (it.keyItem) continue; // gema só derrotando o Vigia
       S.inv[id] = (it.use === "toy" || it.use === "charm") ? 1 : (S.inv[id] || 0) + 5;
+    }
     toast("🧪 Mochila cheia: todos os itens");
   },
   bond() { S.bond = 100; toast("🧪 Vínculo 100"); },
+  vigiaRage() {
+    if (!isVigiaBattle()) return toast("🧪 Entre na batalha do Vigia (andar 3) para prévia da transformação.");
+    startVigiaTransformation();
+  },
   wipe() {
     if (!confirm("Limpar o save de teste? Monstro, moedas e progresso serão apagados deste aparelho.")) return;
     resetSave();
@@ -2188,6 +2318,7 @@ $("#home-canvas").addEventListener("keydown", e => {
 document.querySelectorAll("[data-dev]").forEach(b =>
   b.addEventListener("click", () => {
     if (b.dataset.dev === "wipe") { devTools.wipe(); return; }
+    if (b.dataset.dev === "vigiaRage") { devTools.vigiaRage(); return; }
     if (!S) return;
     transact(`dev-${b.dataset.dev}`, () => { devTools[b.dataset.dev](); render(); });
   }));
@@ -2289,7 +2420,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=40", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=41", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

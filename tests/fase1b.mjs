@@ -54,7 +54,7 @@ const legacy=restoreDungeonRun({dungeon:{grid:[[0]],enemies:[],chests:[],start:{
 assert.ok(legacy && !legacy.expedition);
 const g=guardianTemplate(()=>0);
 assert.equal(g.enemyId,"guardiao_cripta"); assert.equal(g.hp,68); assert.equal(g.coins,40);
-assert.deepEqual(claimCompletion(exp),{coins:80,xp:50,item:"pocao"});
+assert.deepEqual(claimCompletion(exp),{coins:80,xp:50,item:"pocao",gem:"gema_santuario"});
 assert.equal(claimCompletion(exp),null,"recompensa uma vez");
 assert.equal(exp.status,"completed");
 console.log("expedição/guardião/recompensa OK");
