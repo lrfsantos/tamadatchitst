@@ -1,6 +1,6 @@
 # The Sanctuary Watcher — Relatório Técnico Final (2026-12-30)
 
-## Conclusão: PRONTO COM RESSALVAS
+## Conclusão: PACOTE DE ASSETS APROVADO — 157/157, sem ressalvas pendentes
 
 Pacote validado para uma futura integração, que **não** foi feita nesta missão.
 Nenhum código do jogo foi alterado, nenhuma versão foi publicada e o repositório
@@ -45,9 +45,16 @@ decodificam normalmente.
 Transparência verdadeira nos 157: todos têm pixels totalmente transparentes
 (15,55% a 65,99% da área) e nenhum tem fundo branco/preto/quadriculado incorporado.
 Nenhum halo branco detectado (pixels semitransparentes quase brancos: 0% em todos).
-Ressalva intencional: `normal/animacoes/defeat_03.png` (alfa máximo 241) e
-`defeat_05.png` (alfa máximo 228) são quadros de dissolução da derrota — a
-semitransparência é o efeito, não defeito.
+Fechamento das duas ressalvas (inspeção individual posterior): 
+`normal/animacoes/defeat_03.png` (94×113, alfa máximo 241, 28,29% totalmente
+transparente) e `defeat_05.png` (75×44, alfa máximo 228, 15,55% totalmente
+transparente) foram examinados nos PNGs originais e na sequência completa
+defeat_01→05, compostos sobre fundo escuro e claro. A progressão é coerente e
+intencional: personagem sólido, ajoelhado, desbotado ainda reconhecível
+(defeat_03), fumaça azul (defeat_04) e resíduo espectral no chão (defeat_05).
+Zero pixels semitransparentes quase brancos nos dois (sem halo), nenhum fundo
+incorporado, cor visível azul-espectral. Ambos **APROVADOS** sem tratamento
+adicional; a semitransparência é o efeito de dissolução, não defeito.
 Todos os recortes são justos (bounding box sem margem): na integração, a âncora
 precisa ser normalizada pela base/altura do personagem, não presumir margem.
 
@@ -69,7 +76,7 @@ um quadro no meio do movimento, o que funciona como efeito, mas deve ser
 confirmado jogando. Não é pixel art verdadeira: é ilustração detalhada, uso já
 aprovado como está; em tamanho pequeno o detalhe fino some.
 
-Classificação: **155 APROVADO, 2 APROVADO COM RESSALVAS (dissolução), 0 REPROVADO.**
+Classificação final: **157 APROVADO, 0 com ressalvas, 0 REPROVADO.**
 
 ## F. Animações
 
@@ -182,6 +189,8 @@ combate/movimento. Se a forma Rage precisar de estados de cuidado, falta gerar.
 
 ## K. Conclusão
 
-**PRONTO COM RESSALVAS** para a etapa de integração: assets íntegros, transparentes,
-consistentes e inventariados; as ressalvas são de pipeline e de design, não de
-qualidade dos arquivos.
+**PACOTE DE ASSETS APROVADO (157/157, sem ressalvas pendentes)** e pronto para a
+decisão de integração: assets íntegros, transparentes, consistentes e
+inventariados. As pendências da seção J são trabalho futuro de pipeline/design
+(tocador de quadros, forma/gatilho de Rage, estados de cuidado do Rage, teste em
+aparelho), não defeitos nem ressalvas dos arquivos. Nenhum asset foi integrado.

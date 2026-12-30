@@ -1724,8 +1724,8 @@
   "toca_borda": true,
   "ok": true,
   "bbox": "0x0x94x113",
-  "ressalvas": "alfa maximo 241 (dissolucao intencional da derrota)",
-  "classificacao": "APROVADO COM RESSALVAS"
+  "ressalvas": "",
+  "classificacao": "APROVADO"
  },
  {
   "origem": "normal/animacao/defeat_04.png",
@@ -1796,8 +1796,8 @@
   "toca_borda": true,
   "ok": true,
   "bbox": "0x0x75x44",
-  "ressalvas": "alfa maximo 228 (dissolucao intencional da derrota)",
-  "classificacao": "APROVADO COM RESSALVAS"
+  "ressalvas": "",
+  "classificacao": "APROVADO"
  },
  {
   "origem": "normal/turnaround/front.png",
