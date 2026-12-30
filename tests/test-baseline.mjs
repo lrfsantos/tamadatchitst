@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v40/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v42/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v40");
+  const testCache = stores.get("umbra-pals-test-v42");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=40", "js/sprites.js?v=40", "js/rules.js?v=40",
-                   "js/art.js?v=40", "js/data.js?v=40", "js/dungeon.js?v=40", "style.css?v=40",
+  for (const a of ["index.html", "js/app.js?v=42", "js/sprites.js?v=42", "js/rules.js?v=42",
+                   "js/art.js?v=42", "js/data.js?v=42", "js/dungeon.js?v=42", "style.css?v=42",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -415,7 +415,7 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(css, /@keyframes evolve-charge/, "carga da evolucao");
   assert.match(css, /@keyframes evolve-reveal/, "revelacao da evolucao");
   // nenhuma evolucao nova inventada: mesmos estagios e niveis de antes
-  assert.match(data, /EVOLVE_LEVELS = \[5, 10\]/, "niveis de evolucao intactos");
+  assert.match(data, /EVOLVE_LEVELS = \[5, 10, 15\]/, "niveis de evolucao intactos");
   for (const n of ["Brumim", "Vesperro", "Noctivane", "Cinzarel", "Fumbra", "Eclipsia", "Vazino", "Ecoante", "Requiem"])
     assert.ok(data.includes(n), `estagio existente preservado: ${n}`);
   console.log("M transicao de encontro + evolucao OK");

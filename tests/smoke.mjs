@@ -3,8 +3,9 @@ import assert from "node:assert";
 import { LINES, ENEMIES, ITEMS } from "../js/data.js";
 import { generateDungeon, isWalkable } from "../js/dungeon.js";
 
-assert.equal(LINES.length, 3, "3 linhas iniciais");
-for (const l of LINES) assert.equal(l.stages.length, 3, `${l.id} tem 3 estágios`);
+assert.equal(LINES.filter(l => !l.unlockOnly).length, 3, "3 linhas iniciais");
+for (const l of LINES.filter(x => !x.unlockOnly)) assert.equal(l.stages.length, 3, `${l.id} tem 3 estágios`);
+assert.equal(LINES.find(l => l.id === "vigia_linhagem").stages.length, 4, "linhagem do Vigia tem 4 formas");
 assert.ok(ENEMIES.length >= 5, "inimigos variados");
 assert.ok(Object.keys(ITEMS).length >= 5, "itens da lojinha");
 

@@ -16,7 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".integration-tabs-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "app.js"]) {
   let src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   if (f === "app.js") src += `
 ;globalThis.__testBridge = {
@@ -97,6 +97,7 @@ function makeEl() {
       toggle(c, force) { force ? this._s.add(c) : this._s.delete(c); },
       contains(c) { return this._s.has(c); },
     },
+    setAttribute() {},
     addEventListener(ev, fn) { (this._listeners[ev] ||= []).push(fn); },
     appendChild(c) { this.children.push(c); },
     querySelectorAll() { return []; },
@@ -619,7 +620,7 @@ for (const moverName of ["A", "B"]) {
   exp.boss = { status:"fighting", attempts:1 };
   const template = guardianTemplate(()=>0);
   const save = JSON.parse(store.get(SAVE_KEY));
-  save.atk = 999; save.floor = 3; save.dungeonRun = exp; save.battleRun = null;
+  save.atk = 999; save.floor = 3; save.devForceStoneDrop = true; save.dungeonRun = exp; save.battleRun = null;
   save.encounter = { pressure:0, protection:0, lastResolvedId:null,
     pending:{ id:"boss-g", enemyId:template.enemyId, floor:3, region:"dangerous",
       returnPos:{x:f3.dungeon.exit.x,y:f3.dungeon.exit.y}, guardian:true, template } };
@@ -640,6 +641,10 @@ for (const moverName of ["A", "B"]) {
   assert.equal(s.coins, 100 + template.coins + 80, "G: moedas batalha+conclusão uma vez");
   assert.equal(s.inv.pocao, 3, "G: poção da conclusão");
   assert.equal(s.wins, 1, "G: uma vitória");
+  assert.equal(s.inv.gema_santuario, 1, "G: pedra forçada (admin) dropa uma vez");
+  // Dissolução do Vigia roda nas duas abas; a resolução é uma só e a
+  // aba B converge ao voltar ao primeiro plano (evento de storage).
+  for (let i = 0; i < 6; i++) { pump(); await settleAll(A, B); }
   assert.equal(modalOf(B).classList.contains("hidden"), true, "G: modal fechado");
   console.log("G guardião real", "template/reload/vitória/conclusão única");
   lockManager.async = false;

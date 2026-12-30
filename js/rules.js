@@ -1,5 +1,5 @@
 // Regras puras da Fase 0 — sem DOM, sem localStorage, testáveis em Node.
-import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES } from "./data.js?v=39";
+import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES, LINES } from "./data.js?v=42";
 
 export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
@@ -215,8 +215,9 @@ export function serializeBattle(battle, dungeon) {
   if (foeIndex < 0 && !battle.encounterId && !battle.enemyId) return null;
   const { name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId,
           encounterId = null, returnPos = null, guardian = false } = battle;
+  const form = battle.form === "rage" ? "rage" : "normal";
   const phase = BATTLE_PHASES.includes(battle.phase) ? battle.phase : "player";
-  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase, encounterId, returnPos, guardian }));
+  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase, encounterId, returnPos, guardian, form }));
 }
 export function restoreBattle(saved, dungeon) {
   if (!saved || typeof saved !== "object" || !dungeon) return null;
@@ -239,6 +240,7 @@ export function restoreBattle(saved, dungeon) {
   // inimiga pendente, retoma travada até ela ser executada uma vez.
   const phase = BATTLE_PHASES.includes(saved.phase) ? saved.phase : "player";
   return { ...saved, foe, returnPos, encounterId: saved.encounterId || null,
+           form: saved.form === "rage" ? "rage" : "normal",
            shakeMine: 0, shakeFoe: 0, phase, busy: phase !== "player" };
 }
 
@@ -365,7 +367,7 @@ export function claimEncounterResolution(enc, encounterId) {
 export function applyItemUse(state, itemId) {
   const item = ITEMS[itemId];
   if (!item || !(state.inv && state.inv[itemId] > 0)) return { ok: false, reason: "missing" };
-  if (item.use === "toy" || item.use === "charm") return { ok: false, reason: "permanent" };
+  if (item.use === "toy" || item.use === "charm" || item.use === "key" || item.keyItem) return { ok: false, reason: "permanent" };
   if (item.use === "heal" && state.hp >= state.maxHp) return { ok: false, reason: "full-hp" };
   if (item.use === "energy" && state.energy >= 100) return { ok: false, reason: "full-energy" };
   if (item.use === "food" && state.hunger >= 100) return { ok: false, reason: "full-hunger" };
@@ -380,4 +382,65 @@ export function applyItemUse(state, itemId) {
     state.hp = Math.min(state.maxHp, state.hp + 4);
   }
   return { ok: true, itemId };
+}
+
+/* ---------- item-chave único (gema do Vigia) ---------- */
+// Concede no máximo 1, para sempre: reentrada, reload, repetição de
+// evento ou nova expedição nunca duplicam. Retorna true só na concessão.
+export function grantKeyItemOnce(state, itemId) {
+  if (!state || !itemId) return false;
+  if (!state.inv || typeof state.inv !== "object") state.inv = {};
+  if ((state.inv[itemId] || 0) > 0) return false;
+  state.inv[itemId] = 1;
+  return true;
+}
+
+/* ---------- Spectral Mystical Stone: drop + eclosão (v42) ---------- */
+// Decisão do diretor 2026-12-30: loot de chance baixa ao derrotar o
+// Vigia. Número PROVISÓRIO de teste (10%); diretor/auditoria definem.
+export const STONE_DROP_CHANCE = 0.10;
+export const STONE_ID = "gema_santuario"; // id antigo: compat. de save
+// Rola uma vez por batalha resolvida: mesmo encounterId nunca rerola
+// nem duplica (reload/2 abas/retry). Vitórias novas podem dropar de novo.
+export function resolveStoneDrop(state, encounterId, roll, { force = false } = {}) {
+  if (!state || !encounterId) return { dropped: false, repeated: false };
+  if (state.lastStoneDrop?.encounterId === encounterId)
+    return { dropped: !!state.lastStoneDrop.dropped, repeated: true };
+  const dropped = force || (typeof roll === "number" && roll < STONE_DROP_CHANCE);
+  state.lastStoneDrop = { encounterId, dropped };
+  if (dropped) {
+    if (!state.inv || typeof state.inv !== "object") state.inv = {};
+    state.inv[STONE_ID] = (state.inv[STONE_ID] || 0) + 1;
+  }
+  return { dropped, repeated: false };
+}
+const MONSTER_CORE = ["lineId","name","stage","level","xp","hp","maxHp","atk","def","spd",
+  "hunger","happy","energy","bond","clean","poops","sleep","pet"];
+export const monsterCore = state => Object.fromEntries(MONSTER_CORE.map(k => [k, state[k]]));
+// Eclosão: consome 1 pedra, guarda o monstro atual em S.roster e o bebê
+// vira o monstro ativo (cuidado/treino/batalha normais). Sem pedra: nada.
+// Quests prévias ainda não definidas: gancho documentado, liberado no teste.
+export function hatchStone(state) {
+  if (!state?.inv || !(state.inv[STONE_ID] > 0)) return { ok: false, reason: "missing" };
+  const babyLine = LINES.find(l => l.id === "vigia_linhagem");
+  state.inv[STONE_ID]--;
+  if (state.inv[STONE_ID] <= 0) delete state.inv[STONE_ID];
+  if (!Array.isArray(state.roster)) state.roster = [];
+  state.roster.push(monsterCore(state));
+  Object.assign(state, {
+    lineId: babyLine.id, name: babyLine.stages[0].name, stage: 0, level: 1, xp: 0,
+    hp: babyLine.base.hp, maxHp: babyLine.base.hp, atk: babyLine.base.atk,
+    def: babyLine.base.def, spd: babyLine.base.spd,
+    hunger: 80, happy: 85, energy: 90, bond: 25, clean: 100, poops: 0, sleep: null,
+  });
+  state.hatchedStone = (state.hatchedStone || 0) + 1;
+  return { ok: true, name: state.name, rosterSize: state.roster.length };
+}
+// Troca o ativo com um guardado (admin/teste; sem inventar sistema de party).
+export function swapRosterMonster(state, index = 0) {
+  if (!Array.isArray(state?.roster) || !state.roster[index]) return { ok: false };
+  const current = monsterCore(state);
+  Object.assign(state, state.roster[index]);
+  state.roster[index] = current;
+  return { ok: true, name: state.name };
 }

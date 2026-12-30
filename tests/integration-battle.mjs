@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".integration-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "app.js"]) {
   const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   writeFileSync(join(tmp, f), src);
 }
@@ -64,6 +64,7 @@ function makeEl() {
       toggle(c, force) { force ? this._s.add(c) : this._s.delete(c); },
       contains(c) { return this._s.has(c); },
     },
+    setAttribute() {},
     addEventListener(ev, fn) { (this._listeners[ev] ||= []).push(fn); },
     appendChild(c) { this.children.push(c); },
     querySelectorAll() { return []; },

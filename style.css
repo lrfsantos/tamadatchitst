@@ -414,3 +414,32 @@ h2 .ico-img.lg,h3 .ico-img.lg{vertical-align:-.45rem}
   .encounter-fx.show,.encounter-fx.show .encounter-foe-img,
   .evolve-fx.phase-charge .evolve-img,.evolve-fx.phase-reveal .evolve-img{animation:none!important}
 }
+
+/* v42: evolução/eclosão pixel — pilar, pixels em espiral, pedra */
+.evolve-fx{--evo-color:#6ce5e8;background:radial-gradient(circle at 50% 46%,#241d45d9 0%,#0d0a24f5 55%,#03020afa 100%)}
+.evolve-fx::before{content:"";position:absolute;left:50%;top:0;width:min(46vw,260px);height:100%;translate:-50% 0;
+ background:linear-gradient(90deg,transparent,var(--evo-color)55,var(--evo-color)cc,var(--evo-color)55,transparent);
+ filter:blur(6px);opacity:0;pointer-events:none}
+.evolve-fx.phase-charge::before{opacity:.85;animation:pillar-pulse .5s ease-in-out infinite alternate}
+.evolve-fx.phase-flash::before,.evolve-fx.phase-reveal::before{opacity:.5}
+@keyframes pillar-pulse{from{transform:scaleX(.8)}to{transform:scaleX(1.15)}}
+.fx-pixel{position:absolute;left:50%;top:62%;width:9px;height:9px;opacity:0;pointer-events:none;image-rendering:pixelated;z-index:2}
+.phase-charge .fx-pixel,.phase-crack .fx-pixel,.phase-pulse .fx-pixel{animation:fx-spiral 1.6s ease-out var(--fx-d) infinite}
+.phase-reveal .fx-pixel{animation:fx-spiral 1.2s ease-out var(--fx-d) both}
+@keyframes fx-spiral{0%{opacity:0;transform:translate(0,0) rotate(0)}25%{opacity:1}
+ 100%{opacity:0;transform:translate(var(--fx-x),var(--fx-y)) rotate(320deg)}}
+.hatch-fx{z-index:71;background:radial-gradient(circle at 50% 46%,#1d2a5ed9 0%,#0d0a24f5 55%,#03020afa 100%);cursor:pointer}
+.hatch-glow{position:absolute;left:50%;top:46%;width:min(80vw,460px);height:min(80vw,460px);translate:-50% -50%;
+ border-radius:50%;background:radial-gradient(circle,#6ce5e866 0%,#8b6ff033 45%,transparent 70%);pointer-events:none}
+.hatch-img{width:min(64vw,330px);height:min(64vw,330px);object-fit:contain;image-rendering:pixelated;
+ filter:drop-shadow(0 20px 38px #000c);align-self:end;margin-bottom:.2rem;position:relative;z-index:2}
+.hatch-fx.phase-pulse .hatch-img{animation:hatch-pulse .55s ease-in-out infinite alternate}
+.hatch-fx.phase-crack .hatch-img{animation:hatch-crack .12s ease-in-out infinite alternate}
+.hatch-fx.phase-reveal .hatch-img{animation:evolve-reveal 1.45s cubic-bezier(.16,1.35,.3,1) both}
+.hatch-flash{position:absolute;inset:0;background:#eafcff;opacity:0;pointer-events:none;z-index:3}
+.hatch-fx.phase-reveal .hatch-flash{animation:evolve-flash .8s ease-out both}
+@keyframes hatch-pulse{from{transform:scale(.96);filter:brightness(1.1) drop-shadow(0 0 22px #6ce5e8)}
+ to{transform:scale(1.03);filter:brightness(1.55) drop-shadow(0 0 54px #6ce5e8)}}
+@keyframes hatch-crack{from{transform:translate(-5px,2px) rotate(-1.2deg);filter:brightness(1.7) drop-shadow(0 0 60px #b18cff)}
+ to{transform:translate(5px,-3px) rotate(1.2deg);filter:brightness(2.2) drop-shadow(0 0 80px #6ce5e8)}}
+@media(prefers-reduced-motion:reduce){.fx-pixel,.hatch-fx .hatch-img,.evolve-fx::before{animation:none!important}}

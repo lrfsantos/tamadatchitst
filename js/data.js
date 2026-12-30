@@ -39,6 +39,18 @@ export const LINES = [
     base: { hp: 48, atk: 8, def: 9, spd: 7 },
     skill: "Eco Profundo",
   },
+  {
+    id: "vigia_linhagem", kind: "vigia", unlockOnly: true,
+    colors: { body: "#1e222b", belly: "#14171f", accent: "#6ce5e8", eye: "#6ce5e8" },
+    stages: [
+      { name: "Bebê do Vigia", title: "Pequeno Familiar", desc: "Nasceu da Spectral Mystical Stone. A joia azul no corpo um dia será o núcleo do Vigia." },
+      { name: "Aprendiz do Santuário", title: "Aprendiz Arcano", desc: "Chapéu enorme, cajado pequeno e a mesma joia ancestral crescendo no peito." },
+      { name: "Arquimago do Santuário", title: "Arquimago", desc: "Mago maduro de robes e armadura cerimonial; a joia já é quase um núcleo." },
+      { name: "Vigia do Santuário", title: "Guardião Espectral", desc: "Máscara cerimonial, armadura gótica e o núcleo azul completo no peito." },
+    ],
+    base: { hp: 40, atk: 10, def: 7, spd: 9 },
+    skill: "Pulso do Lume",
+  },
 ];
 
 export const ENEMIES = [
@@ -56,6 +68,11 @@ export const ITEMS = {
   elixir:  { icon: "⚡", name: "Elixir de Vigor", price: 35, desc: "Energia cheia na hora.", use: "energy" },
   novelo:  { icon: "🧶", name: "Novelo Infinito", price: 50, desc: "Brinquedo permanente: brincar rende mais felicidade e vínculo.", use: "toy" },
   amuleto: { icon: "🧿", name: "Amuleto do Explorador", price: 120, desc: "Permanente: +25% de moedas nas masmorras.", use: "charm" },
+  // Item-chave único da vitória sobre o Vigia do Santuário. Nome,
+  // aparência e uso definitivos serão definidos pelo diretor; não é
+  // vendável nem consumível e nunca aparece na loja.
+  // id antigo preservado p/ saves; visual/nome da arte aprovada 2026-12-30.
+  gema_santuario: { icon: "◆", name: "Spectral Mystical Stone", price: 0, desc: "Pedra espectral rara do Vigia do Santuário. Use na mochila para eclodir o bebê do guardião (quests prévias ainda a definir).", use: "hatch", keyItem: true },
 };
 
 export const PREMIUM = [
@@ -64,7 +81,7 @@ export const PREMIUM = [
   { icon: "🎟️", iconKey: "icon_premium_ticket", name: "Passe da Temporada", desc: "Missões e recompensas cosméticas futuras. (Vitrine — sem venda neste protótipo.)" },
 ];
 
-export const EVOLVE_LEVELS = [5, 10]; // nível para virar estágio 2 e 3
+export const EVOLVE_LEVELS = [5, 10, 15]; // 15 = provisório p/ 4ª forma da linhagem do Vigia
 export const SAVE_KEY = "umbra-pals-test-save-v1";
 export const SLEEP_DURATION_MS = 10 * 60 * 1000; // sono do Descansar: 10 minutos reais
 export const MAX_ELAPSED_MS = 12 * 60 * 60 * 1000; // teto do tempo com o jogo fechado

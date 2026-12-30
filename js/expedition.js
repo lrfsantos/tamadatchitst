@@ -1,11 +1,13 @@
 // Fase 1B: mundo lógico, câmera, visibilidade e masmorra finita.
 // Sem DOM/localStorage: app.js persiste via transact().
-import { ENEMIES } from "./data.js?v=40";
+import { ENEMIES } from "./data.js?v=42";
 
 export const CAMERA_VIEW = { w: 9, h: 7 };
 export const VIEW_RADIUS = 4;
-export const GUARDIAN_CONFIG = { id:"guardiao_cripta", name:"Guardião da Cripta", hpMult:2, atkMult:1.25, defMult:1.2, xpMult:2, coins:[40,60] };
-export const COMPLETION_REWARD = { coins:80, xp:50, item:"pocao" };
+// Vigia do Santuário: chefe da Cripta (antes "Guardião da Cripta").
+// O id interno antigo fica para compatibilidade de saves/batalhas.
+export const GUARDIAN_CONFIG = { id:"guardiao_cripta", name:"Vigia do Santuário", hpMult:2, atkMult:1.25, defMult:1.2, xpMult:2, coins:[40,60] };
+export const COMPLETION_REWARD = { coins:80, xp:50, item:"pocao" }; // pedra = drop probabilístico (rules.js)
 
 export function xorshift32(seed){ let s=(seed>>>0)||0x9e3779b9; return()=>{s^=s<<13;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;}; }
 export function floorSeed(seed,dungeonId,floor){ let h=(seed>>>0)^0x811c9dc5; for(const c of `${dungeonId}:${floor}`){h^=c.charCodeAt(0);h=Math.imul(h,0x01000193);} return h>>>0; }
@@ -142,7 +144,7 @@ export function ensureFloor(exp,floor){
 }
 export function guardianTemplate(rng=Math.random,hasCharm=false){
   const base=ENEMIES[ENEMIES.length-1],c=GUARDIAN_CONFIG;
-  return {name:c.name,kind:base.kind,colors:base.colors,enemyId:c.id,guardian:true,
+  return {name:c.name,kind:"vigia",colors:{body:"#1e222b",belly:"#14171f",accent:"#6ce5e8",eye:"#6ce5e8"},enemyId:c.id,guardian:true,form:"normal",
     hp:Math.round(base.hp*c.hpMult),maxHp:Math.round(base.hp*c.hpMult),
     atk:Math.round(base.atk*c.atkMult),def:Math.round(base.def*c.defMult),spd:base.spd,
     xp:Math.round(base.xp*c.xpMult),coins:Math.round((c.coins[0]+Math.floor(rng()*(c.coins[1]-c.coins[0]+1)))*(hasCharm?1.25:1)),phase:"player"};

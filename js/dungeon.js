@@ -1,6 +1,11 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=40";
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=40";
+import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=42";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=42";
+import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=42";
+
+// Tocador próprio da exploração (independente do da batalha).
+const bossAnimator = createVigiaAnimator();
+const playerAnimator = createVigiaAnimator();
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -65,7 +70,10 @@ function cachedVisible(d,x,y){
 }
 
 // Render 2.5D: chão em perspectiva leve, paredes extrudadas, entidades ordenadas por y.
-export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "frente") {
+export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "frente", opts = {}) {
+  // Sala do chefe (andar 3 da Cripta): o centro é o Vigia, não portal.
+  const bossRoom = (d.rooms || []).find(r => r.type === "boss") || null;
+  const bossAlive = !!bossRoom && opts.bossStatus !== "defeated";
   const w = ctx.canvas.width, h = ctx.canvas.height;
   ctx.fillStyle = "#0d0b1a"; ctx.fillRect(0, 0, w, h);
   const targetCam = cameraFor(d, player.px, player.py);
@@ -103,8 +111,8 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   }
   // escada de subida no início (entrada do andar)
   if(inView(d.start.x,d.start.y)) drawTexture(ctx, "tile_stairs_up", X(d.start.x) - tw * 0.12, Y(d.start.y) - th * 0.55, tw * 1.24, th * 1.6, 5);
-  // portal de saída
-  if(inView(d.exit.x,d.exit.y)) {
+  // portal de saída (nunca na sala do chefe: ali quem espera é o Vigia)
+  if(!bossRoom && inView(d.exit.x,d.exit.y)) {
     const cx = X(d.exit.x) + tw / 2, cy = Y(d.exit.y) + th / 2;
     const pulse = 0.75 + 0.25 * Math.sin(t * 3);
     ctx.save();
@@ -227,7 +235,24 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
       }
     }
   };
-  const entities = []; // Fase 1A: nenhum inimigo visível é desenhado
+  const entities = []; // Fase 1A: inimigos aleatórios seguem invisíveis
+  if (bossAlive) entities.push({ y: bossRoom.cy, draw: () => {
+    if (tileVisibility(d, player.x, player.y, bossRoom.cx, bossRoom.cy, visible) !== "visible") return;
+    const form = opts.bossForm === "rage" ? "rage" : "normal";
+    ensureVigiaSprites(form); // lazy: só baixa a forma ao ver o chefe
+    bossAnimator.play(vigiaIdleAnim(form), { now: t * 1000 });
+    const cx = X(bossRoom.cx) + tw / 2, base = Y(bossRoom.cy) + th * 1.05;
+    // Sem quadro ainda (carregando/falha): silhueta espectral simples,
+    // nunca o sprite de outro personagem no lugar do chefe.
+    if (!bossAnimator.draw(ctx, cx, base, th * 2.5, { now: t * 1000 })) {
+      ctx.save();
+      ctx.fillStyle = "rgba(20,23,31,.92)";
+      ctx.beginPath(); ctx.ellipse(cx, base - th * 1.1, tw * 0.42, th * 1.1, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = form === "rage" ? "#b18cff" : "#6ce5e8";
+      ctx.beginPath(); ctx.arc(cx, base - th * 1.35, Math.max(3, tw * 0.09), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  } });
   entities.push({ y: player.py, draw: () => {
     // Exploração 2.5D: horizontal usa a vista 3/4 (espelhada para a
     // esquerda), nunca o perfil completo; baixo = frente, cima =
@@ -250,7 +275,14 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 1.06, tw * 0.15, th * 0.2, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#2b2350";
     ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 1.2, tw * 0.2, th * 0.1, 0, Math.PI, 0); ctx.fill();
-    if (!drawSprite(ctx, angleKey(CHAR_BY_KIND[monsterArt.kind], view) || OW_BY_KIND[monsterArt.kind],
+    let drawn = false;
+    if (monsterArt.kind === "vigia") {
+      ensureVigiaSprites(lineageFormForStage(monsterArt.stage || 0));
+      playerAnimator.play(lineageAnim(monsterArt.stage || 0, moving ? "walk" : "idle"), { now: t * 1000 });
+      drawn = playerAnimator.draw(ctx, cx - trainerSide * tw * 0.1, cy - stepBob, th * depth,
+        { now: t * 1000, flip });
+    }
+    if (!drawn && !drawSprite(ctx, angleKey(CHAR_BY_KIND[monsterArt.kind], view) || OW_BY_KIND[monsterArt.kind],
         cx - trainerSide * tw * 0.1, cy - stepBob, th * depth,
         { t, bob: th * 0.05, float: FLOAT_KINDS.has(monsterArt.kind), flip, breathe: moving ? 0.4 : 1, lean: stepLean }))
       drawMonster(ctx, cx - trainerSide * tw * 0.1, cy - stepBob, th * depth, { ...monsterArt, t, mood: "ok" });
@@ -276,9 +308,9 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   }
   // salas especiais (marcadores discretos, só se visíveis)
   for(const r of (d.rooms||[])){ if(tileVisibility(d,player.x,player.y,r.cx,r.cy,visible)!=="visible")continue;
-    const label={rest:"descanso",mystery:"?",boss:"Guardião",treasure:"tesouro"}[r.type]; if(!label)continue;
+    const label={rest:"descanso",mystery:"?",boss:"Vigia do Santuário",treasure:"tesouro"}[r.type]; if(!label)continue;
     ctx.fillStyle="rgba(255,233,163,.9)";ctx.font=`700 ${Math.max(11,th*.34)}px system-ui`;ctx.textAlign="center";
-    ctx.fillText(label,X(r.cx)+tw/2,Y(r.cy)-4);ctx.textAlign="left"; }
+    ctx.fillText(label,X(r.cx)+tw/2,Y(r.cy)-(r.type==="boss"?th*1.75:4));ctx.textAlign="left"; }
   // névoa: desconhecido não revela nada; descoberto escurecido
   for(let y=vy0;y<=vy1;y++)for(let x=vx0;x<=vx1;x++){
     const v=tileVisibility(d,player.x,player.y,x,y,visible); if(v==="visible")continue;

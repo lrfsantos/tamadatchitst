@@ -1,8 +1,8 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=40";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=40";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=40";
-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=40";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=42";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=42";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=42";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=42";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -11,7 +11,12 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=40";
+  grantKeyItemOnce, resolveStoneDrop, hatchStone, swapRosterMonster, STONE_DROP_CHANCE,
+} from "./rules.js?v=42";
+import {
+  VIGIA_NAME, createVigiaAnimator, ensureVigiaSprites, vigiaSpriteSource,
+  vigiaBattleAnim, vigiaIdleAnim, lineageFormForStage, lineageAnim, STONE_SPRITE_KEY, HATCH_FRAMES, HATCH_ANIMATIONS,
+} from "./vigia.js?v=42";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -20,7 +25,18 @@ const randInt = (a, b) => Math.floor(rand(a, b + 1));
 // ícones próprios da artista (emoji muda por aparelho); fallback: texto vazio
 const ico = (key, cls = "ico-img") => { const u = iconUri(key); return u ? `<img class="${cls}" src="${u}" alt="" aria-hidden="true">` : ""; };
 const ITEM_ICON = { fruta: "icon_item_fruta", bolo: "icon_item_bolo", pocao: "icon_item_pocao", elixir: "icon_item_elixir", novelo: "icon_item_novelo", amuleto: "icon_item_amuleto" };
-const itemIco = id => ico(ITEM_ICON[id]) || ITEMS[id].icon;
+let pedraIconRequested = false;
+const itemIco = id => {
+  if (id === "gema_santuario") {
+    const src = vigiaSpriteSource(STONE_SPRITE_KEY);
+    if (src) return `<img class="ico-img" src="${src}" alt="" aria-hidden="true">`;
+    if (!pedraIconRequested) {
+      pedraIconRequested = true;
+      ensureVigiaSprites("pedra").then(ok => { if (ok) renderNow(); });
+    }
+  }
+  return ico(ITEM_ICON[id]) || ITEMS[id].icon;
+};
 
 let S = null;            // estado salvo
 let mood = "ok", moodUntil = 0;
@@ -35,6 +51,13 @@ function activeBattleFx(side) {
   return fx && performance.now() < fx.until ? fx : null;
 }
 let pose = null, poseUntil = 0;
+const vigiaBattleAnimator = createVigiaAnimator();
+const playerAnimator = createVigiaAnimator(); // linhagem pixel do jogador
+const isVigiaLine = () => S?.lineId === "vigia_linhagem";
+function ensurePlayerSprites() { if (isVigiaLine()) ensureVigiaSprites(lineageFormForStage(S.stage)); }
+let vigiaTransforming = false;   // apresentação: bloqueia ações da batalha
+let vigiaDefeatUntil = 0;        // dissolução antes de resolver a vitória
+const isVigiaBattle = () => !!(battle && (battle.guardian || battle.enemyId === "guardiao_cripta"));
 let particles = [];
 let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null, expedition = null;
 // Navegação v40: confirmação explícita de portal/escada + anti-redisparo.
@@ -588,7 +611,7 @@ function gainXp(n) {
   }
 }
 function canEvolve() {
-  return S.stage < 2 && S.level >= EVOLVE_LEVELS[S.stage] && S.bond >= 25;
+  return S.stage < line().stages.length - 1 && S.level >= EVOLVE_LEVELS[S.stage] && S.bond >= 25;
 }
 
 /* ---------- renderização da interface ---------- */
@@ -601,7 +624,7 @@ function renderNow() {
   $("#xp-fill").style.width = `${(S.xp / xpNeed(S.level)) * 100}%`;
   $("#xp-text").textContent = `XP ${S.xp} / ${xpNeed(S.level)}`;
   $("#evolve-btn").classList.toggle("hidden", !canEvolve());
-  if (S.stage < 2 && !canEvolve()) {
+  if (S.stage < line().stages.length - 1 && !canEvolve()) {
     $("#care-hint").textContent =
       `Para evoluir: nível ${EVOLVE_LEVELS[S.stage]} e vínculo 25 (atual: nível ${S.level}, vínculo ${Math.floor(S.bond)}).`;
   } else $("#care-hint").textContent = "";
@@ -630,9 +653,10 @@ function renderNow() {
   const inv = Object.entries(S.inv).filter(([, q]) => q > 0);
   $("#inventory").innerHTML = inv.length
     ? inv.map(([id, q]) => {
-        const permanent = ITEMS[id].use === "toy" || ITEMS[id].use === "charm";
+        const permanent = ITEMS[id].use === "toy" || ITEMS[id].use === "charm" || ITEMS[id].keyItem;
         return `<li><span>${itemIco(id)} ${ITEMS[id].name} <b>×${q}</b></span>` +
-          (permanent ? `<span class="chip">Permanente</span>`
+          (ITEMS[id].use === "hatch" ? `<button class="btn primary" data-use="${id}">Eclodir</button>`
+                     : ITEMS[id].keyItem ? `<span class="chip">Item-chave</span>` : permanent ? `<span class="chip">Permanente</span>`
                      : `<button class="btn" data-use="${id}">Usar</button>`) + `</li>`;
       }).join("")
     : `<li><span>Mochila vazia — passe na lojinha.</span></li>`;
@@ -649,7 +673,7 @@ function renderNow() {
   if (zzz) zzz.classList.toggle("hidden", !sleeping);
   const devInfo = $("#dev-info");
   if (devInfo) devInfo.textContent =
-    `Moedas ${S.coins} · HP ${Math.ceil(S.hp)}/${S.maxHp} · Energia ${Math.round(S.energy)} · Nv. ${S.level} (XP ${S.xp}/${xpNeed(S.level)}) · estágio ${S.stage + 1}/3 · andar ${S.floor}${isSleeping(S) ? " · dormindo" : ""}`;
+    `Moedas ${S.coins} · HP ${Math.ceil(S.hp)}/${S.maxHp} · Energia ${Math.round(S.energy)} · Nv. ${S.level} (XP ${S.xp}/${xpNeed(S.level)}) · estágio ${S.stage + 1}/${line().stages.length} · andar ${S.floor}${isSleeping(S) ? " · dormindo" : ""}`;
   renderArtGallery();
   renderShop();
   updateHud();
@@ -669,9 +693,21 @@ function renderArtGallery() {
   ]).filter(([k]) => iconUri(k))
     .map(([k, label]) => `<figure><img src="${iconUri(k)}" alt="${label}" loading="lazy"><figcaption>${label}</figcaption></figure>`)
     .join("");
+  // Linhagem pixel do Vigia + pedra (carrega só ao abrir a galeria)
+  Promise.all(["forma1","forma2","forma3","normal","rage","transformacao","pedra"]
+    .map(f => ensureVigiaSprites(f))).then(() => {
+    const keys = [];
+    for (const form of ["forma1","forma2","forma3"])
+      for (const g of ["idle","walk","attack","happy","sleep","victory","defeat"])
+        keys.push([`linhagem/${form}/animacoes/${g}_01`, `${form} ${g}`]);
+    keys.push(["normal/animacoes/idle_01","Vigia idle"], ["rage/animacoes/idle_breathing_front_01","Rage idle"],
+      ["transformacao/transformacao_05","transformação"], [STONE_SPRITE_KEY,"Spectral Mystical Stone"]);
+    el.innerHTML += keys.filter(([k]) => vigiaSpriteSource(k))
+      .map(([k,label]) => `<figure><img src="${vigiaSpriteSource(k)}" alt="${label}" loading="lazy"><figcaption>${label}</figcaption></figure>`).join("");
+  });
 }
 function renderShop() {
-  $("#shop-list").innerHTML = Object.entries(ITEMS).map(([id, it]) => {
+  $("#shop-list").innerHTML = Object.entries(ITEMS).filter(([, it]) => !it.keyItem).map(([id, it]) => {
     const owned = S.inv[id] || 0;
     const permanent = it.use === "toy" || it.use === "charm";
     return `<article class="shop-item">
@@ -697,6 +733,17 @@ function buy(id) {
 }
 
 function useFromInventory(id) {
+  if (ITEMS[id]?.use === "hatch") {
+    return transact("hatch-stone", () => {
+      const r = hatchStone(S);
+      if (!r.ok) { toast("Sem Spectral Mystical Stone na mochila."); return r; }
+      ensurePlayerSprites();
+      uiEffect(() => showHatch(r.name));
+      toast(`◆ A pedra eclodiu: ${r.name} agora é seu monstrinho!`);
+      render();
+      return r;
+    });
+  }
   return transact("use-item", () => {
   const r = applyItemUse(S, id);
   if (!r.ok) {
@@ -844,8 +891,8 @@ function hitTrain() {
 function evolve(force = false) {
   return transact("evolve", () => {
   if (!force && !canEvolve()) return;
-  if (S.stage >= 2) return;
-  const before = species().name;
+  if (S.stage >= line().stages.length - 1) return;
+  const before = species().name, beforeStage = S.stage;
   const evoKind = line().kind;
   S.stage++;
   S.maxHp += 14; S.hp = S.maxHp; S.atk += 4; S.def += 3; S.spd += 2;
@@ -853,7 +900,8 @@ function evolve(force = false) {
   setMood("happy", 5); setPose("evolve", 5); burst("star", 42); burst("heart", 22);
   say(`Eu era ${before}… agora sou ${species().name}, ${species().title}!`, 6);
   toast(`✨ ${before} evoluiu para ${species().name}!`);
-  const evo = { kind: evoKind, fromName: before,
+  const evo = { kind: evoKind, fromName: before, lineId: S.lineId,
+    fromStage: beforeStage, toStage: S.stage, color: line().colors.accent,
     toName: species().name, toTitle: species().title };
   uiEffect(() => showEvolution(evo)); // só depois do commit confirmado
   render();
@@ -888,11 +936,19 @@ function showEncounterTransition(name, enemyId) {
   const el = $("#encounter-transition");
   if (!el) return;
   const img = $("#encounter-foe-img");
-  const src = iconUri(angleKey(CHAR_BY_ENEMY[enemyId], "frente34")) ||
-    iconUri(OW_BY_ENEMY[enemyId]) || "";
+  const isVigia = enemyId === "guardiao_cripta";
+  let src = isVigia
+    ? vigiaSpriteSource("normal/poses/neutral_standing") || ""
+    : iconUri(angleKey(CHAR_BY_ENEMY[enemyId], "frente34")) ||
+      iconUri(OW_BY_ENEMY[enemyId]) || "";
   if (img) { img.src = src; img.style.display = src ? "" : "none"; }
+  if (isVigia && !src) ensureVigiaSprites("normal").then(() => {
+    const late = vigiaSpriteSource("normal/poses/neutral_standing");
+    if (img && late && encounterFxActive) { img.src = late; img.style.display = ""; }
+  });
   const text = $("#encounter-text");
-  if (text) text.textContent = `Um ${name} selvagem bloqueia o caminho!`;
+  if (text) text.textContent = isVigia
+    ? `${VIGIA_NAME} desperta!` : `Um ${name} selvagem bloqueia o caminho!`;
   encounterFxActive = true;
   el.classList.remove("hidden", "show");
   void el.offsetWidth; // reinicia a animação a cada encontro
@@ -915,39 +971,109 @@ function hideEvolution() {
   const el = $("#evolve-overlay");
   if (el) { el.classList.add("hidden"); el.classList.remove("phase-charge", "phase-flash", "phase-reveal"); }
 }
+function lineagePoseSrc(stage, group = "idle") {
+  const form = lineageFormForStage(stage);
+  ensureVigiaSprites(form);
+  return form === "normal"
+    ? vigiaSpriteSource("normal/poses/neutral_standing") || vigiaSpriteSource("normal/animacoes/idle_01") || ""
+    : vigiaSpriteSource(`linhagem/${form}/animacoes/${group}_01`) || "";
+}
+function spawnFxPixels(el, color) {
+  el.querySelectorAll(".fx-pixel").forEach(n => n.remove());
+  for (let i = 0; i < 42; i++) {
+    const s = document.createElement("span");
+    s.className = "fx-pixel";
+    const ang = (i / 42) * Math.PI * 2, r = 60 + (i % 7) * 26;
+    s.style.setProperty("--fx-x", `${Math.cos(ang) * r}px`);
+    s.style.setProperty("--fx-y", `${-Math.abs(Math.sin(ang)) * r - 120}px`);
+    s.style.setProperty("--fx-d", `${(i % 9) * 0.09}s`);
+    s.style.background = i % 3 ? color : "#b18cff";
+    el.appendChild(s);
+  }
+}
+/* Evolução Umbra Pals: escurece, pilar de luz da cor do monstro,
+   dissolve em pixels subindo em espiral, silhueta nova cresce no
+   brilho, clarão e nome. Só apresentação: a evolução já foi gravada
+   na transação; pular/recarregar não repete nem perde. */
 function showEvolution(evo) {
   const el = $("#evolve-overlay");
   if (!el || !evo) return;
-  hideEvolution();
+  hideEvolution(); hideHatch();
   const img = $("#evolve-img"), text = $("#evolve-text");
-  const char = CHAR_BY_KIND[evo.kind];
-  const beforeSrc = iconUri(angleKey(char, "frente")) || iconUri(OW_BY_KIND[evo.kind]) || "";
-  // Sem arte nova por estágio ainda: a revelação usa o sprite existente
-  // maior, em outro ângulo (e a pose especial quando ela existir).
-  const afterSrc = iconUri(poseKey(char, "especial")) ||
-    iconUri(angleKey(char, "frente34")) || beforeSrc;
+  el.style.setProperty("--evo-color", evo.color || "#6ce5e8");
+  let beforeSrc = "", afterSrc = "";
+  if (evo.lineId === "vigia_linhagem") {
+    beforeSrc = lineagePoseSrc(evo.fromStage);
+    afterSrc = lineagePoseSrc(evo.toStage, "victory");
+  } else {
+    const char = CHAR_BY_KIND[evo.kind];
+    beforeSrc = iconUri(angleKey(char, "frente")) || iconUri(OW_BY_KIND[evo.kind]) || "";
+    afterSrc = iconUri(poseKey(char, "especial")) || iconUri(angleKey(char, "frente34")) || beforeSrc;
+  }
   if (img) { img.src = beforeSrc; img.style.display = beforeSrc ? "" : "none"; }
   if (text) text.textContent = `${evo.fromName} está evoluindo…`;
+  spawnFxPixels(el, evo.color || "#6ce5e8");
   el.classList.remove("hidden", "phase-flash", "phase-reveal");
   el.classList.add("phase-charge");
   const k = reducedMotion() ? 0.35 : 1;
+  const late = () => { // sprite preguiçoso chegou depois
+    if (!afterSrc) afterSrc = lineagePoseSrc(evo.toStage, "victory");
+  };
   evolveFxTimers = [
+    setTimeout(() => { late(); el.classList.remove("phase-charge"); el.classList.add("phase-flash"); }, 1300 * k),
     setTimeout(() => {
-      el.classList.remove("phase-charge"); el.classList.add("phase-flash");
-    }, 950 * k),
-    setTimeout(() => {
+      late();
       if (img && afterSrc) { img.src = afterSrc; img.style.display = ""; }
       if (text) text.textContent = `${evo.fromName} evoluiu para ${evo.toName}, ${evo.toTitle}!`;
       el.classList.remove("phase-flash"); el.classList.add("phase-reveal");
       burstNow("star", 30); burstNow("heart", 16);
-    }, 1600 * k),
-    setTimeout(hideEvolution, 3100 * k),
+    }, 2100 * k),
+    setTimeout(hideEvolution, 3900 * k),
   ];
+}
+/* Eclosão da Spectral Mystical Stone: pedra pulsa, cristal brilha,
+   rachaduras de luz, fragmentos, clarão e o bebê aparece. Só
+   apresentação: pedra consumida e bebê criado na transação. */
+let hatchFxTimers = [];
+function hideHatch() {
+  for (const id of hatchFxTimers) clearTimeout(id);
+  hatchFxTimers = [];
+  const el = $("#hatch-overlay");
+  if (el) { el.classList.add("hidden"); el.classList.remove("phase-pulse", "phase-crack", "phase-reveal"); }
+}
+function showHatch(babyName = "Bebê do Vigia", kind = "especial_vigia") {
+  const el = $("#hatch-overlay");
+  if (!el) return;
+  hideEvolution(); hideHatch();
+  const img = $("#hatch-img"), text = $("#hatch-text");
+  const hatchAnim = HATCH_ANIMATIONS[kind] || HATCH_ANIMATIONS.especial_vigia;
+  ensureVigiaSprites(hatchAnim.module); ensureVigiaSprites("forma1");
+  spawnFxPixels(el, "#6ce5e8");
+  el.classList.remove("hidden"); el.classList.add("phase-pulse");
+  const k = reducedMotion() ? 0.35 : 1;
+  const stepMs = 420 * k;
+  hatchAnim.frames.forEach((key, i) => {
+    hatchFxTimers.push(setTimeout(() => {
+      let src = vigiaSpriteSource(key);
+      if (!hatchAnim.babyInFrames && i === hatchAnim.frames.length - 1)
+        src = vigiaSpriteSource("linhagem/forma1/animacoes/happy_01") || src;
+      if (img && src) { img.src = src; img.style.display = ""; }
+      el.classList.toggle("phase-pulse", i < 3);
+      el.classList.toggle("phase-crack", i >= 3 && i < 8);
+      el.classList.toggle("phase-reveal", i >= 8);
+      if (text) text.textContent = i < 3 ? "A Spectral Mystical Stone está pulsando…"
+        : i < 6 ? "Rachaduras de luz azul-violeta…"
+        : i < 8 ? "Algo está nascendo!"
+        : `◆ Nasceu ${babyName}! A joia azul já brilha no corpinho dele.`;
+      if (i === 8) { burstNow("star", 30); burstNow("heart", 22); }
+    }, i * stepMs));
+  });
+  hatchFxTimers.push(setTimeout(hideHatch, 10 * stepMs + 1400 * k));
 }
 function updateDungeonButtonNow() {
   const btn = $("#enter-dungeon");
   if (!btn || !S) return;
-  let label, gateFloor = S.floor, gateText = "Cripta do Lume: 3 andares. Derrote o Guardião.";
+  let label, gateFloor = S.floor, gateText = "Cripta do Lume: 3 andares. Derrote o Vigia do Santuário.";
   if (expedition?.status === "completed") {
     label = "Nova expedição: Cripta do Lume"; btn.disabled = false;
     gateFloor = 3; gateText = "Cripta concluída. Comece uma nova expedição quando quiser.";
@@ -1002,7 +1128,7 @@ function startFloorIntent() {
   S.floor = 1; resetDungeonCamera();
   enemyArts = [];
   clearLog("dungeon");
-  dlog(`🗝️ Cripta do Lume, andar 1/3. Objetivo: derrotar o Guardião no terceiro andar. A câmera mostra só o redor; explore para revelar o mapa.`);
+  dlog(`🗝️ Cripta do Lume, andar 1/3. Objetivo: derrotar o Vigia do Santuário no terceiro andar. A câmera mostra só o redor; explore para revelar o mapa.`);
   updateHud(); updateDungeonButton(); playDungeonTransition();
   return { started: true, floor: 1 };
 }
@@ -1205,7 +1331,7 @@ function move(dx, dy, opts = {}) {
     if (room?.type === "mystery") {
       if (!dungeon.events.mysterySeen) {
         dungeon.events.mysterySeen = true; room.eventState.seen = true;
-        dlog("Inscrição misteriosa: “O lume lembra quem desceu. O Guardião guarda a terceira porta.”");
+        dlog("Inscrição misteriosa: “O lume lembra quem desceu. O Vigia guarda o Santuário Esquecido.”");
       } else dlog("A inscrição continua lá, sem nada novo.");
     }
     if (bossTile) {
@@ -1243,7 +1369,7 @@ function move(dx, dy, opts = {}) {
         const f = ensureFloor(expedition, next);
         dungeon = f.dungeon; player = f.player; S.floor = next; resetDungeonCamera();
         discover(dungeon, player.x, player.y);
-        dlog(`🗝️ Andar ${next}/3 da Cripta do Lume.${next===3 ? " O Guardião espera na sala mais distante." : ""}`);
+        dlog(`🗝️ Andar ${next}/3 da Cripta do Lume.${next===3 ? " O Vigia do Santuário espera na sala mais distante." : ""}`);
         toast(`Andar ${next}/3`);
       }
       render();
@@ -1561,7 +1687,9 @@ function recoverPendingEncounter() {
 function presentBattleUi(encounterTransition) {
   uiEffect(() => {
     if (!battle) return;
-    $("#battle-title").textContent = `Um ${battle.name} selvagem bloqueia o caminho!`;
+    $("#battle-title").textContent = isVigiaBattle()
+      ? `${VIGIA_NAME} protege o Santuário Esquecido!`
+      : `Um ${battle.name} selvagem bloqueia o caminho!`;
     $("#battle-modal").classList.remove("hidden");
     renderLogNow("battle");
     if (encounterTransition) showEncounterTransition(battle.name, battle.enemyId);
@@ -1600,6 +1728,13 @@ function startBattle(foe, saved = null, opts = {}) {
     }
     battle.encounterId = battle.encounterId || foe.encounterId || null;
     battle.returnPos = battle.returnPos || foe.returnPos || null;
+    if (battle.guardian || battle.enemyId === "guardiao_cripta") {
+      battle.guardian = true;
+      battle.name = VIGIA_NAME; battle.kind = "vigia";
+      battle.form = battle.form === "rage" ? "rage" : "normal";
+      ensureVigiaSprites(battle.form); // lazy: só a forma atual
+      vigiaBattleAnimator.play(vigiaIdleAnim(battle.form), { now: performance.now(), force: true });
+    }
     if (!saved) {
       clearLog("battle");
       blog(`⚔️ ${S.name} (Nv.${S.level}) contra ${battle.name} do andar ${dungeon.floor}.`);
@@ -1627,7 +1762,7 @@ function startBattle(foe, saved = null, opts = {}) {
     if (!result.value?.started || result.value.already || !battle) { render(); return; }
     // Retomada consistente: golpe fatal já dado resolve sem resposta;
     // resposta pendente executa uma vez antes de liberar os controles.
-    if (battle.hp <= 0) endBattle("win");
+    if (battle.hp <= 0) scheduleVigiaDefeatOrWin();
     else if (S.hp <= 0) endBattle("lose");
     else if (battle.phase === "enemy-pending") setTimeout(foeTurn, 350);
     else if (battle.phase === "flee-pending") setTimeout(() => endBattle("flee"), 500);
@@ -1641,7 +1776,57 @@ function renderBattleNow() {
   $("#battle-foe-fill").style.width = `${clamp(battle.hp / battle.maxHp * 100)}%`;
   $("#battle-mine-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(S.hp)}/${S.maxHp} · ${ico("icon_potion")} poções: ${S.inv.pocao || 0}`;
   $("#battle-foe-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(battle.hp)}/${battle.maxHp}`;
-  document.querySelectorAll("[data-battle]").forEach(b => b.disabled = battle.busy || encounterFxActive);
+  document.querySelectorAll("[data-battle]").forEach(b => b.disabled =
+    battle.busy || encounterFxActive || vigiaTransforming || performance.now() < vigiaDefeatUntil);
+}
+/* Transformação Normal -> Rage: infraestrutura pronta, gatilho de
+   combate AINDA NÃO definido pelo diretor/auditoria. Hoje só a prévia
+   de teste chama; nenhuma regra de entrada/saída foi inventada.
+   A sequência (10 quadros, prioridade máxima) roda como apresentação;
+   a forma só muda no save, via transação, ao final. Reload no meio:
+   forma continua Normal e a sequência pode ser refeita. */
+async function startVigiaTransformation() {
+  if (!isVigiaBattle() || battle.form === "rage" || vigiaTransforming) return false;
+  vigiaTransforming = true; renderBattleNow();
+  const [okT, okR] = await Promise.all([
+    ensureVigiaSprites("transformacao"), ensureVigiaSprites("rage")]);
+  if (!okT || !okR || !isVigiaBattle()) {
+    vigiaTransforming = false; renderBattleNow();
+    toast("Não foi possível carregar a transformação do Vigia.");
+    return false;
+  }
+  blog("O núcleo do Vigia sobrecarrega… a armadura racha por dentro!");
+  return vigiaBattleAnimator.play("transformacao", {
+    now: performance.now(), force: true,
+    onEnd: () => {
+      transact("vigia-transform", () => {
+        if (!isVigiaBattle()) return { transformed: false };
+        battle.form = "rage";
+        blog(`${VIGIA_NAME} entrou em Rage Mode!`);
+        renderBattle();
+        return { transformed: true };
+      }, { after: tx => {
+        vigiaTransforming = false;
+        if (tx.ok && tx.value?.transformed)
+          vigiaBattleAnimator.play(vigiaIdleAnim("rage"), { now: performance.now(), force: true });
+        renderBattleNow();
+      } });
+    },
+  });
+}
+/* Vitória sobre o Vigia: dissolução (Normal) toca antes da resolução.
+   Rage não tem animação de derrota no pacote: resolve direto, sem
+   reaproveitar quadro inadequado. */
+function scheduleVigiaDefeatOrWin() {
+  if (performance.now() < vigiaDefeatUntil) return; // já dissolvendo
+  if (!isVigiaBattle() || battle.form === "rage" || reducedMotion()) {
+    endBattle("win"); return;
+  }
+  ensureVigiaSprites("normal");
+  vigiaDefeatUntil = performance.now() + 1100;
+  vigiaBattleAnimator.play("normal:defeat", { now: performance.now(), force: true });
+  renderBattleNow();
+  setTimeout(() => { vigiaDefeatUntil = 0; endBattle("win"); }, 1100);
 }
 /* Resolução como intenção transacional: dentro do lock, se outra
    instância já resolveu o mesmo encounterId, adota e sai sem efeitos.
@@ -1650,13 +1835,17 @@ function renderBattleNow() {
    (resultado + sorteio da fruta) para retry sem re-sortear. */
 function endBattle(result, captured = {}) {
   if (!battle || battle.ended) return Promise.resolve(false);
+  const modalEl = $("#battle-modal");
   const encounterId = battle.encounterId ||
     (S.encounter?.pending && S.encounter.pending.id) || null;
   return transact("resolve-battle", () => {
     if (!battle || battle.ended) return { resolved: false };
     S.encounter = normalizeEncounter(S.encounter);
-    if (encounterId && S.encounter.lastResolvedId === encounterId)
+    if (encounterId && S.encounter.lastResolvedId === encounterId) {
+      // Outra aba já resolveu (ex.: dissolução do Vigia nas duas):
+      // adota o fim, fecha o modal local, sem recompensa duplicada.
       return { resolved: false, already: true };
+    }
     const returnPos = battle.returnPos ||
       (S.encounter.pending && S.encounter.pending.returnPos) || null;
     if (!claimEncounterResolution(S.encounter, encounterId))
@@ -1678,7 +1867,21 @@ function endBattle(result, captured = {}) {
           S.coins += reward.coins; gainXp(reward.xp);
           S.inv[reward.item] = (S.inv[reward.item] || 0) + 1;
           dlog(`Cripta do Lume concluída! Recompensa: +${reward.coins} moedas, +${reward.xp} XP e 1 Poção de Lume.`);
-          leaveMsg = "Você derrotou o Guardião e concluiu a Cripta do Lume!";
+        }
+        // Spectral Mystical Stone: loot de chance baixa por vitória
+        // (provisório 10% no teste). Rolagem capturada p/ retry e
+        // persistida por encounterId: reload/2 abas nunca rerolam.
+        if (captured.stoneRoll === undefined) captured.stoneRoll = Math.random();
+        const drop = resolveStoneDrop(S, encounterId || `vigia-${Date.now()}`,
+          captured.stoneRoll, { force: !!S.devForceStoneDrop });
+        if (S.devForceStoneDrop) delete S.devForceStoneDrop;
+        if (drop.dropped && !drop.repeated) {
+          ensureVigiaSprites("pedra");
+          dlog("◆ O Vigia se dissolveu e deixou uma Spectral Mystical Stone!");
+          leaveMsg = "Você derrotou o Vigia do Santuário e obteve a Spectral Mystical Stone! Use na mochila para eclodir o bebê do guardião.";
+        } else if (!drop.dropped) {
+          dlog("O Vigia se dissolveu sem deixar a pedra desta vez.");
+          leaveMsg = "Você derrotou o Vigia do Santuário e concluiu a Cripta do Lume!";
         }
       }
       if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
@@ -1699,6 +1902,14 @@ function endBattle(result, captured = {}) {
     render();
     return { resolved: true, leaveMsg };
   }, { after: tx => {
+    if (tx.ok && tx.value?.already) {
+      // Resolução remota adotada: fecha a apresentação local (fora da
+      // transação, senão o rollback sem mudança descartaria o efeito).
+      battle = null; inBattle = false; vigiaDefeatUntil = 0;
+      modalEl?.classList.add("hidden");
+      render();
+      return;
+    }
     if (!tx.ok) {
       if (!tx.adopted) {
         persistBlocked = { kind: "resolution", id: encounterId, result, captured };
@@ -1741,7 +1952,7 @@ function foeTurn(captured = null) {
       return;
     }
     setBattleFx("foe", "ataque", 0.7); setBattleFx("mine", "dor", 0.7);
-    if (tx.value?.win) endBattle("win");
+    if (tx.value?.win) scheduleVigiaDefeatOrWin();
     else if (tx.value?.defeated) setTimeout(() => endBattle("lose"), 700);
   } });
 }
@@ -1751,7 +1962,7 @@ function battleAction(action, captured = null) {
     persistBlocked = null;
     return battleAction(blocked.captured.action, blocked.captured);
   }
-  if (!battle || battle.busy || battle.phase !== "player") return Promise.resolve(false);
+  if (!battle || battle.busy || battle.phase !== "player" || vigiaTransforming) return Promise.resolve(false);
   const encounterId = battle.encounterId;
   return transact("battle-action", () => {
     if (!battle || battle.ended || battle.phase !== "player" ||
@@ -1861,7 +2072,7 @@ function showStarter() {
   $("#starter-screen").classList.remove("hidden");
   const list = $("#starter-list");
   list.innerHTML = "";
-  for (const l of LINES) {
+  for (const l of LINES.filter(x => !x.unlockOnly)) {
     const btn = document.createElement("button");
     btn.className = "starter" + (l.id === starterChoice ? " selected" : "");
     btn.type = "button"; btn.dataset.line = l.id;
@@ -1971,11 +2182,21 @@ function frame(now) {
       : activePose === "train" ? 0.09 + Math.sin(t * 9) * 0.04
       : m === "sad" ? 0.05 : m === "sleep" ? Math.sin(t * 1.2) * 0.025
       : Math.sin(t * 1.8) * 0.018;
-    if (activePose === "evolve" || !drawSprite(hctx, homeKey || OW_BY_KIND[monsterArt().kind], hc.width / 2, groundY - homeBounce,
+    let vigiaHomeDrawn = false;
+    if (isVigiaLine() && activePose !== "evolve") {
+      ensurePlayerSprites();
+      const group = m === "sleep" ? "sleep" : activePose === "pet" ? "affection"
+        : activePose === "train" ? "attack" : m === "happy" ? "happy"
+        : m === "sad" ? "hurt" : "idle";
+      playerAnimator.play(lineageAnim(S.stage, group), { now: performance.now() });
+      vigiaHomeDrawn = playerAnimator.draw(hctx, hc.width / 2, groundY - homeBounce,
+        monsterSize * (0.72 + S.stage * 0.1), { now: performance.now() });
+    }
+    if (!vigiaHomeDrawn && (activePose === "evolve" || !drawSprite(hctx, homeKey || OW_BY_KIND[monsterArt().kind], hc.width / 2, groundY - homeBounce,
         monsterSize * 0.94 * bgScale(S.stage) * (1 + S.stage * 0.18),
         { t, bob: monsterSize * 0.015, float: FLOAT_KINDS.has(monsterArt().kind),
           breathe: m === "sleep" ? 1.5 : 1, lean: homeLean,
-          glow: activePose === "pet" ? "#ff7a9c" : null }))
+          glow: activePose === "pet" ? "#ff7a9c" : null })))
       drawMonster(hctx, hc.width / 2, groundY, monsterSize, { ...monsterArt(), t, mood: m, pose: activePose });
     particles = particles.filter(p => p.life > 0);
     for (const p of particles) {
@@ -1993,7 +2214,9 @@ function frame(now) {
         e.px += (e.x - e.px) * 0.22; e.py += (e.y - e.py) * 0.22;
       }
       const dc = $("#dungeon-canvas");
-      drawDungeon(dc.getContext("2d"), dungeon, player, monsterArt(), [], t, facing);
+      drawDungeon(dc.getContext("2d"), dungeon, player, monsterArt(), [], t, facing,
+        { bossStatus: expedition?.boss?.status || null,
+          bossForm: battle?.form || "normal" });
     }
     if (inBattle && battle) {
       const bc = $("#battle-canvas"), bctx = bc.getContext("2d");
@@ -2037,12 +2260,50 @@ function frame(now) {
       };
       const mineFx = fxOf("mine"), foeFx = fxOf("foe");
       const mineChar = CHAR_BY_KIND[monsterArt().kind];
-      if (!drawFighter({ char: mineChar, fx: mineFx, baseX: bc.width * 0.24,
+      let vigiaMineDrawn = false;
+      if (isVigiaLine()) {
+        ensurePlayerSprites();
+        const group = mineFx.type === "ataque" || mineFx.type === "especial" ? "attack"
+          : mineFx.type === "dor" ? "hurt" : mineFx.type === "feliz" ? "victory"
+          : mineFx.type === "fuga" ? "run" : "idle";
+        playerAnimator.play(lineageAnim(S.stage, group), { now: performance.now() });
+        vigiaMineDrawn = playerAnimator.draw(bctx, bc.width * 0.24, ground, bh,
+          { now: performance.now(), flip: true });
+      }
+      if (!vigiaMineDrawn && !drawFighter({ char: mineChar, fx: mineFx, baseX: bc.width * 0.24,
           dir: 1, flip: false, phase: 0, float: FLOAT_KINDS.has(monsterArt().kind),
           fallbackKey: OW_BY_KIND[monsterArt().kind] }))
         drawMonster(bctx, bc.width * 0.24, ground, bh, { ...monsterArt(), t, mood: "ok" });
       const foeChar = CHAR_BY_ENEMY[battle.enemyId];
-      if (!drawFighter({ char: foeChar, fx: foeFx, baseX: bc.width * 0.76,
+      let vigiaDrawn = false;
+      if (isVigiaBattle()) {
+        const form = battle.form === "rage" ? "rage" : "normal";
+        ensureVigiaSprites(form);
+        if (!vigiaTransforming && performance.now() >= vigiaDefeatUntil) {
+          const state = foeFx.type === "ataque" ? "ataque"
+            : foeFx.type === "especial" ? "especial"
+            : foeFx.type === "dor" ? "dor"
+            : foeFx.type === "feliz" ? "feliz"
+            : foeFx.type === "fuga" ? "fuga" : "idle";
+          const anim = vigiaBattleAnim(form, state);
+          if (anim) vigiaBattleAnimator.play(anim, { now: performance.now() });
+        }
+        // Chefe maior que o monstro do jogador, base no mesmo chão.
+        vigiaDrawn = vigiaBattleAnimator.draw(bctx, bc.width * 0.76, ground, bh * 1.22,
+          { now: performance.now() });
+        if (!vigiaDrawn) { // carregando/falha: silhueta, nunca outro bicho
+          bctx.save();
+          bctx.fillStyle = "rgba(20,23,31,.92)";
+          bctx.beginPath();
+          bctx.ellipse(bc.width * 0.76, ground - bh * 0.6, bh * 0.3, bh * 0.6, 0, 0, Math.PI * 2);
+          bctx.fill();
+          bctx.fillStyle = form === "rage" ? "#b18cff" : "#6ce5e8";
+          bctx.beginPath(); bctx.arc(bc.width * 0.76, ground - bh * 0.78, 6, 0, Math.PI * 2); bctx.fill();
+          bctx.restore();
+          vigiaDrawn = true;
+        }
+      }
+      if (!vigiaDrawn && !drawFighter({ char: foeChar, fx: foeFx, baseX: bc.width * 0.76,
           dir: -1, flip: true, phase: 2, float: FLOAT_ENEMIES.has(battle.enemyId),
           fallbackKey: OW_BY_ENEMY[battle.enemyId] })) {
         if (!drawSprite(bctx, OW_BY_ENEMY[battle.enemyId], bc.width * 0.76, ground, bh,
@@ -2089,7 +2350,7 @@ const devTools = {
   xp() { gainXp(100); toast("🧪 +100 XP"); },
   level() { gainXp(xpNeed(S.level) - S.xp); toast(`🧪 Nível ${S.level}`); },
   evolve() {
-    if (S.stage >= 2) return toast("🧪 Já está no estágio final");
+    if (S.stage >= line().stages.length - 1) return toast("🧪 Já está no estágio final");
     evolve(true);
   },
   wake() {
@@ -2105,11 +2366,28 @@ const devTools = {
     toast(`🧪 Andar ${S.floor}`);
   },
   items() {
-    for (const [id, it] of Object.entries(ITEMS))
+    for (const [id, it] of Object.entries(ITEMS)) {
+      if (it.keyItem) continue; // gema só derrotando o Vigia
       S.inv[id] = (it.use === "toy" || it.use === "charm") ? 1 : (S.inv[id] || 0) + 5;
+    }
     toast("🧪 Mochila cheia: todos os itens");
   },
   bond() { S.bond = 100; toast("🧪 Vínculo 100"); },
+  pedra() { S.inv.gema_santuario = (S.inv.gema_santuario || 0) + 1; ensureVigiaSprites("pedra"); toast("🧪 Spectral Mystical Stone na mochila"); },
+  forcarDrop() { S.devForceStoneDrop = true; toast(`🧪 Próxima vitória sobre o Vigia dropa a pedra (chance normal provisória: ${STONE_DROP_CHANCE * 100}%)`); },
+  trocar() { const r = swapRosterMonster(S); toast(r.ok ? `🧪 Monstro ativo: ${r.name}` : "🧪 Nenhum monstro guardado (ecloda a pedra primeiro)"); ensurePlayerSprites(); },
+  hatchPreview() { showHatch("Bebê do Vigia"); },
+  hatchGenericPreview() { showHatch("Bebê do Vigia", "generica"); },
+  evolvePreview() {
+    const stages = LINES.find(l => l.id === "vigia_linhagem").stages;
+    const from = isVigiaLine() ? Math.min(S.stage, 2) : 0;
+    showEvolution({ kind: "vigia", lineId: "vigia_linhagem", fromStage: from, toStage: from + 1,
+      color: "#6ce5e8", fromName: stages[from].name, toName: stages[from+1].name, toTitle: stages[from+1].title });
+  },
+  vigiaRage() {
+    if (!isVigiaBattle()) return toast("🧪 Entre na batalha do Vigia (andar 3) para prévia da transformação.");
+    startVigiaTransformation();
+  },
   wipe() {
     if (!confirm("Limpar o save de teste? Monstro, moedas e progresso serão apagados deste aparelho.")) return;
     resetSave();
@@ -2175,6 +2453,7 @@ document.querySelectorAll("[data-action]").forEach(b =>
   }));
 $("#evolve-btn").addEventListener("click", () => evolve());
 $("#evolve-overlay").addEventListener("click", hideEvolution);
+$("#hatch-overlay")?.addEventListener("click", hideHatch);
 $("#encounter-transition").addEventListener("click", hideEncounterTransition);
 $("#home-canvas").addEventListener("pointerdown", e => {
   const r = e.currentTarget.getBoundingClientRect();
@@ -2188,6 +2467,8 @@ $("#home-canvas").addEventListener("keydown", e => {
 document.querySelectorAll("[data-dev]").forEach(b =>
   b.addEventListener("click", () => {
     if (b.dataset.dev === "wipe") { devTools.wipe(); return; }
+    if (b.dataset.dev === "vigiaRage") { devTools.vigiaRage(); return; }
+    if (["hatchPreview","hatchGenericPreview","evolvePreview"].includes(b.dataset.dev)) { devTools[b.dataset.dev](); return; }
     if (!S) return;
     transact(`dev-${b.dataset.dev}`, () => { devTools[b.dataset.dev](); render(); });
   }));
@@ -2289,7 +2570,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=40", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=42", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida
