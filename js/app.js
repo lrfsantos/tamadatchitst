@@ -1,8 +1,10 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=43";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=43";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=43";
-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=43";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=44";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=44";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=44";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=44";
+import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=44";
+import { enemyArt, battleFlip, FACES } from "./registry.js?v=44";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -12,11 +14,11 @@ import {
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
   grantKeyItemOnce, resolveStoneDrop, hatchStone, swapRosterMonster, STONE_DROP_CHANCE,
-} from "./rules.js?v=43";
+} from "./rules.js?v=44";
 import {
   VIGIA_NAME, createVigiaAnimator, ensureVigiaSprites, vigiaSpriteSource,
   vigiaBattleAnim, vigiaIdleAnim, lineageFormForStage, lineageAnim, STONE_SPRITE_KEY, HATCH_FRAMES, HATCH_ANIMATIONS,
-} from "./vigia.js?v=43";
+} from "./vigia.js?v=44";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -939,8 +941,7 @@ function showEncounterTransition(name, enemyId) {
   const isVigia = enemyId === "guardiao_cripta";
   let src = isVigia
     ? vigiaSpriteSource("normal/poses/neutral_standing") || ""
-    : iconUri(angleKey(CHAR_BY_ENEMY[enemyId], "frente34")) ||
-      iconUri(OW_BY_ENEMY[enemyId]) || "";
+    : iconUri(enemyArt(enemyId)?.encounterSprite) || ""; // registro central: nunca arte de outro
   if (img) { img.src = src; img.style.display = src ? "" : "none"; }
   if (isVigia && !src) ensureVigiaSprites("normal").then(() => {
     const late = vigiaSpriteSource("normal/poses/neutral_standing");
@@ -1073,12 +1074,12 @@ function showHatch(babyName = "Bebê do Vigia", kind = "especial_vigia") {
 function updateDungeonButtonNow() {
   const btn = $("#enter-dungeon");
   if (!btn || !S) return;
-  let label, gateFloor = S.floor, gateText = "Cripta do Lume: 3 andares. Derrote o Vigia do Santuário.";
+  let label, gateFloor = S.floor, gateText = `${DUNGEON_CONFIG.provisionalLabel}: 3 andares. Derrote o Vigia do Santuário.`;
   if (expedition?.status === "completed") {
-    label = "Nova expedição: Cripta do Lume"; btn.disabled = false;
+    label = `Nova expedição: ${DUNGEON_CONFIG.provisionalLabel}`; btn.disabled = false;
     gateFloor = 3; gateText = "Cripta concluída. Comece uma nova expedição quando quiser.";
   } else if (expedition?.status === "active") {
-    label = dungeon ? `Cripta do Lume · andar ${expedition.currentFloor}/3` : `Continuar Cripta do Lume · andar ${expedition.currentFloor}/3`;
+    label = dungeon ? `${DUNGEON_CONFIG.provisionalLabel} · andar ${expedition.currentFloor}/3` : `Continuar ${DUNGEON_CONFIG.provisionalLabel} · andar ${expedition.currentFloor}/3`;
     btn.disabled = !!dungeon; gateFloor = expedition.currentFloor;
     gateText = "Expedição em andamento: progresso, baús e mapa descoberto guardados.";
   } else if (dungeon && dungeon.portalClaimed) {
@@ -1099,7 +1100,7 @@ function updateDungeonButtonNow() {
     gateFloor = S.dungeonRun.dungeon.floor;
     gateText = "Seu progresso neste andar está guardado.";
   } else {
-    label = "Entrar na Cripta do Lume";
+    label = `Entrar: ${DUNGEON_CONFIG.provisionalLabel}`;
     btn.disabled = false;
   }
   btn.innerHTML = `${ico("icon_dungeon")}<span>${label}</span>`;
@@ -1128,7 +1129,7 @@ function startFloorIntent() {
   S.floor = 1; resetDungeonCamera();
   enemyArts = [];
   clearLog("dungeon");
-  dlog(`🗝️ Cripta do Lume, andar 1/3. Objetivo: derrotar o Vigia do Santuário no terceiro andar. A câmera mostra só o redor; explore para revelar o mapa.`);
+  dlog(`🗝️ ${DUNGEON_CONFIG.provisionalLabel}, andar 1/3. Objetivo: derrotar o Vigia do Santuário no terceiro andar. A câmera mostra só o redor; explore para revelar o mapa.`);
   updateHud(); updateDungeonButton(); playDungeonTransition();
   return { started: true, floor: 1 };
 }
@@ -1163,7 +1164,7 @@ function enterDungeon() {
     if (restored && (restored.expedition?.status === "active" || !restored.dungeon.portalClaimed)) {
       dungeon = restored.dungeon; player = restored.player; expedition = restored.expedition || null; resetDungeonCamera();
       enemyArts = [];
-      dlog(expedition ? `🗝️ De volta à Cripta do Lume, andar ${expedition.currentFloor}/3, do jeitinho que vocês deixaram.` : `🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
+      dlog(expedition ? `🗝️ De volta à ${DUNGEON_CONFIG.provisionalLabel}, andar ${expedition.currentFloor}/3, do jeitinho que vocês deixaram.` : `🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
       updateHud(); updateDungeonButton(); playDungeonTransition();
       return { entered: true, resumed: true };
     }
@@ -1369,7 +1370,7 @@ function move(dx, dy, opts = {}) {
         const f = ensureFloor(expedition, next);
         dungeon = f.dungeon; player = f.player; S.floor = next; resetDungeonCamera();
         discover(dungeon, player.x, player.y);
-        dlog(`🗝️ Andar ${next}/3 da Cripta do Lume.${next===3 ? " O Vigia do Santuário espera na sala mais distante." : ""}`);
+        dlog(`🗝️ Andar ${next}/3 — ${DUNGEON_CONFIG.provisionalLabel}.${next===3 ? " O Vigia do Santuário espera no salão do chefe." : ""}`);
         toast(`Andar ${next}/3`);
       }
       render();
@@ -1731,7 +1732,7 @@ function startBattle(foe, saved = null, opts = {}) {
     if (battle.guardian || battle.enemyId === "guardiao_cripta") {
       battle.guardian = true;
       battle.name = VIGIA_NAME; battle.kind = "vigia";
-      battle.form = battle.form === "rage" ? "rage" : "normal";
+      normalizeBossBattle(battle); // máquina de estados (save antigo migra)
       ensureVigiaSprites(battle.form); // lazy: só a forma atual
       vigiaBattleAnimator.play(vigiaIdleAnim(battle.form), { now: performance.now(), force: true });
     }
@@ -1762,7 +1763,9 @@ function startBattle(foe, saved = null, opts = {}) {
     if (!result.value?.started || result.value.already || !battle) { render(); return; }
     // Retomada consistente: golpe fatal já dado resolve sem resposta;
     // resposta pendente executa uma vez antes de liberar os controles.
-    if (battle.hp <= 0) scheduleVigiaDefeatOrWin();
+    if (isVigiaBattle() && ["NORMAL_DEFEATED","TRANSFORMATION"].includes(bossStateOf(battle)))
+      startVigiaTransformation(); // reload no meio: retoma, nunca regride
+    else if (battle.hp <= 0) scheduleVigiaDefeatOrWin();
     else if (S.hp <= 0) endBattle("lose");
     else if (battle.phase === "enemy-pending") setTimeout(foeTurn, 350);
     else if (battle.phase === "flee-pending") setTimeout(() => endBattle("flee"), 500);
@@ -1777,56 +1780,69 @@ function renderBattleNow() {
   $("#battle-mine-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(S.hp)}/${S.maxHp} · ${ico("icon_potion")} poções: ${S.inv.pocao || 0}`;
   $("#battle-foe-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(battle.hp)}/${battle.maxHp}`;
   document.querySelectorAll("[data-battle]").forEach(b => b.disabled =
-    battle.busy || encounterFxActive || vigiaTransforming || performance.now() < vigiaDefeatUntil);
+    battle.busy || encounterFxActive || vigiaTransforming || bossCommandsLocked(battle));
 }
-/* Transformação Normal -> Rage: infraestrutura pronta, gatilho de
-   combate AINDA NÃO definido pelo diretor/auditoria. Hoje só a prévia
-   de teste chama; nenhuma regra de entrada/saída foi inventada.
-   A sequência (10 quadros, prioridade máxima) roda como apresentação;
-   a forma só muda no save, via transação, ao final. Reload no meio:
-   forma continua Normal e a sequência pode ser refeita. */
+/* Vigia duas fases (Prompt Mestre §6): HP Normal zerado NÃO é vitória.
+   NORMAL_DEFEATED -> TRANSFORMATION (persistido antes da animação) ->
+   RAGE_ACTIVE (transação ao fim dos 10 quadros) -> só então vitória.
+   Reload no meio retoma a transformação; estado nunca regride. */
 async function startVigiaTransformation() {
-  if (!isVigiaBattle() || battle.form === "rage" || vigiaTransforming) return false;
+  if (!isVigiaBattle() || vigiaTransforming) return false;
+  if (!["NORMAL_DEFEATED","TRANSFORMATION"].includes(bossStateOf(battle))) return false;
   vigiaTransforming = true; renderBattleNow();
+  // Persiste TRANSFORMATION antes de apresentar (lógica != animação).
+  const begun = await transact("vigia-transform-begin", () => {
+    if (!isVigiaBattle()) return { begun: false };
+    if (bossStateOf(battle) === "NORMAL_DEFEATED") beginTransformation(battle);
+    return { begun: bossStateOf(battle) === "TRANSFORMATION" };
+  });
+  if (!begun.ok || !begun.value?.begun || !isVigiaBattle()) {
+    vigiaTransforming = false; renderBattleNow(); return false;
+  }
   const [okT, okR] = await Promise.all([
     ensureVigiaSprites("transformacao"), ensureVigiaSprites("rage")]);
   if (!okT || !okR || !isVigiaBattle()) {
-    vigiaTransforming = false; renderBattleNow();
-    toast("Não foi possível carregar a transformação do Vigia.");
-    return false;
+    // Sem arte: conclui logicamente mesmo assim (nunca trava/vence antes).
+    return finishVigiaTransformation();
   }
-  blog("O núcleo do Vigia sobrecarrega… a armadura racha por dentro!");
-  return vigiaBattleAnimator.play("transformacao", {
+  blog("O Vigia caiu… mas o núcleo sobrecarrega e a armadura racha por dentro!");
+  const played = vigiaBattleAnimator.play("transformacao", {
     now: performance.now(), force: true,
-    onEnd: () => {
-      transact("vigia-transform", () => {
-        if (!isVigiaBattle()) return { transformed: false };
-        battle.form = "rage";
-        blog(`${VIGIA_NAME} entrou em Rage Mode!`);
-        renderBattle();
-        return { transformed: true };
-      }, { after: tx => {
-        vigiaTransforming = false;
-        if (tx.ok && tx.value?.transformed)
-          vigiaBattleAnimator.play(vigiaIdleAnim("rage"), { now: performance.now(), force: true });
-        renderBattleNow();
-      } });
-    },
+    onEnd: () => finishVigiaTransformation(),
   });
+  if (!played) return finishVigiaTransformation();
+  return true;
 }
-/* Vitória sobre o Vigia: dissolução (Normal) toca antes da resolução.
-   Rage não tem animação de derrota no pacote: resolve direto, sem
-   reaproveitar quadro inadequado. */
+function finishVigiaTransformation() {
+  return transact("vigia-transform", () => {
+    if (!isVigiaBattle()) return { transformed: false };
+    const ok = completeTransformation(battle);
+    if (ok) blog(`${VIGIA_NAME} entrou em Rage Mode! A batalha continua!`);
+    renderBattle();
+    return { transformed: ok };
+  }, { after: tx => {
+    vigiaTransforming = false;
+    if (tx.ok && tx.value?.transformed)
+      vigiaBattleAnimator.play(vigiaIdleAnim("rage"), { now: performance.now(), force: true });
+    renderBattleNow();
+  } });
+}
+/* HP do chefe zerado: Normal -> transformação; Rage -> vitória final. */
 function scheduleVigiaDefeatOrWin() {
-  if (performance.now() < vigiaDefeatUntil) return; // já dissolvendo
-  if (!isVigiaBattle() || battle.form === "rage" || reducedMotion()) {
+  if (!isVigiaBattle()) { endBattle("win"); return; }
+  const outcome = onBossHpDepleted(battle);
+  if (outcome === "transform") {
+    // Persiste NORMAL_DEFEATED já (reload não volta a Normal nem vence).
+    transact("vigia-normal-defeated", () => ({ state: bossStateOf(battle) }),
+      { after: () => startVigiaTransformation() });
+    renderBattleNow();
+    return;
+  }
+  if (outcome === "final" || bossStateOf(battle) === "FINAL_DEFEATED") {
     endBattle("win"); return;
   }
-  ensureVigiaSprites("normal");
-  vigiaDefeatUntil = performance.now() + 1100;
-  vigiaBattleAnimator.play("normal:defeat", { now: performance.now(), force: true });
-  renderBattleNow();
-  setTimeout(() => { vigiaDefeatUntil = 0; endBattle("win"); }, 1100);
+  if (["NORMAL_DEFEATED","TRANSFORMATION"].includes(bossStateOf(battle)))
+    startVigiaTransformation();
 }
 /* Resolução como intenção transacional: dentro do lock, se outra
    instância já resolveu o mesmo encounterId, adota e sai sem efeitos.
@@ -1835,6 +1851,10 @@ function scheduleVigiaDefeatOrWin() {
    (resultado + sorteio da fruta) para retry sem re-sortear. */
 function endBattle(result, captured = {}) {
   if (!battle || battle.ended) return Promise.resolve(false);
+  // Chefe: vitória antes da derrota Rage é impossível por qualquer caminho.
+  if (result === "win" && isVigiaBattle() && bossStateOf(battle) !== "FINAL_DEFEATED") {
+    scheduleVigiaDefeatOrWin(); return Promise.resolve(false);
+  }
   const modalEl = $("#battle-modal");
   const encounterId = battle.encounterId ||
     (S.encounter?.pending && S.encounter.pending.id) || null;
@@ -1856,33 +1876,35 @@ function endBattle(result, captured = {}) {
     let leaveMsg = null;
     if (result === "win") {
       battle.foe.alive = false; S.wins++;
-      S.coins += battle.coins; S.bond = clamp(S.bond + 3); S.happy = clamp(S.happy + 6);
-      gainXp(battle.xp);
-      dlog(`Vitória sobre ${battle.name}! +${battle.coins} moedas, +${battle.xp} XP.`);
-      if (captured.fruit === undefined) captured.fruit = Math.random() < 0.3;
-      if (captured.fruit) { S.inv.fruta = (S.inv.fruta || 0) + 1; dlog("A sombra derrubou uma Fruta da Penumbra."); }
+      S.bond = clamp(S.bond + 3); S.happy = clamp(S.happy + 6);
       if (battle.guardian || battle.enemyId === "guardiao_cripta") {
-        const reward = claimCompletion(expedition);
-        if (reward) {
-          S.coins += reward.coins; gainXp(reward.xp);
-          S.inv[reward.item] = (S.inv[reward.item] || 0) + 1;
-          dlog(`Cripta do Lume concluída! Recompensa: +${reward.coins} moedas, +${reward.xp} XP e 1 Poção de Lume.`);
+        // Recompensa atômica única (ouro/XP/itens/pedra 10%): rolagens
+        // capturadas p/ retry, persistidas por encounterId nesta escrita.
+        if (captured.bossRolls === undefined)
+          captured.bossRolls = { stone: Math.random(), items: [Math.random(), Math.random()] };
+        const force = !!S.devForceStoneDrop;
+        if (force) delete S.devForceStoneDrop;
+        const r = resolveBossRewards(S, battle, captured.bossRolls, { forceStone: force });
+        if (r.resolved) {
+          gainXp(r.result.xp);
+          claimCompletion(expedition); // status da expedição (sem recompensa dupla)
+          const itemTxt = Object.entries(r.result.items)
+            .map(([id, n]) => `${n}x ${ITEMS[id]?.name || id}`).join(", ");
+          dlog(`Vitória sobre ${battle.name}! +${r.result.coins} moedas, +${r.result.xp} XP${itemTxt ? `, ${itemTxt}` : ""}.`);
+          if (r.result.stone) {
+            ensureVigiaSprites("pedra");
+            dlog("◆ O Vigia se dissolveu e deixou uma Spectral Mystical Stone!");
+            leaveMsg = "Você derrotou o Vigia do Santuário e obteve a Spectral Mystical Stone! Use na mochila para eclodir o bebê do guardião.";
+          } else {
+            dlog("O Vigia se dissolveu sem deixar a pedra desta vez.");
+            leaveMsg = `Você derrotou o Vigia do Santuário e concluiu a ${DUNGEON_CONFIG.provisionalLabel}!`;
+          }
         }
-        // Spectral Mystical Stone: loot de chance baixa por vitória
-        // (provisório 10% no teste). Rolagem capturada p/ retry e
-        // persistida por encounterId: reload/2 abas nunca rerolam.
-        if (captured.stoneRoll === undefined) captured.stoneRoll = Math.random();
-        const drop = resolveStoneDrop(S, encounterId || `vigia-${Date.now()}`,
-          captured.stoneRoll, { force: !!S.devForceStoneDrop });
-        if (S.devForceStoneDrop) delete S.devForceStoneDrop;
-        if (drop.dropped && !drop.repeated) {
-          ensureVigiaSprites("pedra");
-          dlog("◆ O Vigia se dissolveu e deixou uma Spectral Mystical Stone!");
-          leaveMsg = "Você derrotou o Vigia do Santuário e obteve a Spectral Mystical Stone! Use na mochila para eclodir o bebê do guardião.";
-        } else if (!drop.dropped) {
-          dlog("O Vigia se dissolveu sem deixar a pedra desta vez.");
-          leaveMsg = "Você derrotou o Vigia do Santuário e concluiu a Cripta do Lume!";
-        }
+      } else {
+        S.coins += battle.coins; gainXp(battle.xp);
+        dlog(`Vitória sobre ${battle.name}! +${battle.coins} moedas, +${battle.xp} XP.`);
+        if (captured.fruit === undefined) captured.fruit = Math.random() < 0.3;
+        if (captured.fruit) { S.inv.fruta = (S.inv.fruta || 0) + 1; dlog("A sombra derrubou uma Fruta da Penumbra."); }
       }
       if (returnPos && player) { player.x = returnPos.x; player.y = returnPos.y; player.px = returnPos.x; player.py = returnPos.y; }
     } else if (result === "flee") {
@@ -1928,6 +1950,7 @@ function foeTurn(captured = null) {
   if (!battle || battle.ended) return Promise.resolve(false);
   return transact("foe-turn", () => {
     if (!battle || battle.ended) return { acted: false };
+    if (bossCommandsLocked(battle)) return { acted: false }; // transformando: ninguém ataca
     if (battle.hp <= 0) return { acted: false, win: true };
     let r;
     if (captured) {
@@ -1962,7 +1985,7 @@ function battleAction(action, captured = null) {
     persistBlocked = null;
     return battleAction(blocked.captured.action, blocked.captured);
   }
-  if (!battle || battle.busy || battle.phase !== "player" || vigiaTransforming) return Promise.resolve(false);
+  if (!battle || battle.busy || battle.phase !== "player" || vigiaTransforming || bossCommandsLocked(battle)) return Promise.resolve(false);
   const encounterId = battle.encounterId;
   return transact("battle-action", () => {
     if (!battle || battle.ended || battle.phase !== "player" ||
@@ -2235,7 +2258,7 @@ function frame(now) {
         const p = Math.min(1, (performance.now() - fx.started) / total);
         return { type: fx.type, k: Math.sin(p * Math.PI) }; // sobe e volta
       };
-      const drawFighter = ({ char, fx, baseX, dir, flip, phase, float, fallbackKey }) => {
+      const drawFighter = ({ char, fx, baseX, dir, flip, phase, float, fallbackKey, reg = null, side = null }) => {
         const pose = fx.type && fx.type !== "fuga" ? poseKey(char, fx.type) : null;
         const key = pose?.startsWith("pose_") ? pose : angleKey(char, "frente34");
         const lunge = fx.type === "ataque" ? dir * bh * 0.34 * fx.k
@@ -2254,8 +2277,11 @@ function frame(now) {
           : fx.type === "feliz" ? "#5fd68a" : null;
         const x = baseX + lunge +
           (fx.type === "dor" ? Math.sin(t * 42) * 7 * fx.k : 0);
+        const poseName = { ataque: "attack", especial: "special", dor: "hurt", feliz: "happy" }[fx.type];
+        const faces = (pose?.startsWith("pose_") && reg?.poseFaces?.[poseName]) || reg?.faces || FACES.RIGHT;
+        const finalFlip = side ? battleFlip(faces, side) : flip;
         return drawSprite(bctx, key || fallbackKey, x, ground - lift, bh * scale,
-          { flip, t: t + phase, bob: bh * 0.018, float, hurt,
+          { flip: finalFlip, t: t + phase, bob: bh * 0.018, float, hurt,
             breathe: fx.type ? 0.35 : 1, lean, glow });
       };
       const mineFx = fxOf("mine"), foeFx = fxOf("foe");
@@ -2268,10 +2294,10 @@ function frame(now) {
           : mineFx.type === "fuga" ? "run" : "idle";
         playerAnimator.play(lineageAnim(S.stage, group), { now: performance.now() });
         vigiaMineDrawn = playerAnimator.draw(bctx, bc.width * 0.24, ground, bh,
-          { now: performance.now(), flip: true });
+          { now: performance.now(), flip: battleFlip(FACES.RIGHT, "left") });
       }
       if (!vigiaMineDrawn && !drawFighter({ char: mineChar, fx: mineFx, baseX: bc.width * 0.24,
-          dir: 1, flip: false, phase: 0, float: FLOAT_KINDS.has(monsterArt().kind),
+          dir: 1, flip: false, side: "left", phase: 0, float: FLOAT_KINDS.has(monsterArt().kind),
           fallbackKey: OW_BY_KIND[monsterArt().kind] }))
         drawMonster(bctx, bc.width * 0.24, ground, bh, { ...monsterArt(), t, mood: "ok" });
       const foeChar = CHAR_BY_ENEMY[battle.enemyId];
@@ -2304,7 +2330,7 @@ function frame(now) {
         }
       }
       if (!vigiaDrawn && !drawFighter({ char: foeChar, fx: foeFx, baseX: bc.width * 0.76,
-          dir: -1, flip: true, phase: 2, float: FLOAT_ENEMIES.has(battle.enemyId),
+          dir: -1, flip: true, side: "right", reg: enemyArt(battle.enemyId), phase: 2, float: FLOAT_ENEMIES.has(battle.enemyId),
           fallbackKey: OW_BY_ENEMY[battle.enemyId] })) {
         if (!drawSprite(bctx, OW_BY_ENEMY[battle.enemyId], bc.width * 0.76, ground, bh,
             { flip: true, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId), breathe: 1 })) {
@@ -2386,7 +2412,10 @@ const devTools = {
   },
   vigiaRage() {
     if (!isVigiaBattle()) return toast("🧪 Entre na batalha do Vigia (andar 3) para prévia da transformação.");
-    startVigiaTransformation();
+    // Prévia só visual: Rage de verdade só após derrotar a forma Normal.
+    ensureVigiaSprites("transformacao").then(() =>
+      vigiaBattleAnimator.play("transformacao", { now: performance.now(), force: true }));
+    toast("🧪 Prévia visual — a transformação real acontece ao derrotar a forma Normal.");
   },
   wipe() {
     if (!confirm("Limpar o save de teste? Monstro, moedas e progresso serão apagados deste aparelho.")) return;
@@ -2570,7 +2599,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=43", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=44", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

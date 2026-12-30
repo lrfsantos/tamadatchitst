@@ -35,7 +35,7 @@ for(let seed=1;seed<=200;seed++)for(let floor=1;floor<=3;floor++){
   assert.equal(regionTypeAt(d,rest.cx,rest.cy),"safe");
   if(floor===2)assert.ok(d.rooms.some(x=>x.type==="mystery"));
   if(floor===3){const boss=d.rooms.find(x=>x.type==="boss");assert.ok(boss);
-    assert.equal(regionTypeAt(d,boss.cx,boss.cy),"dangerous");}
+    assert.equal(regionTypeAt(d,boss.cx,boss.cy),"boss_room");}
   // determinístico
   assert.deepEqual(generateFiniteFloor({seed,floor}).grid,d.grid);
 }

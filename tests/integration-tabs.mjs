@@ -16,7 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".integration-tabs-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "boss.js", "registry.js", "app.js"]) {
   let src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   if (f === "app.js") src += `
 ;globalThis.__testBridge = {
@@ -633,8 +633,13 @@ for (const moverName of ["A", "B"]) {
   const B = await boot("B"); await settleAll(A, B); // reload/nova aba restaura
   assert.deepEqual([B.bridge.battle?.guardian,B.bridge.battle?.hp,B.bridge.battle?.enemyId],
     [true,template.hp,"guardiao_cripta"], "G: reload restaura Guardião");
-  activate(B, () => B.battleBtns.attack.click());
-  await settleAll(A, B);
+  activate(B, () => B.battleBtns.attack.click()); // derruba a forma Normal
+  await settleAll(A, B); for (let i=0;i<6;i++){pump(); await settleAll(A,B);}
+  assert.notEqual(readSave().dungeonRun.status, "completed", "G: Normal zerado não conclui");
+assert.equal(readSave().battleRun?.bossState, "RAGE_ACTIVE", "G: transformação obrigatória p/ Rage");
+  const realRandomG = Math.random; Math.random = () => 0.99; // sem itens aleatórios no cenário
+  activate(B, () => B.battleBtns.attack.click()); // derruba a forma Rage
+  await settleAll(A, B); Math.random = realRandomG;
   const s = readSave();
   assert.equal(s.dungeonRun.status, "completed", "G: expedição concluída");
   assert.equal(s.dungeonRun.rewards.completionClaimed, true, "G: recompensa reivindicada");
@@ -730,6 +735,9 @@ for (const moverName of ["A", "B"]) {
     assert.equal(s.dungeonRun.boss.attempts,2,"G2 retry pós-fuga: tentativa 2");
     assert.notEqual(s.encounter.pending?.id,pendingId,"G2 retry: novo id");
     assert.equal(A.bridge.battle?.guardian,true,"G2 retry: batalha reabre");
+    activate(A,()=>A.battleBtns.attack.click()); await settleAll(A,A); await confirmFloor(A);
+    for(let i=0;i<6;i++){pump(); await settleAll(A,A);}
+    assert.equal(readSave().battleRun?.bossState,"RAGE_ACTIVE","G2: Rage obrigatório");
     activate(A,()=>A.battleBtns.attack.click()); await settleAll(A,A); await confirmFloor(A);
     s=readSave();
     assert.equal(s.dungeonRun.status,"completed","G2 vitória: conclui");
@@ -950,6 +958,11 @@ for (const moverName of ["A", "B"]) {
     const {B,pendingId}=await g3Scenario("vitória",{hp:42,atk:999,spd:999});
     const battleCoins=B.bridge.battle.coins;
     activate(B,()=>B.battleBtns.attack.click()); await settleAll(B,B); await confirmFloor(B);
+    for(let i=0;i<6;i++){pump(); await settleAll(B,B);}
+    assert.equal(readSave().battleRun?.bossState,"RAGE_ACTIVE","G3 vitória: Rage obrigatório");
+    const realRandomV=Math.random; Math.random=()=>0.99;
+    activate(B,()=>B.battleBtns.attack.click()); await settleAll(B,B); await confirmFloor(B);
+    Math.random=realRandomV;
     let s=readSave();
     assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status,s.dungeonRun.status,
       s.dungeonRun.rewards.completionClaimed,s.encounter.pending,s.battleRun,s.wins],

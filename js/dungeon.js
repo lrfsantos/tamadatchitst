@@ -1,7 +1,7 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=43";
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=43";
-import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=43";
+import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=44";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=44";
+import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=44";
 
 // Tocador próprio da exploração (independente do da batalha).
 const bossAnimator = createVigiaAnimator();
@@ -108,6 +108,18 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
       ctx.restore();
     }
     ctx.strokeStyle = "rgba(20,16,44,.45)"; ctx.lineWidth = 1; ctx.strokeRect(X(x)+.5, Y(y)+.5, tw, th);
+  }
+  // Salão do chefe: piso distinto, eixo central e altar (assets existentes)
+  if (d.bossHall) {
+    const bhall=d.bossHall;
+    ctx.fillStyle="rgba(38,28,74,.55)";
+    ctx.fillRect(X(bhall.x),Y(bhall.y),bhall.width*tw,bhall.height*th);
+    ctx.fillStyle="rgba(108,229,232,.16)";
+    ctx.fillRect(X(bhall.axisX),Y(bhall.y),tw,bhall.height*th); // eixo ao chefe
+    ctx.fillStyle="rgba(182,150,88,.35)";
+    ctx.fillRect(X(bhall.altar.x),Y(bhall.altar.y),bhall.altar.width*tw,bhall.altar.height*th);
+    ctx.strokeStyle="rgba(182,150,88,.9)";ctx.lineWidth=2;
+    ctx.strokeRect(X(bhall.altar.x),Y(bhall.altar.y),bhall.altar.width*tw,bhall.altar.height*th);
   }
   // escada de subida no início (entrada do andar)
   if(inView(d.start.x,d.start.y)) drawTexture(ctx, "tile_stairs_up", X(d.start.x) - tw * 0.12, Y(d.start.y) - th * 0.55, tw * 1.24, th * 1.6, 5);
@@ -223,10 +235,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
           ctx.fillStyle = "#8f7fe8"; ctx.fillRect(px, py + th - wallH, tw + 1, 4);
         }
         ctx.fillStyle = "rgba(220,210,255,.55)"; ctx.fillRect(px, py + th - wallH, tw + 1, 2); // borda do topo
-        // porta/arco decorativa rara em parede frontal contínua
-        if ((x * 13 + y * 29) % 23 === 0 && x > 0 && x + 1 < d.W &&
-            d.grid[y][x - 1] === TILE.WALL && d.grid[y][x + 1] === TILE.WALL)
-          drawTexture(ctx, "tile_door", px - tw * 0.1, py + th - wallH - th * 0.5, tw * 1.2, wallH + th * 0.5, 3);
+        // sem porta decorativa: porta só onde há passagem real
       } else {
         if (!drawTexture(ctx, "tile_wall_stone", px, py, tw + 1, th + 1, x * 7 + y * 3)) {
           ctx.fillStyle = "#0b0918"; ctx.fillRect(px, py, tw + 1, th + 1);
@@ -291,7 +300,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   // Oclusão ordenada por profundidade: fundo do arco antes do jogador;
   // frente (viga) depois quando ele está atrás/na passagem ou ao norte,
   // antes quando ele já passou para a frente (sul) da estrutura.
-  const arch=(d.structures||[])[0]||null;
+  const arch=(d.structures||[]).find(s=>s.type==="arch")||null;
   const archState=arch?occlusionState(arch,player.x,player.y):"none";
   const archKnown=arch&&inView(arch.x+1,arch.y)&&tileVisibility(d,player.x,player.y,arch.x+1,arch.y,visible)!=="unknown";
   const drawArchBack=()=>{ if(!archKnown)return;
@@ -301,6 +310,12 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     ctx.fillStyle="#8f7fe8";ctx.fillRect(X(arch.x),Y(arch.y)-wallH*.55,tw*3,4); };
   for (let y = vy0; y <= vy1; y++) {
     drawWallRow(y);
+    for(const st of (d.structures||[])) if(st.type==="column"&&st.y===y&&inView(st.x,st.y)){
+      // coluna sólida: base, fuste e capitel (colisão = tile inteiro)
+      ctx.fillStyle="#241d45";ctx.fillRect(X(st.x)+tw*.18,Y(st.y)-wallH*.7,tw*.64,wallH*.7+th*.9);
+      ctx.fillStyle="#8f7fe8";ctx.fillRect(X(st.x)+tw*.1,Y(st.y)-wallH*.78,tw*.8,Math.max(4,th*.14));
+      ctx.fillStyle="#17142c";ctx.fillRect(X(st.x)+tw*.1,Y(st.y)+th*.72,tw*.8,th*.2);
+    }
     if(arch&&y===arch.y+1)drawArchBack();
     if(arch&&archState==="front"&&y===arch.y)drawArchFront();
     for (const e of entities) if (Math.floor(e.y) === y) e.draw();

@@ -1,5 +1,6 @@
-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=43";
-import { DRIVE_SPRITES } from "./sprites-drive.js?v=43";
+import { SPRITES as BASE_SPRITES } from "./sprites.js?v=44";
+import { DRIVE_SPRITES } from "./sprites-drive.js?v=44";
+import { ENEMY_REGISTRY, LINE_REGISTRY } from "./registry.js?v=44";
 const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
 // Arte procedural em canvas — sprites desenhados por código, designs originais.
 // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
@@ -391,29 +392,39 @@ export function drawArena(ctx, w, h) {
   const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
   ctx.drawImage(im, (w - dw) / 2, h - dh, dw, dh);
 }
-export const OW_BY_KIND = { imp: "ow_imp", fox: "ow_fox", doll: "ow_doll", eye: "ow_eye", blob: "ow_sombra" };
-export const OW_BY_ENEMY = { sombriza: "ow_sombra", olhudo: "ow_vigilia", costurinha: "ow_costurinha", gargulino: "ow_sombra", raposombra: "ow_fox" };
-/* Artes do Drive 2026-12-29: poses (feliz/dor/ataque/especial) de bau,
-   boneca_pano, demonio_sombra e lanterna; angulos 2.5D dos 8 personagens.
-   Mapeamento provisorio personagem->kind/inimigo (nomes do jogo intactos);
-   lanterna ainda sem entidade propria: entra na galeria
-   de teste e aguardam design. Pose faltante cai para o angulo de frente. */
-export const CHAR_BY_KIND = { imp: "capuz_chifres", fox: "cachorro_fogo", doll: "boneca_capuz", eye: "olho", blob: "demonio_sombra" };
-export const CHAR_BY_ENEMY = { sombriza: "demonio_sombra", olhudo: "olho", costurinha: "boneca_pano", gargulino: "capuz_chifres", raposombra: "cachorro_fogo" };
+// Mapas derivados do registro central (js/registry.js) — fonte única
+// de identidade. OW/BT legados de outra criatura não são mais usados.
+export const SPRITE_KEYS = new Set(Object.keys(SPRITES));
+export const OW_BY_KIND = Object.fromEntries(
+  Object.values(LINE_REGISTRY).map(r => [r.kind, r.overworldSprite]));
+export const OW_BY_ENEMY = Object.fromEntries(
+  Object.values(ENEMY_REGISTRY).map(r => [r.id, r.overworldSprite]));
+export const CHAR_BY_KIND = Object.fromEntries(
+  Object.values(LINE_REGISTRY).map(r => [r.kind, r.char]));
+export const CHAR_BY_ENEMY = Object.fromEntries(
+  Object.values(ENEMY_REGISTRY).map(r => [r.id, r.char]));
 export const DRIVE_CHARS = ["bau", "boneca_pano", "boneca_capuz", "cachorro_fogo", "capuz_chifres", "demonio_sombra", "lanterna", "olho"];
 export function poseKey(char, pose) {
   if (!char) return null;
   const k = `pose_${char}_${pose}`;
-  return SPRITES[k] ? k : `ang_${char}_frente`;
+  return SPRITES[k] ? k : `ang_${char}_frente34`;
 }
 export function angleKey(char, view) { return char ? `ang_${char}_${view}` : null; }
-export const BT_BY_ENEMY = {
-  costurinha: ["bt_costurinha_idle", "bt_costurinha_action"],
-  sombriza: ["bt_sombra_idle", "bt_sombra_action"],
-  gargulino: ["bt_sombra_idle", "bt_sombra_action"],
-  olhudo: ["bt_vigilia_idle", "bt_vigilia_action"],
-  raposombra: ["ow_fox", "ow_fox"],
-};
+export const BT_BY_ENEMY = Object.fromEntries(
+  Object.values(ENEMY_REGISTRY).map(r => [r.id, [r.battleSprite, r.animations.attack]]));
+// Placeholder neutro identificado: arte ausente nunca vira outro bicho.
+export function drawPlaceholder(ctx, x, y, h, label) {
+  ctx.save();
+  ctx.fillStyle = "rgba(20,16,44,.85)";
+  ctx.beginPath(); ctx.ellipse(x, y - h * 0.45, h * 0.3, h * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#8f7fe8"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.font = `700 ${Math.max(12, h * 0.22)}px system-ui`;
+  ctx.textAlign = "center"; ctx.fillText("?", x, y - h * 0.38);
+  ctx.font = `600 ${Math.max(10, h * 0.11)}px system-ui`;
+  ctx.fillText(label || "sem arte", x, y + 14);
+  ctx.textAlign = "left"; ctx.restore();
+  return true;
+}
 
 /* ---------- tiles da masmorra (texturas da IA de arte) ---------- */
 export function tileImg(key) { return spriteImg(key); }

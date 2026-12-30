@@ -2,13 +2,13 @@
 // para código (nunca servir app.js velho com correção nova no servidor);
 // cache só como reserva offline.
 const CACHE_PREFIX = "umbra-pals-test-";
-const CACHE = "umbra-pals-test-v43";
+const CACHE = "umbra-pals-test-v44";
 const ASSETS = [
-  ".", "index.html", "style.css?v=43", "manifest.webmanifest",
+  ".", "index.html", "style.css?v=44", "manifest.webmanifest",
   "icon.svg",
-  "js/app.js?v=43", "js/data.js?v=43", "js/art.js?v=43", "js/sprites.js?v=43", "js/sprites-drive.js?v=43",
-  "js/dungeon.js?v=43", "js/rules.js?v=43", "js/expedition.js?v=43",
-  "js/animacao.js?v=43", "js/vigia.js?v=43",
+  "js/app.js?v=44", "js/data.js?v=44", "js/art.js?v=44", "js/sprites.js?v=44", "js/sprites-drive.js?v=44",
+  "js/dungeon.js?v=44", "js/rules.js?v=44", "js/expedition.js?v=44",
+  "js/animacao.js?v=44", "js/vigia.js?v=44", "js/boss.js?v=44", "js/registry.js?v=44",
 ];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
