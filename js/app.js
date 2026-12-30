@@ -1,8 +1,8 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=42";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=42";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=42";
-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=42";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=43";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=43";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=43";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=43";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -12,11 +12,11 @@ import {
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
   grantKeyItemOnce, resolveStoneDrop, hatchStone, swapRosterMonster, STONE_DROP_CHANCE,
-} from "./rules.js?v=42";
+} from "./rules.js?v=43";
 import {
   VIGIA_NAME, createVigiaAnimator, ensureVigiaSprites, vigiaSpriteSource,
   vigiaBattleAnim, vigiaIdleAnim, lineageFormForStage, lineageAnim, STONE_SPRITE_KEY, HATCH_FRAMES, HATCH_ANIMATIONS,
-} from "./vigia.js?v=42";
+} from "./vigia.js?v=43";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -2570,7 +2570,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=42", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=43", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

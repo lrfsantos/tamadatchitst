@@ -1,7 +1,7 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=42";
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=42";
-import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=42";
+import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=43";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=43";
+import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=43";
 
 // Tocador próprio da exploração (independente do da batalha).
 const bossAnimator = createVigiaAnimator();

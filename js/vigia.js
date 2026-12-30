@@ -1,11 +1,14 @@
 // Vigia do Santuário — registro de animações e carregamento preguiçoso.
 //
-// Os quadros aprovados (157 registros, branch auditoria-artes-cripta-lume,
-// commit 32bf80a) vivem como PNG data URI (bytes idênticos aos aprovados)
-// em módulos separados por forma, importados dinamicamente SÓ quando a
-// forma aparece: normal (50+10), rage (38+38+11), transformação (10).
-// Nada disso entra no carregamento inicial do jogo.
-import { createFrameAnimator } from "./animacao.js?v=42";
+// Pacote PIXEL aprovado em 2026-12-30 (358 sprites WebP transparentes
+// em data URI, módulos separados por forma, importados dinamicamente SÓ
+// quando a forma aparece): forma1/2/3 (60 cada), normal (50+10),
+// rage (38+38+11), transformação (10), pedra/eclosões (21).
+// As artes ilustradas antigas do Vigia (v41) foram substituídas e
+// removidas da main do teste. Nada disso entra no carregamento inicial.
+// Pranchas visíveis p/ auditoria: branch auditoria-assets-v42,
+// pasta auditoria-assets-v42/ (INDICE.md).
+import { createFrameAnimator } from "./animacao.js?v=43";
 
 export const VIGIA_ID = "guardiao_cripta"; // id interno antigo: compat. de save
 export const VIGIA_NAME = "Vigia do Santuário";
@@ -126,20 +129,20 @@ const sources = {};          // chave -> data URI (só do que já carregou)
 const loading = {};          // forma -> Promise
 const MODULES = {
   normal: () => Promise.all([
-    import("./sprites-vigia-normal.js?v=42"),
-    import("./sprites-vigia-normal-extra.js?v=42")]),
+    import("./sprites-vigia-normal.js?v=43"),
+    import("./sprites-vigia-normal-extra.js?v=43")]),
   rage: () => Promise.all([
-    import("./sprites-vigia-rage.js?v=42"),
-    import("./sprites-vigia-rage-b.js?v=42"),
-    import("./sprites-vigia-rage-extra.js?v=42")]),
+    import("./sprites-vigia-rage.js?v=43"),
+    import("./sprites-vigia-rage-b.js?v=43"),
+    import("./sprites-vigia-rage-extra.js?v=43")]),
   transformacao: () => Promise.all([
-    import("./sprites-vigia-transformacao.js?v=42")]),
-  forma1: () => Promise.all([import("./sprites-vigia-forma1.js?v=42")]),
-  forma2: () => Promise.all([import("./sprites-vigia-forma2.js?v=42")]),
-  forma3: () => Promise.all([import("./sprites-vigia-forma3.js?v=42")]),
-  pedra: () => Promise.all([import("./sprites-vigia-pedra.js?v=42")]),
-  eclosao: () => Promise.all([import("./sprites-vigia-eclosao.js?v=42")]),
-  eclosao_generica: () => Promise.all([import("./sprites-pedra-generica.js?v=42")]),
+    import("./sprites-vigia-transformacao.js?v=43")]),
+  forma1: () => Promise.all([import("./sprites-vigia-forma1.js?v=43")]),
+  forma2: () => Promise.all([import("./sprites-vigia-forma2.js?v=43")]),
+  forma3: () => Promise.all([import("./sprites-vigia-forma3.js?v=43")]),
+  pedra: () => Promise.all([import("./sprites-vigia-pedra.js?v=43")]),
+  eclosao: () => Promise.all([import("./sprites-vigia-eclosao.js?v=43")]),
+  eclosao_generica: () => Promise.all([import("./sprites-pedra-generica.js?v=43")]),
 };
 
 export function vigiaSpriteSource(key) { return sources[key] || null; }

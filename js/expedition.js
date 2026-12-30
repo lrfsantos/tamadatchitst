@@ -1,6 +1,6 @@
 // Fase 1B: mundo lógico, câmera, visibilidade e masmorra finita.
 // Sem DOM/localStorage: app.js persiste via transact().
-import { ENEMIES } from "./data.js?v=42";
+import { ENEMIES } from "./data.js?v=43";
 
 export const CAMERA_VIEW = { w: 9, h: 7 };
 export const VIEW_RADIUS = 4;
