@@ -1,6 +1,6 @@
 // Regras puras da Fase 0 — sem DOM, sem localStorage, testáveis em Node.
-import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES, LINES } from "./data.js?v=45";
-import { enemyPoolForFloor as economyPool, bossProgressOf } from "./economy.js?v=45";
+import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES, LINES } from "./data.js?v=46";
+import { enemyPoolForFloor as economyPool, bossProgressOf } from "./economy.js?v=46";
 export { bossProgressOf };
 
 export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));

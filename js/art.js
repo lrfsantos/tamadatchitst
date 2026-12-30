@@ -1,7 +1,17 @@
-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=45";
-import { DRIVE_SPRITES } from "./sprites-drive.js?v=45";
-import { ENEMY_REGISTRY, LINE_REGISTRY } from "./registry.js?v=45";
+import { SPRITES as BASE_SPRITES } from "./sprites.js?v=46";
+import { DRIVE_SPRITES } from "./sprites-drive.js?v=46";
+import { ENEMY_REGISTRY, LINE_REGISTRY } from "./registry.js?v=46";
 const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
+// Registro preguiçoso (V46): módulos ambientais importados sob demanda
+// entram no mesmo registro; chave nova invalida imagem/padrão em cache.
+export function registerSprites(extra) {
+  for (const [k, v] of Object.entries(extra || {})) {
+    if (SPRITES[k] === v) continue;
+    SPRITES[k] = v; delete imgCache[k];
+    for (const ck of Object.keys(patternCache)) if (ck.startsWith(k + "@")) delete patternCache[ck];
+    SPRITE_KEYS.add(k);
+  }
+}
 // Arte procedural em canvas — sprites desenhados por código, designs originais.
 // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
 // x,y = centro da base (pés). size = altura aproximada. t = tempo p/ animação.

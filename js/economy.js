@@ -4,7 +4,7 @@
 // Fórmulas herdadas do comportamento existente (sem valores novos):
 // escala por nível = 1 + (nível-1)*0.22 (era escala por andar; agora o
 // nível fixo do andar é o próprio andar: 1, 2, 3 — números idênticos).
-import { ENEMIES } from "./data.js?v=45";
+import { ENEMIES } from "./data.js?v=46";
 
 export const LEVEL_SCALE_STEP = 0.22;
 export const levelScale = level => 1 + (Math.max(1, level || 1) - 1) * LEVEL_SCALE_STEP;

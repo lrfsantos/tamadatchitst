@@ -1,6 +1,6 @@
 // Fase 1B: mundo lógico, câmera, visibilidade e masmorra finita.
 // Sem DOM/localStorage: app.js persiste via transact().
-import { guardianTemplate as economyGuardianTemplate, GUARDIAN_CONFIG } from "./economy.js?v=45";
+import { guardianTemplate as economyGuardianTemplate, GUARDIAN_CONFIG } from "./economy.js?v=46";
 export { GUARDIAN_CONFIG };
 
 export const CAMERA_VIEW = { w: 9, h: 7 };
@@ -49,6 +49,15 @@ export function occlusionState(structure,px,py){
   return py<structure.y?"before":"front";
 }
 export function structureBlocks(map,x,y){ return (map.structures||[]).some(s=>s.collision.some(c=>c.x===x&&c.y===y)); }
+// V46 arte x colisão: tiles que a arte deve mostrar como SÓLIDOS são
+// exatamente os tiles de colisão das estruturas (pilares do arco e
+// colunas). Passagem do arco e incrustação do altar são planos/abertos:
+// nunca desenhados como parede/plataforma sólida atravessável.
+export function visualSolidTiles(map){
+  const out=new Set();
+  for(const s of (map?.structures||[])) for(const c of (s.collision||[])) out.add(key(c.x,c.y));
+  return out;
+}
 
 function carveCorridor(grid,a,b,horizontalFirst){
   const cells=[]; let x=a.x,y=a.y; const step=()=>cells.push({x,y});
@@ -214,7 +223,7 @@ export function generateDesignedFloor({seed=1,floor=1}={}){
       objects.push({id:`coluna-${cx}-${cy}`,type:"column",x:cx,y:cy,solid:true,decorative:false});
     }
     for(let x=8;x<=12;x++)for(let y=2;y<=4;y++)
-      objects.push({id:`altar-${x}-${y}`,type:"altar",x,y,solid:false,decorative:true});
+      objects.push({id:`altar-${x}-${y}`,type:"altar-inlay",x,y,solid:false,decorative:true,flat:true});
     // arco de entrada no eixo (passagem central livre, laterais sólidas)
     structures.push({id:"arco-salao",type:"arch",x:9,y:8,width:3,height:2,opaque:false,depth:9,
       collision:[{x:9,y:8},{x:11,y:8}],passage:{x:10,y:8,w:1,h:2},
