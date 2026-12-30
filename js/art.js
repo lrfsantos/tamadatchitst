@@ -1,6 +1,6 @@
-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=44";
-import { DRIVE_SPRITES } from "./sprites-drive.js?v=44";
-import { ENEMY_REGISTRY, LINE_REGISTRY } from "./registry.js?v=44";
+import { SPRITES as BASE_SPRITES } from "./sprites.js?v=45";
+import { DRIVE_SPRITES } from "./sprites-drive.js?v=45";
+import { ENEMY_REGISTRY, LINE_REGISTRY } from "./registry.js?v=45";
 const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
 // Arte procedural em canvas — sprites desenhados por código, designs originais.
 // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})

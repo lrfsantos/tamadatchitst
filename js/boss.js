@@ -3,27 +3,29 @@
 // Regra aprovada (Prompt Mestre 2026-12-30): Rage é obrigatório; a
 // vitória final só existe depois de derrotar a fase Rage; drop da
 // Spectral Mystical Stone = 10%, uma rolagem por vitória definitiva.
-import { STONE_DROP_CHANCE, STONE_ID } from "./rules.js?v=44";
+import { STONE_DROP_CHANCE, STONE_ID } from "./rules.js?v=45";
+import { getGuardianDungeonRewardReference, bossProgressOf,
+  BOSS_FIRST_MULTIPLIER, BOSS_REPEAT_MULTIPLIER } from "./economy.js?v=45";
 
 export const BOSS_STATES = [
   "NORMAL_ACTIVE", "NORMAL_DEFEATED", "TRANSFORMATION",
   "RAGE_ACTIVE", "FINAL_DEFEATED", "REWARD_RESOLVED",
 ];
 
-// Config central de recompensas do chefe. Ouro/XP/itens exatos NÃO
-// aprovados pelo diretor: valores provisórios de teste, marcados e
-// bloqueados para publicação até aprovação (ver relatório v44).
+// Recompensa definitiva (V45): XP/ouro = referência normal da própria
+// masmorra (economy.js) x10 na 1ª vitória, x3 nas posteriores. Itens
+// têm tabela própria (probabilidades nunca multiplicadas); quantidades
+// de itens seguem PROVISÓRIAS/bloqueadas até aprovação do diretor.
 export const BOSS_REWARD_CONFIG = {
-  approved: { stoneDropChance: STONE_DROP_CHANCE }, // 0.10 aprovado
+  approved: { stoneDropChance: STONE_DROP_CHANCE,
+    firstMultiplier: BOSS_FIRST_MULTIPLIER, repeatMultiplier: BOSS_REPEAT_MULTIPLIER },
   provisional: {
-    // Herdados do comportamento v43 (template + conclusão) só para a
-    // branch ser testável; NÃO são valores definitivos de design.
-    completionCoins: 80, completionXp: 50, completionItem: "pocao",
-    randomItems: [ // tabela provisória: item, chance, min, max
+    guaranteedItems: [{ item: "pocao", min: 1, max: 1 }],
+    randomItems: [
       { item: "pocao", chance: 0.5, min: 1, max: 2 },
       { item: "fruta", chance: 0.3, min: 1, max: 1 },
     ],
-    publishBlocked: true,
+    publishBlocked: true, // só a tabela de itens
   },
 };
 
@@ -101,21 +103,27 @@ export const bossCommandsLocked = battle =>
 // Resolve recompensas UMA vez por encounterId, atomicamente sobre o
 // estado (quem chama persiste na mesma transação; apresentação depois).
 // rolls: { stone: number, items: number[] } capturados p/ retry idêntico.
-export function resolveBossRewards(state, battle, rolls = {}, { forceStone = false } = {}) {
+// Pedra: sucesso sse roll < 0.10 (roll == 0.10 NÃO dropa).
+export function resolveBossRewards(state, battle, rolls = {}, { forceStone = false, now = Date.now() } = {}) {
   if (!state || !battle) return { resolved: false, reason: "missing" };
   const encounterId = battle.encounterId;
   if (!encounterId) return { resolved: false, reason: "no-encounter" };
-  if (state.lastBossReward?.encounterId === encounterId)
-    return { resolved: false, repeated: true, result: state.lastBossReward.result };
+  const progress = bossProgressOf(state);
+  if (state.lastBossReward?.encounterId === encounterId ||
+      progress.resolvedEncounterIds.includes(encounterId))
+    return { resolved: false, repeated: true, result: state.lastBossReward?.result || null };
   if (bossStateOf(battle) !== "FINAL_DEFEATED")
     return { resolved: false, reason: "not-final" }; // Normal nunca recompensa
-  const cfg = BOSS_REWARD_CONFIG.provisional;
-  const coins = (battle.coins || 0) + cfg.completionCoins;
-  const xp = (battle.xp || 0) + cfg.completionXp;
+  const reference = getGuardianDungeonRewardReference();
+  const firstVictory = !progress.firstVictoryClaimed;
+  const multiplier = firstVictory ? BOSS_FIRST_MULTIPLIER : BOSS_REPEAT_MULTIPLIER;
+  const coins = reference.coins * multiplier;
+  const xp = reference.xp * multiplier;
   if (!state.inv || typeof state.inv !== "object") state.inv = {};
   const items = {};
   const grant = (item, n) => { if (n > 0) { items[item] = (items[item] || 0) + n; state.inv[item] = (state.inv[item] || 0) + n; } };
-  grant(cfg.completionItem, 1);
+  const cfg = BOSS_REWARD_CONFIG.provisional;
+  for (const row of cfg.guaranteedItems) grant(row.item, row.min);
   cfg.randomItems.forEach((row, i) => {
     const roll = rolls.items?.[i];
     if (typeof roll === "number" && roll < row.chance)
@@ -125,8 +133,13 @@ export function resolveBossRewards(state, battle, rolls = {}, { forceStone = fal
   const stone = forceStone || (stoneRoll !== null && stoneRoll < BOSS_REWARD_CONFIG.approved.stoneDropChance);
   if (stone) grant(STONE_ID, 1);
   state.coins = (state.coins || 0) + coins;
+  progress.firstVictoryClaimed = true;
+  if (firstVictory) progress.firstVictoryAt = now;
+  progress.victories += 1;
+  progress.resolvedEncounterIds = [...progress.resolvedEncounterIds, encounterId].slice(-50);
   battle.bossState = "REWARD_RESOLVED";
-  const result = { encounterId, coins, xp, items, stone, stoneRoll };
+  const result = { encounterId, coins, xp, items, stone, stoneRoll,
+    firstVictory, multiplier, reference, victories: progress.victories };
   state.lastBossReward = { encounterId, result };
   state.lastStoneDrop = { encounterId, dropped: stone }; // compat. v42
   return { resolved: true, result };

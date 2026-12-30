@@ -1,10 +1,11 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=44";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=44";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=44";
-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=44";
-import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=44";
-import { enemyArt, battleFlip, FACES } from "./registry.js?v=44";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=45";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=45";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=45";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=45";
+import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=45";
+import { enemyArt, battleFlip, FACES } from "./registry.js?v=45";
+import { buildNormalEnemyTemplate, bossProgressOf } from "./economy.js?v=45";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -14,11 +15,11 @@ import {
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
   grantKeyItemOnce, resolveStoneDrop, hatchStone, swapRosterMonster, STONE_DROP_CHANCE,
-} from "./rules.js?v=44";
+} from "./rules.js?v=45";
 import {
   VIGIA_NAME, createVigiaAnimator, ensureVigiaSprites, vigiaSpriteSource,
   vigiaBattleAnim, vigiaIdleAnim, lineageFormForStage, lineageAnim, STONE_SPRITE_KEY, HATCH_FRAMES, HATCH_ANIMATIONS,
-} from "./vigia.js?v=44";
+} from "./vigia.js?v=45";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -124,6 +125,7 @@ function newGame(lineId, name) {
     sleep: null, lastSeenAt: Date.now(), dungeonRun: null, battleRun: null,
     logs: { dungeon: [], battle: [] }, pet: { day: "", count: 0 },
     encounter: { pressure: 0, protection: 0, pending: null, lastResolvedId: null },
+    bossProgress: {},
   };
 }
 /* ---------- E2: transações com Web Locks ----------
@@ -186,6 +188,7 @@ function normalizeState(s) {
   if (!("battleRun" in s)) s.battleRun = null;
   if (!s.pet || typeof s.pet !== "object") s.pet = { day: "", count: 0 };
   s.encounter = normalizeEncounter(s.encounter);
+  bossProgressOf(s); // migração V45: primeira vitória permanente
   normalizeLogs(s);
   return s;
 }
@@ -1428,33 +1431,29 @@ function move(dx, dy, opts = {}) {
 /* Fase 1A: pendente (id, inimigo da tabela existente, andar, região,
    posição de retorno após o movimento e molde) criado dentro da
    transação do movimento e confirmado no readback antes da batalha. */
-function encounterTemplate(base, floor) {
-  const scale = 1 + (floor - 1) * 0.22;
-  return {
-    name: base.name, kind: base.kind, colors: base.colors, enemyId: base.id,
-    hp: Math.round(base.hp * scale), maxHp: Math.round(base.hp * scale),
-    atk: Math.round(base.atk * scale), def: base.def, spd: base.spd,
-    xp: Math.round(base.xp * scale),
-    coins: Math.round(randInt(base.coins[0], base.coins[1]) * scale * (S.inv.amuleto ? 1.25 : 1)),
-    phase: "player",
-  };
+function currentDungeonId() {
+  return expedition?.dungeonId || dungeon?.dungeonId || "masmorra_inicial";
 }
 function createEncounterPending(region) {
   const base = pickEncounterEnemy(dungeon.floor);
+  const template = buildNormalEnemyTemplate(base, {
+    dungeonId: currentDungeonId(), floor: dungeon.floor, region,
+    rng: Math.random, hasCharm: !!S.inv.amuleto });
   const pending = {
     id: `enc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
-    enemyId: base.id, floor: dungeon.floor, region,
-    returnPos: { x: player.x, y: player.y },
-    template: encounterTemplate(base, dungeon.floor),
+    enemyId: base.id, enemyLevel: template.enemyLevel,
+    dungeonId: template.dungeonId, floor: dungeon.floor, region,
+    returnPos: { x: player.x, y: player.y }, template,
   };
   S.encounter.pending = pending;
   S.encounter.pressure = 0;
   return pending;
 }
 function createGuardianPending(region) {
-  const template = guardianTemplate(Math.random, !!S.inv.amuleto);
+  const template = guardianTemplate();
   const pending = { id: `boss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`,
-    enemyId: template.enemyId, floor: 3, region, guardian: true,
+    enemyId: template.enemyId, enemyLevel: template.enemyLevel,
+    dungeonId: currentDungeonId(), floor: 3, region, guardian: true,
     returnPos: { x: player.x, y: player.y }, template };
   S.encounter.pending = pending; S.encounter.pressure = 0;
   return pending;
@@ -1716,16 +1715,11 @@ function startBattle(foe, saved = null, opts = {}) {
     if (saved) {
       battle = saved; // retomada: mesmo inimigo, mesmos HPs
     } else {
-      const scale = 1 + (dungeon.floor - 1) * 0.22;
       const base = foe.kind;
-      battle = {
-        foe, shakeMine: 0, shakeFoe: 0, busy: false, phase: "player",
-        name: base.name, kind: base.kind, colors: base.colors, enemyId: base.id,
-        hp: Math.round(base.hp * scale), maxHp: Math.round(base.hp * scale),
-        atk: Math.round(base.atk * scale), def: base.def, spd: base.spd,
-        xp: Math.round(base.xp * scale),
-        coins: Math.round(randInt(base.coins[0], base.coins[1]) * scale * (S.inv.amuleto ? 1.25 : 1)),
-      };
+      battle = { foe, shakeMine: 0, shakeFoe: 0, busy: false,
+        ...buildNormalEnemyTemplate(base, { dungeonId: currentDungeonId(),
+          floor: dungeon.floor, region: regionTypeAt(dungeon, player?.x, player?.y),
+          rng: Math.random, hasCharm: !!S.inv.amuleto }) };
     }
     battle.encounterId = battle.encounterId || foe.encounterId || null;
     battle.returnPos = battle.returnPos || foe.returnPos || null;
@@ -1774,7 +1768,7 @@ function startBattle(foe, saved = null, opts = {}) {
 function renderBattleNow() {
   if (!S || !battle) return;
   $("#battle-mine-name").textContent = `${S.name} · Nv.${S.level}`;
-  $("#battle-foe-name").textContent = battle.name;
+  $("#battle-foe-name").textContent = battle.enemyLevel ? `${battle.name} · Nv. ${battle.enemyLevel}` : battle.name;
   $("#battle-mine-fill").style.width = `${clamp(S.hp / S.maxHp * 100)}%`;
   $("#battle-foe-fill").style.width = `${clamp(battle.hp / battle.maxHp * 100)}%`;
   $("#battle-mine-text").innerHTML = `${ico("icon_heart")} ${Math.ceil(S.hp)}/${S.maxHp} · ${ico("icon_potion")} poções: ${S.inv.pocao || 0}`;
@@ -2599,7 +2593,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=44", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=45", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

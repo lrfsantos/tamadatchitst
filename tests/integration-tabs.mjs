@@ -16,7 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".integration-tabs-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "boss.js", "registry.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "boss.js", "registry.js", "economy.js", "app.js"]) {
   let src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   if (f === "app.js") src += `
 ;globalThis.__testBridge = {
@@ -426,7 +426,7 @@ function assertBattleVisible(A, B, id, label) {
       `${label}: modal visível na aba ${name}`);
     assert.equal(transitionOf(inst).classList.contains("hidden"), true,
       `${label}: transição não bloqueia aba ${name}`);
-    assert.equal(foeNameOf(inst), s.battleRun.name, `${label}: mesmo inimigo aba ${name}`);
+    assert.equal(foeNameOf(inst), s.battleRun.enemyLevel ? `${s.battleRun.name} · Nv. ${s.battleRun.enemyLevel}` : s.battleRun.name, `${label}: mesmo inimigo aba ${name}`);
     assert.equal(inst.battleBtns.attack.disabled, s.battleRun.phase !== "player",
       `${label}: botões coerentes com fase aba ${name}`);
   }
@@ -643,8 +643,9 @@ assert.equal(readSave().battleRun?.bossState, "RAGE_ACTIVE", "G: transformação
   const s = readSave();
   assert.equal(s.dungeonRun.status, "completed", "G: expedição concluída");
   assert.equal(s.dungeonRun.rewards.completionClaimed, true, "G: recompensa reivindicada");
-  assert.equal(s.coins, 100 + template.coins + 80, "G: moedas batalha+conclusão uma vez");
-  assert.equal(s.inv.pocao, 3, "G: poção da conclusão");
+  assert.equal(s.coins, 100 + 210, "G: primeira vitória 10x referência (21) uma vez");
+  assert.equal(s.bossProgress.guardiao_cripta.victories, 1, "G: primeira vitória persistida");
+  assert.equal(s.inv.pocao, 3, "G: poção garantida da tabela do chefe");
   assert.equal(s.wins, 1, "G: uma vitória");
   assert.equal(s.inv.gema_santuario, 1, "G: pedra forçada (admin) dropa uma vez");
   // Dissolução do Vigia roda nas duas abas; a resolução é uma só e a
@@ -967,14 +968,14 @@ assert.equal(readSave().battleRun?.bossState, "RAGE_ACTIVE", "G: transformação
     assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status,s.dungeonRun.status,
       s.dungeonRun.rewards.completionClaimed,s.encounter.pending,s.battleRun,s.wins],
       [1,"defeated","completed",true,null,null,1],"G3 vitória: conclusão única");
-    assert.equal(s.coins,100+battleCoins+80,"G3 vitória: moedas uma vez");
+    assert.equal(s.coins,100+210,"G3 vitória: primeira vitória 10x uma vez");
     assert.equal(s.inv.pocao,3,"G3 vitória: poção uma vez");
     // repetir recuperação após resolução não ressuscita nem duplica
     activate(B,()=>B.bridge.retryPersistBlocked()); await settleAll(B,B); await confirmFloor(B);
     activate(B,()=>B.bridge.recoverPendingEncounter()); await settleAll(B,B); await confirmFloor(B);
     s=readSave();
     assert.deepEqual([s.coins,s.wins,s.encounter.pending,s.encounter.lastResolvedId],
-      [100+battleCoins+80,1,null,pendingId],"G3 vitória: sem duplicar após retry/recover");
+      [310,1,null,pendingId],"G3 vitória: sem duplicar após retry/recover");
   }
   console.log("G3 retry guardião","falha gravação/idempotente/reload/fuga/derrota/vitória");
   lockManager.async=false;

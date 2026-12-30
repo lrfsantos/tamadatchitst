@@ -8,7 +8,7 @@
 // removidas da main do teste. Nada disso entra no carregamento inicial.
 // Pranchas visíveis p/ auditoria: branch auditoria-assets-v42,
 // pasta auditoria-assets-v42/ (INDICE.md).
-import { createFrameAnimator } from "./animacao.js?v=44";
+import { createFrameAnimator } from "./animacao.js?v=45";
 
 export const VIGIA_ID = "guardiao_cripta"; // id interno antigo: compat. de save
 export const VIGIA_NAME = "Vigia do Santuário";
@@ -131,20 +131,20 @@ const sources = {};          // chave -> data URI (só do que já carregou)
 const loading = {};          // forma -> Promise
 const MODULES = {
   normal: () => Promise.all([
-    import("./sprites-vigia-normal.js?v=44"),
-    import("./sprites-vigia-normal-extra.js?v=44")]),
+    import("./sprites-vigia-normal.js?v=45"),
+    import("./sprites-vigia-normal-extra.js?v=45")]),
   rage: () => Promise.all([
-    import("./sprites-vigia-rage.js?v=44"),
-    import("./sprites-vigia-rage-b.js?v=44"),
-    import("./sprites-vigia-rage-extra.js?v=44")]),
+    import("./sprites-vigia-rage.js?v=45"),
+    import("./sprites-vigia-rage-b.js?v=45"),
+    import("./sprites-vigia-rage-extra.js?v=45")]),
   transformacao: () => Promise.all([
-    import("./sprites-vigia-transformacao.js?v=44")]),
-  forma1: () => Promise.all([import("./sprites-vigia-forma1.js?v=44")]),
-  forma2: () => Promise.all([import("./sprites-vigia-forma2.js?v=44")]),
-  forma3: () => Promise.all([import("./sprites-vigia-forma3.js?v=44")]),
-  pedra: () => Promise.all([import("./sprites-vigia-pedra.js?v=44")]),
-  eclosao: () => Promise.all([import("./sprites-vigia-eclosao.js?v=44")]),
-  eclosao_generica: () => Promise.all([import("./sprites-pedra-generica.js?v=44")]),
+    import("./sprites-vigia-transformacao.js?v=45")]),
+  forma1: () => Promise.all([import("./sprites-vigia-forma1.js?v=45")]),
+  forma2: () => Promise.all([import("./sprites-vigia-forma2.js?v=45")]),
+  forma3: () => Promise.all([import("./sprites-vigia-forma3.js?v=45")]),
+  pedra: () => Promise.all([import("./sprites-vigia-pedra.js?v=45")]),
+  eclosao: () => Promise.all([import("./sprites-vigia-eclosao.js?v=45")]),
+  eclosao_generica: () => Promise.all([import("./sprites-pedra-generica.js?v=45")]),
 };
 
 export function vigiaSpriteSource(key) { return sources[key] || null; }
