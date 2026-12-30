@@ -1,0 +1,684 @@
+diff --git a/index.html b/index.html
+index 13c5fe7..c8a076f 100644
+--- a/index.html
++++ b/index.html
+@@ -9,7 +9,7 @@
+ <link rel="manifest" href="manifest.webmanifest">
+ <link rel="icon" href="icon.svg" type="image/svg+xml">
+ <link rel="apple-touch-icon" href="data:image/png;base64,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">
+-<link rel="stylesheet" href="style.css?v=39">
++<link rel="stylesheet" href="style.css?v=40">
+ </head>
+ <body>
+ <div class="phone">
+@@ -250,6 +250,17 @@
+   </div>
+ </div>
+ 
++<!-- Confirmação de portal/escada: transição só com "Sim" explícito -->
++<div id="floor-confirm" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="floor-confirm-text">
++  <div class="modal-card">
++    <h3 id="floor-confirm-text">Deseja trocar de andar?</h3>
++    <div class="modal-btns">
++      <button id="floor-confirm-yes" class="btn primary">Sim</button>
++      <button id="floor-confirm-no" class="btn">Não</button>
++    </div>
++  </div>
++</div>
++
+ <!-- Transição de encontro: cobre a tela enquanto a batalha abre embaixo -->
+ <div id="encounter-transition" class="fx-overlay encounter-fx hidden" aria-hidden="true">
+   <div class="encounter-slashes" aria-hidden="true"><span></span><span></span><span></span></div>
+@@ -271,6 +282,6 @@
+ 
+ <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+ 
+-<script type="module" src="js/app.js?v=39"></script>
++<script type="module" src="js/app.js?v=40"></script>
+ </body>
+ </html>
+diff --git a/js/app.js b/js/app.js
+index 08dfcfb..f50fb90 100644
+--- a/js/app.js
++++ b/js/app.js
+@@ -1,8 +1,8 @@
+ // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
+-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=39";
+-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=39";
+-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=39";
+-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=39";
++import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=40";
++import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=40";
++import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=40";
++import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=40";
+ import {
+   createTrainSession, resolveTrain, applyTrainResult,
+   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
+@@ -11,7 +11,7 @@ import {
+   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
+   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
+   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
+-} from "./rules.js?v=39";
++} from "./rules.js?v=40";
+ 
+ const $ = s => document.querySelector(s);
+ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+@@ -37,6 +37,12 @@ function activeBattleFx(side) {
+ let pose = null, poseUntil = 0;
+ let particles = [];
+ let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null, expedition = null;
++// Navegação v40: confirmação explícita de portal/escada + anti-redisparo.
++// floorConfirm: pergunta aberta (bloqueia movimento). arrivalDisarm:
++// tile de chegada desarmado até o jogador sair dele. cancelSuppress:
++// após "Não", o mesmo tile não reabre a pergunta até sair da posição.
++let floorConfirm = null, floorTransitionBusy = false;
++let arrivalDisarm = null, cancelSuppress = null;
+ let lastTick = 0;
+ 
+ /* Logs espelhados entre abas: as últimas linhas vivem no save (S.logs),
+@@ -183,7 +189,8 @@ function setDeletedState(tombstone, raw) {
+   lastKnownRaw = raw ?? (tombstone ? JSON.stringify(tombstone) : null);
+ }
+ function rebuildAdopted() {
+-  hideEncounterTransition(); hideEvolution();
++  hideEncounterTransition(); hideEvolution(); closeFloorConfirm();
++  armArrivalDisarm();
+   if (!S) { $("#battle-modal").classList.add("hidden"); showStarter(); return; }
+   showGame(false);
+   renderLogs();
+@@ -1043,6 +1050,7 @@ function enterDungeon() {
+   } });
+ }
+ function leaveDungeon(msg) {
++  closeFloorConfirm(); stopHold();
+   // Sem escrita: o andar já está serializado no último commit.
+   dungeon = null; player = null;
+   updateDungeonButton();
+@@ -1052,10 +1060,99 @@ function leaveDungeon(msg) {
+ /* Movimento + pressão/proteção + evento especial + criação do encontro
+    na MESMA transação: não existe passo gravado sem o pendente
+    correspondente, e a batalha só abre depois do commit confirmado. */
+-function move(dx, dy) {
++
++/* --- Portal/escada com confirmação (v40) ---
++   Pisar no tile NÃO troca de andar: o passo em direção ao tile abre a
++   pergunta antes de qualquer movimento/gravação. "Sim" executa o passo
++   real (mesma transação de sempre, com saveFloorState/retry da v39).
++   "Não" não move nem grava, e suprime a pergunta para aquele tile até
++   o jogador sair da posição. Ao chegar no andar destino sobre o tile
++   oposto, ele nasce desarmado: só rearma depois de sair dele. Segurar
++   a seta é interrompido ao abrir a pergunta (stopHold), então o dedo
++   pressionado não atravessa nem continua andando no andar novo. */
++function transitionKindAt(nx, ny) {
++  if (!dungeon) return null;
++  if (expedition && expedition.currentFloor > 1 && nx === dungeon.start.x && ny === dungeon.start.y)
++    return { kind: "up", toFloor: expedition.currentFloor - 1 };
++  if (nx === dungeon.exit.x && ny === dungeon.exit.y) {
++    if (expedition && expedition.currentFloor < 3)
++      return { kind: "down", toFloor: expedition.currentFloor + 1 };
++    if (!expedition) return { kind: "down", toFloor: (S?.floor || 1) + 1 };
++    // andar 3: o exit é o centro do Guardião, não é portal
++  }
++  return null;
++}
++function armArrivalDisarm() {
++  // Se já está sobre um tile de transição (chegada/reload/adoção),
++  // ele fica desarmado até o jogador sair dele.
++  if (dungeon && player && transitionKindAt(player.x, player.y))
++    arrivalDisarm = { floor: expedition?.currentFloor ?? S?.floor ?? 1, x: player.x, y: player.y };
++}
++function openFloorConfirm(dx, dy, nx, ny, info) {
++  if (floorConfirm || floorTransitionBusy) return;
++  floorConfirm = { dx, dy, tx: nx, ty: ny, ...info,
++    fromFloor: expedition?.currentFloor ?? S?.floor ?? 1 };
++  stopHold();
++  const el = $("#floor-confirm"), txt = $("#floor-confirm-text");
++  if (txt) txt.textContent = info.kind === "up"
++    ? `Deseja subir para o andar anterior (andar ${info.toFloor})?`
++    : `Deseja descer para o próximo andar (andar ${info.toFloor})?`;
++  if (el) el.classList.remove("hidden");
++  $("#floor-confirm-yes")?.focus?.();
++}
++function closeFloorConfirm() {
++  floorConfirm = null;
++  $("#floor-confirm")?.classList.add("hidden");
++}
++function answerFloorConfirm(yes) {
++  const c = floorConfirm;
++  if (!c || floorTransitionBusy) return;
++  closeFloorConfirm();
++  // confirmação obsoleta (outra aba moveu/trocou de andar): não executa
++  const curFloor = expedition?.currentFloor ?? S?.floor ?? 1;
++  if (!player || curFloor !== c.fromFloor ||
++      Math.abs(player.x - c.tx) + Math.abs(player.y - c.ty) !== 1) { render(); return; }
++  if (!yes) {
++    // Não moveu nem gravou; não reabre para o mesmo tile desta posição.
++    cancelSuppress = { x: player?.x, y: player?.y, tx: c.tx, ty: c.ty,
++      floor: c.fromFloor };
++    render();
++    return;
++  }
++  floorTransitionBusy = true;
++  const done = () => { floorTransitionBusy = false; armArrivalDisarm(); };
++  try {
++    const p = move(c.dx, c.dy, { confirmedTransition: true });
++    if (p?.finally) p.finally(done); else done();
++  } catch { done(); }
++}
++function move(dx, dy, opts = {}) {
+   facing = dx > 0 ? "frente34" : dx < 0 ? "frente34-esq" : dy > 0 ? "frente" : "costas";
++  if (floorConfirm) { stopHold(); return; } // pergunta aberta: movimento bloqueado
+   if (persistBlocked) { retryPersistBlocked(); return; }
+   if (!dungeon || inBattle || !S) return;
++  if (!opts.confirmedTransition && player && !S.encounter?.pending && !S.battleRun) {
++    const nx = player.x + dx, ny = player.y + dy;
++    // sair do tile de chegada rearma a passagem; sair da posição do
++    // "Não" limpa a supressão (voltar a tentar pergunta de novo)
++    if (arrivalDisarm && (nx !== arrivalDisarm.x || ny !== arrivalDisarm.y) &&
++        player.x === arrivalDisarm.x && player.y === arrivalDisarm.y)
++      arrivalDisarm = null;
++    if (cancelSuppress && (player.x !== cancelSuppress.x || player.y !== cancelSuppress.y))
++      cancelSuppress = null;
++    const info = isWalkable(dungeon, nx, ny) ? transitionKindAt(nx, ny) : null;
++    if (info) {
++      const curFloor = expedition?.currentFloor ?? S.floor ?? 1;
++      const disarmed = arrivalDisarm && arrivalDisarm.floor === curFloor &&
++        arrivalDisarm.x === nx && arrivalDisarm.y === ny;
++      const suppressed = cancelSuppress && cancelSuppress.floor === curFloor &&
++        cancelSuppress.tx === nx && cancelSuppress.ty === ny &&
++        cancelSuppress.x === player.x && cancelSuppress.y === player.y;
++      if (disarmed || suppressed) { stopHold(); return; }
++      openFloorConfirm(dx, dy, nx, ny, info);
++      return; // sem movimento, sem gravação, sem troca de andar
++    }
++  }
+   if (isSleeping(S)) {
+     if (Date.now() - lastSleepNudge > 2500) blockedBySleep();
+     return;
+@@ -1180,6 +1277,7 @@ function move(dx, dy) {
+       render();
+       return;
+     }
++    if (result.value?.advanced) armArrivalDisarm();
+     if (result.value?.recover) { recoverPendingEncounter(); return; }
+     if (result.value?.portal) { enterDungeon(); return; }
+     if (result.value?.encounter) {
+@@ -1289,6 +1387,7 @@ function retryPersistBlocked() {
+     }, { after: result => {
+       if (result.ok && result.value?.ready) {
+         persistBlocked = null;
++        if (o.floorChange) armArrivalDisarm();
+         if (result.value.pending) {
+           if (verifyPersistedEncounter(result.stored, result.value.pending))
+             startPendingBattle(result.value.pending);
+@@ -2105,7 +2204,7 @@ document.querySelectorAll("[data-dir]").forEach(b => {
+     move(d[0], d[1]);
+     holdDelay = setTimeout(() => {
+       holdTimer = setInterval(() => {
+-        if (!dungeon || inBattle || persistBlocked || S?.encounter?.pending || S?.battleRun) { stopHold(); return; }
++        if (!dungeon || inBattle || persistBlocked || floorConfirm || S?.encounter?.pending || S?.battleRun) { stopHold(); return; }
+         move(d[0], d[1]);
+       }, 175);
+     }, 300);
+@@ -2118,7 +2217,15 @@ document.querySelectorAll("[data-dir]").forEach(b => {
+ });
+ window.addEventListener("blur", stopHold);
+ document.addEventListener("visibilitychange", () => { if (document.hidden) stopHold(); });
++$("#floor-confirm-yes")?.addEventListener("click", () => answerFloorConfirm(true));
++$("#floor-confirm-no")?.addEventListener("click", () => answerFloorConfirm(false));
+ document.addEventListener("keydown", e => {
++  if (floorConfirm) {
++    if (e.key === "Enter") { e.preventDefault(); answerFloorConfirm(true); }
++    else if (e.key === "Escape") { e.preventDefault(); answerFloorConfirm(false); }
++    else if (e.key.startsWith("Arrow")) e.preventDefault();
++    return;
++  }
+   if (!dungeon || $("#tab-dungeon").classList.contains("hidden")) return;
+   const map = { ArrowUp: [0,-1], w: [0,-1], ArrowDown: [0,1], s: [0,1],
+                 ArrowLeft: [-1,0], a: [-1,0], ArrowRight: [1,0], d: [1,0] };
+@@ -2177,7 +2284,7 @@ if (S) {
+ requestAnimationFrame(frame);
+ 
+ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+-  navigator.serviceWorker.register("sw.js?v=39", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
++  navigator.serviceWorker.register("sw.js?v=40", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+ }
+ 
+ /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida
+diff --git a/js/art.js b/js/art.js
+index 93306c3..604194d 100644
+--- a/js/art.js
++++ b/js/art.js
+@@ -1,5 +1,5 @@
+-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=39";
+-import { DRIVE_SPRITES } from "./sprites-drive.js?v=39";
++import { SPRITES as BASE_SPRITES } from "./sprites.js?v=40";
++import { DRIVE_SPRITES } from "./sprites-drive.js?v=40";
+ const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
+ // Arte procedural em canvas — sprites desenhados por código, designs originais.
+ // drawMonster(ctx, x, y, size, {kind, colors, stage, t, mood})
+diff --git a/js/dungeon.js b/js/dungeon.js
+index 4f00aff..b35ca0d 100644
+--- a/js/dungeon.js
++++ b/js/dungeon.js
+@@ -1,6 +1,6 @@
+ // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
+-import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=39";
+-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=39";
++import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=40";
++import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=40";
+ 
+ export const TILE = { WALL: 1, FLOOR: 0 };
+ 
+diff --git a/js/expedition.js b/js/expedition.js
+index 9d8392d..602fe01 100644
+--- a/js/expedition.js
++++ b/js/expedition.js
+@@ -1,6 +1,6 @@
+ // Fase 1B: mundo lógico, câmera, visibilidade e masmorra finita.
+ // Sem DOM/localStorage: app.js persiste via transact().
+-import { ENEMIES } from "./data.js?v=39";
++import { ENEMIES } from "./data.js?v=40";
+ 
+ export const CAMERA_VIEW = { w: 9, h: 7 };
+ export const VIEW_RADIUS = 4;
+diff --git a/sw.js b/sw.js
+index 0303687..44bac60 100644
+--- a/sw.js
++++ b/sw.js
+@@ -2,12 +2,12 @@
+ // para código (nunca servir app.js velho com correção nova no servidor);
+ // cache só como reserva offline.
+ const CACHE_PREFIX = "umbra-pals-test-";
+-const CACHE = "umbra-pals-test-v39";
++const CACHE = "umbra-pals-test-v40";
+ const ASSETS = [
+-  ".", "index.html", "style.css?v=39", "manifest.webmanifest",
++  ".", "index.html", "style.css?v=40", "manifest.webmanifest",
+   "icon.svg",
+-  "js/app.js?v=39", "js/data.js?v=39", "js/art.js?v=39", "js/sprites.js?v=39", "js/sprites-drive.js?v=39",
+-  "js/dungeon.js?v=39", "js/rules.js?v=39", "js/expedition.js?v=39",
++  "js/app.js?v=40", "js/data.js?v=40", "js/art.js?v=40", "js/sprites.js?v=40", "js/sprites-drive.js?v=40",
++  "js/dungeon.js?v=40", "js/rules.js?v=40", "js/expedition.js?v=40",
+ ];
+ self.addEventListener("install", e => {
+   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+diff --git a/tests/fase1a.mjs b/tests/fase1a.mjs
+index ded0d96..f63b01d 100644
+--- a/tests/fase1a.mjs
++++ b/tests/fase1a.mjs
+@@ -318,7 +318,8 @@ assert.equal(s.chestsOpened, 1, "3: baú não reabre"); assert.equal(s.coins, co
+ console.log("3 baú prioridade/uma vez OK");
+ 
+ seed({ exit: { x: 6, y: 5 }, encounter: { pressure: 10, protection: 0, pending: null, lastResolvedId: null } });
+-setRng([], 0); await boot(); dirBtns.right.click();
++setRng([], 0); await boot(); dirBtns.right.click(); // v40: abre confirmação
++els.get("#floor-confirm-yes").click(); // Sim: transição pelo fluxo real
+ s = readSave();
+ assert.equal(s.battleRun, null, "3: portal não sorteia encontro");
+ assert.equal(s.floor, 1, "3: portal legado inicia expedição finita no andar 1"); assert.equal(s.dungeonRun.schemaVersion, 2, "3: expedição schema 2"); assert.equal(s.coins, 120, "3: bônus do portal uma vez");
+diff --git a/tests/integration-tabs.mjs b/tests/integration-tabs.mjs
+index 41fb243..7a33adc 100644
+--- a/tests/integration-tabs.mjs
++++ b/tests/integration-tabs.mjs
+@@ -25,7 +25,8 @@ for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "app.js"]
+   get state() { return { inBattle, battleRun: S?.battleRun || null,
+     pending: S?.encounter?.pending || null, persistBlocked }; },
+   transactNoop: () => transact("test-noop", () => ({ noop: true })),
+-  move, battleAction, enterDungeon, retryPersistBlocked,
++  move, battleAction, enterDungeon, retryPersistBlocked, answerFloorConfirm,
++  get floorConfirm() { return floorConfirm; },
+   get battle() { return battle; }, get expedition() { return expedition; },
+   get dungeon() { return dungeon; }, get player() { return player; }, get S() { return S; },
+   adoptSnapshot: (snap, raw) => { setStateFromStored(snap, raw);
+@@ -407,6 +408,13 @@ async function settleAll(A, B) {
+   for (let i = 0; i < 10; i++) { await settle(); flush(A); flush(B); }
+   await settle();
+ }
++// v40: transição exige "Sim" explícito; cenários H/H2 confirmam pelo botão real
++async function confirmFloor(inst) {
++  if (!inst.bridge.floorConfirm) return false;
++  activate(inst, () => inst.els.get("#floor-confirm-yes").click());
++  await settleAll(inst, inst);
++  return true;
++}
+ function assertBattleVisible(A, B, id, label) {
+   const s = readSave();
+   assert.equal(s.encounter.pending?.id, id, `${label}: pending id`);
+@@ -650,9 +658,9 @@ for (const moverName of ["A", "B"]) {
+   save.floor = 2; save.dungeonRun = exp; save.battleRun = null;
+   save.encounter = { pressure:0, protection:4, lastResolvedId:null, pending:null };
+   store.set(SAVE_KEY, JSON.stringify(save));
+-  const A = await boot("A"); await settleAll(A, A);
++  const A = await boot("A"); await settleAll(A, A); await confirmFloor(A);
+   activate(A, () => A.bridge.move(-nb.dx, -nb.dy));
+-  await settleAll(A, A);
++  await settleAll(A, A); await confirmFloor(A);
+   assert.equal(A.bridge.expedition.currentFloor, 1, "H: voltou ao andar 1");
+   assert.deepEqual([A.bridge.player.x,A.bridge.player.y],
+     [A.bridge.dungeon.exit.x,A.bridge.dungeon.exit.y], "H: chega na saída do andar 1");
+@@ -661,8 +669,8 @@ for (const moverName of ["A", "B"]) {
+   const d1=A.bridge.dungeon;
+   const off = dirs.map(([dx,dy])=>({x:d1.exit.x+dx,y:d1.exit.y+dy,dx,dy}))
+     .find(p=>d1.grid[p.y]?.[p.x]===0);
+-  activate(A, () => A.bridge.move(off.dx, off.dy)); await settleAll(A, A);
+-  activate(A, () => A.bridge.move(-off.dx, -off.dy)); await settleAll(A, A);
++  activate(A, () => A.bridge.move(off.dx, off.dy)); await settleAll(A, A); await confirmFloor(A);
++  activate(A, () => A.bridge.move(-off.dx, -off.dy)); await settleAll(A, A); await confirmFloor(A);
+   assert.equal(A.bridge.expedition.currentFloor, 2, "H: desceu de novo ao andar 2");
+   assert.equal(readSave().dungeonRun.floors.length, 2, "H: andares preservados sem regenerar");
+   console.log("H escada volta", "2->1 pela inicial, 1->2 pelo portal");
+@@ -686,9 +694,9 @@ for (const moverName of ["A", "B"]) {
+     save.hp=hp; save.atk=atk; save.spd=spd; save.floor=3; save.dungeonRun=exp; save.battleRun=null;
+     save.encounter={pressure:0,protection:4,lastResolvedId:null,pending:null};
+     store.set(SAVE_KEY,JSON.stringify(save));
+-    const A=await boot("A"); await settleAll(A,A);
++    const A=await boot("A"); await settleAll(A,A); await confirmFloor(A);
+     assert.equal(A.bridge.battle,null,"G2: sem batalha antes de entrar");
+-    activate(A,()=>A.bridge.move(-nb.dx,-nb.dy)); await settleAll(A,A);
++    activate(A,()=>A.bridge.move(-nb.dx,-nb.dy)); await settleAll(A,A); await confirmFloor(A);
+     const s=readSave();
+     assert.equal(s.encounter.pending?.guardian,true,"G2: entrada real gera pendente do Guardião");
+     assert.equal(s.dungeonRun.boss.attempts,1,"G2: tentativa 1");
+@@ -700,7 +708,7 @@ for (const moverName of ["A", "B"]) {
+   {
+     const {A,pendingId}=await seedGuardian();
+     const realRandom=Math.random; Math.random=()=>0;
+-    activate(A,()=>A.battleBtns.flee.click()); await settleAll(A,A);
++    activate(A,()=>A.battleBtns.flee.click()); await settleAll(A,A); await confirmFloor(A);
+     Math.random=realRandom;
+     let s=readSave();
+     assert.equal(s.dungeonRun.boss.status,"pending","G2 fuga: boss volta a pending");
+@@ -710,13 +718,13 @@ for (const moverName of ["A", "B"]) {
+     // sai do centro e entra de novo: nova tentativa, novo id
+     const d=A.bridge.dungeon, off=neighbor(d,d.exit);
+     A.bridge.S.encounter.protection=99;
+-    activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A);
+-    activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A);
++    activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A); await confirmFloor(A);
++    activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A); await confirmFloor(A);
+     s=readSave();
+     assert.equal(s.dungeonRun.boss.attempts,2,"G2 retry pós-fuga: tentativa 2");
+     assert.notEqual(s.encounter.pending?.id,pendingId,"G2 retry: novo id");
+     assert.equal(A.bridge.battle?.guardian,true,"G2 retry: batalha reabre");
+-    activate(A,()=>A.battleBtns.attack.click()); await settleAll(A,A);
++    activate(A,()=>A.battleBtns.attack.click()); await settleAll(A,A); await confirmFloor(A);
+     s=readSave();
+     assert.equal(s.dungeonRun.status,"completed","G2 vitória: conclui");
+     assert.equal(s.dungeonRun.rewards.completionClaimed,true,"G2 vitória: recompensa uma vez");
+@@ -725,13 +733,13 @@ for (const moverName of ["A", "B"]) {
+   // derrota -> acorda no início do andar 3 -> nova tentativa pela entrada real
+   {
+     const {A}=await seedGuardian({hp:1,atk:1,spd:1});
+-    activate(A,()=>A.battleBtns.attack.click()); await settleAll(A,A);
++    activate(A,()=>A.battleBtns.attack.click()); await settleAll(A,A); await confirmFloor(A);
+     let s=readSave();
+     assert.equal(s.dungeonRun.boss.status,"pending","G2 derrota: boss pending");
+     assert.equal(s.dungeonRun.status,"active","G2 derrota: expedição preservada");
+     assert.equal(s.encounter.pending,null,"G2 derrota: pendente resolvido");
+     // derrota sai da masmorra; reentra retomando a expedição no andar 3
+-    activate(A,()=>A.bridge.enterDungeon()); await settleAll(A,A);
++    activate(A,()=>A.bridge.enterDungeon()); await settleAll(A,A); await confirmFloor(A);
+     assert.equal(A.bridge.expedition.currentFloor,3,"G2 derrota: retoma andar 3");
+     // caminho real do início ao centro (BFS), proteção alta p/ sem encontro aleatório
+     const d=A.bridge.dungeon, start={x:A.bridge.player.x,y:A.bridge.player.y};
+@@ -745,7 +753,7 @@ for (const moverName of ["A", "B"]) {
+     while(prev.get(`${cur.x},${cur.y}`)){const st=prev.get(`${cur.x},${cur.y}`); path.unshift(st); cur=st;}
+     assert.ok(path.length,"G2 derrota: caminho ao Guardião existe");
+     A.bridge.S.encounter.protection=999; A.bridge.S.hp=42; A.bridge.S.atk=999;
+-    for(const st of path){A.bridge.S.encounter.protection=4; A.bridge.S.encounter.pressure=0; activate(A,()=>A.bridge.move(st.dx,st.dy)); await settleAll(A,A);}
++    for(const st of path){A.bridge.S.encounter.protection=4; A.bridge.S.encounter.pressure=0; activate(A,()=>A.bridge.move(st.dx,st.dy)); await settleAll(A,A); await confirmFloor(A);}
+     s=readSave();
+     assert.equal(s.dungeonRun.boss.attempts,2,"G2 retry pós-derrota: tentativa 2");
+     assert.equal(A.bridge.battle?.guardian,true,"G2 retry pós-derrota: batalha reabre");
+@@ -769,10 +777,10 @@ for (const moverName of ["A", "B"]) {
+   save.floor=1; save.dungeonRun=exp; save.battleRun=null;
+   save.encounter={pressure:0,protection:999,lastResolvedId:null,pending:null};
+   store.set(SAVE_KEY,JSON.stringify(save));
+-  const A=await boot("A"); await settleAll(A,A);
++  const A=await boot("A"); await settleAll(A,A); await confirmFloor(A);
+   A.bridge.S.encounter.protection=999;
+   // 1 -> 2 pelo portal
+-  activate(A,()=>A.bridge.move(-nb1.dx,-nb1.dy)); await settleAll(A,A);
++  activate(A,()=>A.bridge.move(-nb1.dx,-nb1.dy)); await settleAll(A,A); await confirmFloor(A);
+   let s=readSave();
+   assert.equal(s.dungeonRun.currentFloor,2,"H2: 1->2");
+   assert.deepEqual(floorPlayer(s,1),[d1.exit.x,d1.exit.y],"H2: andar 1 salvo na posição exata do portal");
+@@ -780,16 +788,16 @@ for (const moverName of ["A", "B"]) {
+   assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d2.start.x,d2.start.y],"H2: chega no início do 2");
+   // 2 -> 1 pela sala inicial (sai e volta ao tile inicial)
+   let off=neighbor(d2,d2.start);
+-  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A);
+-  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A);
++  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A); await confirmFloor(A);
++  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A); await confirmFloor(A);
+   s=readSave();
+   assert.equal(s.dungeonRun.currentFloor,1,"H2: 2->1");
+   assert.deepEqual(floorPlayer(s,2),[d2.start.x,d2.start.y],"H2: andar 2 salvo na posição exata da escada");
+   assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d1.exit.x,d1.exit.y],"H2: retorno exato ao portal do 1");
+   // 1 -> 2 de novo (sai do portal e volta)
+   off=neighbor(A.bridge.dungeon,A.bridge.dungeon.exit);
+-  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A);
+-  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A);
++  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A); await confirmFloor(A);
++  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A); await confirmFloor(A);
+   s=readSave();
+   assert.equal(s.dungeonRun.currentFloor,2,"H2: 1->2 de novo");
+   assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d2.start.x,d2.start.y],"H2: retorno exato ao início do 2");
+@@ -803,7 +811,7 @@ for (const moverName of ["A", "B"]) {
+   const path=[]; let cur={x:d.exit.x,y:d.exit.y};
+   while(prev.get(`${cur.x},${cur.y}`)){const st=prev.get(`${cur.x},${cur.y}`); path.unshift(st); cur=st;}
+   A.bridge.S.encounter.protection=999;
+-  for(const st of path){A.bridge.S.encounter.protection=4; A.bridge.S.encounter.pressure=0; activate(A,()=>A.bridge.move(st.dx,st.dy)); await settleAll(A,A);}
++  for(const st of path){A.bridge.S.encounter.protection=4; A.bridge.S.encounter.pressure=0; activate(A,()=>A.bridge.move(st.dx,st.dy)); await settleAll(A,A); await confirmFloor(A);}
+   s=readSave();
+   assert.equal(s.dungeonRun.currentFloor,3,"H2: 2->3");
+   assert.deepEqual(floorPlayer(s,2),[d.exit.x,d.exit.y],"H2: andar 2 salvo na posição exata do portal");
+@@ -811,15 +819,15 @@ for (const moverName of ["A", "B"]) {
+   assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d3.start.x,d3.start.y],"H2: chega no início do 3");
+   // 3 -> 2 -> 3
+   off=neighbor(d3,d3.start);
+-  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A);
+-  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A);
++  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A); await confirmFloor(A);
++  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A); await confirmFloor(A);
+   s=readSave();
+   assert.equal(s.dungeonRun.currentFloor,2,"H2: 3->2");
+   assert.deepEqual(floorPlayer(s,3),[d3.start.x,d3.start.y],"H2: andar 3 salvo na posição exata da escada");
+   assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d.exit.x,d.exit.y],"H2: retorno exato ao portal do 2");
+   off=neighbor(A.bridge.dungeon,A.bridge.dungeon.exit);
+-  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A);
+-  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A);
++  activate(A,()=>A.bridge.move(off.dx,off.dy)); await settleAll(A,A); await confirmFloor(A);
++  activate(A,()=>A.bridge.move(-off.dx,-off.dy)); await settleAll(A,A); await confirmFloor(A);
+   s=readSave();
+   assert.equal(s.dungeonRun.currentFloor,3,"H2: 2->3 de novo");
+   assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d3.start.x,d3.start.y],"H2: retorno exato ao início do 3");
+@@ -834,14 +842,14 @@ for (const moverName of ["A", "B"]) {
+   save2.floor=1; save2.dungeonRun=exp2; save2.battleRun=null;
+   save2.encounter={pressure:0,protection:999,lastResolvedId:null,pending:null};
+   store.set(SAVE_KEY,JSON.stringify(save2));
+-  const B=await boot("B"); await settleAll(B,B);
++  const B=await boot("B"); await settleAll(B,B); await confirmFloor(B);
+   const realSet=B.localStorage.setItem; let failOnce=true;
+   B.localStorage.setItem=(k,v)=>{ if(failOnce&&k===SAVE_KEY){failOnce=false; throw new Error("quota");} return realSet(k,v); };
+-  activate(B,()=>B.bridge.move(-enb.dx,-enb.dy)); await settleAll(B,B);
++  activate(B,()=>B.bridge.move(-enb.dx,-enb.dy)); await settleAll(B,B); await confirmFloor(B);
+   assert.equal(B.bridge.expedition.currentFloor,1,"H2 retry: falha não troca de andar");
+   assert.ok(B.bridge.state.persistBlocked,"H2 retry: intenção preservada");
+   B.localStorage.setItem=realSet;
+-  activate(B,()=>B.bridge.move(1,0)); await settleAll(B,B); // seta dispara retry
++  activate(B,()=>B.bridge.move(1,0)); await settleAll(B,B); await confirmFloor(B); // seta dispara retry
+   s=readSave();
+   assert.equal(s.dungeonRun.currentFloor,2,"H2 retry: transição reaplicada");
+   assert.deepEqual(floorPlayer(s,1),[e1.exit.x,e1.exit.y],"H2 retry: origem salva na posição exata");
+@@ -867,11 +875,11 @@ for (const moverName of ["A", "B"]) {
+     Object.assign(save,opts); save.floor=3; save.dungeonRun=exp; save.battleRun=null;
+     save.encounter={pressure:0,protection:4,lastResolvedId:null,pending:null};
+     store.set(SAVE_KEY,JSON.stringify(save));
+-    const A=await boot("A"); await settleAll(A,A);
++    const A=await boot("A"); await settleAll(A,A); await confirmFloor(A);
+     assert.equal(A.bridge.battle,null,`G3 ${kind}: sem batalha antes`);
+     const realSet=A.localStorage.setItem; let failOnce=true;
+     A.localStorage.setItem=(k,v)=>{ if(failOnce&&k===SAVE_KEY){failOnce=false; throw new Error("quota");} return realSet(k,v); };
+-    activate(A,()=>A.bridge.move(-nb.dx,-nb.dy)); await settleAll(A,A);
++    activate(A,()=>A.bridge.move(-nb.dx,-nb.dy)); await settleAll(A,A); await confirmFloor(A);
+     A.localStorage.setItem=realSet;
+     assert.equal(failOnce,false,`G3 ${kind}: falha injetada na transação de entrada`);
+     assert.equal(A.bridge.battle,null,`G3 ${kind}: batalha não abre antes de persistir`);
+@@ -886,7 +894,7 @@ for (const moverName of ["A", "B"]) {
+     assert.deepEqual(blocked.outcome.guardianAttempt,
+       {encounterId:pendingId,attempts:1,status:"fighting"},`G3 ${kind}: estado esperado capturado`);
+     // retry pela seta (fluxo real)
+-    activate(A,()=>A.bridge.move(1,0)); await settleAll(A,A);
++    activate(A,()=>A.bridge.move(1,0)); await settleAll(A,A); await confirmFloor(A);
+     s=readSave();
+     assert.equal(s.encounter.pending?.id,pendingId,`G3 ${kind}: mesmo id após retry`);
+     assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status],[1,"fighting"],
+@@ -896,8 +904,8 @@ for (const moverName of ["A", "B"]) {
+     assert.equal(modalOf(A).classList.contains("hidden"),false,`G3 ${kind}: modal visível`);
+     const coinsAfterRetry=s.coins;
+     // repetir recuperação/retry: idempotente
+-    activate(A,()=>A.bridge.retryPersistBlocked()); await settleAll(A,A);
+-    activate(A,()=>A.bridge.recoverPendingEncounter()); await settleAll(A,A);
++    activate(A,()=>A.bridge.retryPersistBlocked()); await settleAll(A,A); await confirmFloor(A);
++    activate(A,()=>A.bridge.recoverPendingEncounter()); await settleAll(A,A); await confirmFloor(A);
+     s=readSave();
+     assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status,s.encounter.pending?.id,s.coins],
+       [1,"fighting",pendingId,coinsAfterRetry],`G3 ${kind}: retry repetido não duplica`);
+@@ -914,7 +922,7 @@ for (const moverName of ["A", "B"]) {
+   {
+     const {B}=await g3Scenario("fuga",{hp:42,atk:999,spd:999});
+     const realRandom=Math.random; Math.random=()=>0;
+-    activate(B,()=>B.battleBtns.flee.click()); await settleAll(B,B);
++    activate(B,()=>B.battleBtns.flee.click()); await settleAll(B,B); await confirmFloor(B);
+     Math.random=realRandom;
+     const s=readSave();
+     assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status,s.dungeonRun.status,
+@@ -925,7 +933,7 @@ for (const moverName of ["A", "B"]) {
+   // derrota
+   {
+     const {B}=await g3Scenario("derrota",{hp:1,atk:1,spd:1});
+-    activate(B,()=>B.battleBtns.attack.click()); await settleAll(B,B);
++    activate(B,()=>B.battleBtns.attack.click()); await settleAll(B,B); await confirmFloor(B);
+     const s=readSave();
+     assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status,s.dungeonRun.status,
+       s.encounter.pending,s.battleRun,s.wins,s.coins],[1,"pending","active",null,null,0,80],
+@@ -935,7 +943,7 @@ for (const moverName of ["A", "B"]) {
+   {
+     const {B,pendingId}=await g3Scenario("vitória",{hp:42,atk:999,spd:999});
+     const battleCoins=B.bridge.battle.coins;
+-    activate(B,()=>B.battleBtns.attack.click()); await settleAll(B,B);
++    activate(B,()=>B.battleBtns.attack.click()); await settleAll(B,B); await confirmFloor(B);
+     let s=readSave();
+     assert.deepEqual([s.dungeonRun.boss.attempts,s.dungeonRun.boss.status,s.dungeonRun.status,
+       s.dungeonRun.rewards.completionClaimed,s.encounter.pending,s.battleRun,s.wins],
+@@ -943,8 +951,8 @@ for (const moverName of ["A", "B"]) {
+     assert.equal(s.coins,100+battleCoins+80,"G3 vitória: moedas uma vez");
+     assert.equal(s.inv.pocao,3,"G3 vitória: poção uma vez");
+     // repetir recuperação após resolução não ressuscita nem duplica
+-    activate(B,()=>B.bridge.retryPersistBlocked()); await settleAll(B,B);
+-    activate(B,()=>B.bridge.recoverPendingEncounter()); await settleAll(B,B);
++    activate(B,()=>B.bridge.retryPersistBlocked()); await settleAll(B,B); await confirmFloor(B);
++    activate(B,()=>B.bridge.recoverPendingEncounter()); await settleAll(B,B); await confirmFloor(B);
+     s=readSave();
+     assert.deepEqual([s.coins,s.wins,s.encounter.pending,s.encounter.lastResolvedId],
+       [100+battleCoins+80,1,null,pendingId],"G3 vitória: sem duplicar após retry/recover");
+@@ -953,5 +961,69 @@ for (const moverName of ["A", "B"]) {
+   lockManager.async=false;
+ }
+ 
+-console.log("INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2 fase1b");
++
++// I — navegação v40: confirmação, cancelamento sem gravar, anti-redisparo
++{
++  lockManager.async = true;
++  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
++  const neighbor=(d,c)=>dirs.map(([dx,dy])=>({x:c.x+dx,y:c.y+dy,dx,dy}))
++    .find(p=>d.grid[p.y]?.[p.x]===0 && !(d.structures||[]).some(st=>st.collision.some(q=>q.x===p.x&&q.y===p.y)));
++  seed({coins:100}); instances={}; queue=[];
++  const exp=createExpedition(777,1000);
++  const f1=exp.floors[0], nb=neighbor(f1.dungeon,f1.dungeon.exit);
++  assert.ok(nb,"I: vizinho do portal");
++  f1.player={x:nb.x,y:nb.y,px:nb.x,py:nb.y};
++  const save=JSON.parse(store.get(SAVE_KEY));
++  save.floor=1; save.dungeonRun=exp; save.battleRun=null;
++  save.encounter={pressure:0,protection:4,lastResolvedId:null,pending:null};
++  store.set(SAVE_KEY,JSON.stringify(save));
++  const A=await boot("A"); await settleAll(A,A);
++  const rev0=readSave()._rev, raw0=store.get(SAVE_KEY);
++  // aproximar abre a pergunta, sem mover/gravar/trocar de andar; repetir não duplica
++  activate(A,()=>A.bridge.move(-nb.dx,-nb.dy)); await settle();
++  activate(A,()=>A.bridge.move(-nb.dx,-nb.dy)); await settle();
++  activate(A,()=>A.bridge.move(1,0)); await settle();
++  assert.ok(A.bridge.floorConfirm,"I: confirmação aberta");
++  assert.equal(A.bridge.floorConfirm.kind,"down","I: pergunta de descida");
++  assert.equal(A.els.get("#floor-confirm").classList.contains("hidden"),false,"I: modal visível");
++  assert.match(A.els.get("#floor-confirm-text").textContent,/descer para o próximo andar/,"I: texto descida");
++  assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[nb.x,nb.y],"I: não moveu antes do Sim");
++  assert.equal(A.bridge.expedition.currentFloor,1,"I: continua no andar 1");
++  assert.equal(store.get(SAVE_KEY),raw0,"I: abrir/cancelar pergunta não grava");
++  // Não: fecha, estado intacto, mesma tentativa não reabre desta posição
++  activate(A,()=>A.els.get("#floor-confirm-no").click()); await settle();
++  assert.equal(A.bridge.floorConfirm,null,"I: Não fecha");
++  assert.equal(store.get(SAVE_KEY),raw0,"I: Não não grava");
++  activate(A,()=>A.bridge.move(-nb.dx,-nb.dy)); await settle();
++  assert.equal(A.bridge.floorConfirm,null,"I: suprimido após Não na mesma posição");
++  assert.equal(A.bridge.expedition.currentFloor,1,"I: sem transição após Não");
++  // sair da posição e voltar rearma; Sim desce uma vez só
++  const off=neighbor(A.bridge.dungeon,{x:nb.x,y:nb.y});
++  // passo para longe do portal (não em direção a ele)
++  const away=dirs.map(([dx,dy])=>({x:nb.x+dx,y:nb.y+dy,dx,dy}))
++    .find(p=>A.bridge.dungeon.grid[p.y]?.[p.x]===0 && !(p.x===f1.dungeon.exit.x&&p.y===f1.dungeon.exit.y));
++  activate(A,()=>A.bridge.move(away.dx,away.dy)); await settleAll(A,A);
++  activate(A,()=>A.bridge.move(-away.dx,-away.dy)); await settleAll(A,A);
++  activate(A,()=>A.bridge.move(-nb.dx,-nb.dy)); await settle();
++  assert.ok(A.bridge.floorConfirm,"I: rearmou após sair e voltar");
++  activate(A,()=>A.els.get("#floor-confirm-yes").click());
++  activate(A,()=>A.els.get("#floor-confirm-yes").click()); // clique duplo não duplica
++  await settleAll(A,A);
++  assert.equal(A.bridge.expedition.currentFloor,2,"I: Sim desce ao andar 2 uma vez");
++  assert.deepEqual([A.bridge.player.x,A.bridge.player.y],
++    [A.bridge.dungeon.start.x,A.bridge.dungeon.start.y],"I: chega na escada do andar 2");
++  // chegada desarmada: sair e voltar à escada pergunta (não sobe sozinho)
++  const d2=A.bridge.dungeon, off2=neighbor(d2,d2.start);
++  activate(A,()=>A.bridge.move(off2.dx,off2.dy)); await settleAll(A,A);
++  activate(A,()=>A.bridge.move(-off2.dx,-off2.dy)); await settle();
++  assert.ok(A.bridge.floorConfirm,"I: voltar à escada pergunta antes de subir");
++  assert.equal(A.bridge.floorConfirm.kind,"up","I: pergunta de subida");
++  assert.equal(A.bridge.expedition.currentFloor,2,"I: não subiu sem Sim");
++  activate(A,()=>A.els.get("#floor-confirm-no").click()); await settle();
++  assert.equal(A.bridge.expedition.currentFloor,2,"I: Não mantém andar 2");
++  console.log("I navegação confirmação","pergunta/Não sem gravar/Sim uma vez/anti-redisparo");
++  lockManager.async=false;
++}
++
++console.log("INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/H/H2/I fase1b");
+ rmSync(tmp, { recursive: true, force: true });
+diff --git a/tests/test-baseline.mjs b/tests/test-baseline.mjs
+index c715060..3279688 100644
+--- a/tests/test-baseline.mjs
++++ b/tests/test-baseline.mjs
+@@ -110,7 +110,7 @@ const reload = (battle, d) =>
+ // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
+ {
+   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+-  assert.match(src, /umbra-pals-test-v39/, "namespace de teste");
++  assert.match(src, /umbra-pals-test-v40/, "namespace de teste");
+   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
+   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
+ 
+@@ -144,10 +144,10 @@ const reload = (battle, d) =>
+     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
+   };
+   await run("install");
+-  const testCache = stores.get("umbra-pals-test-v39");
++  const testCache = stores.get("umbra-pals-test-v40");
+   assert.ok(testCache, "cache de teste criado na instalação");
+-  for (const a of ["index.html", "js/app.js?v=39", "js/sprites.js?v=39", "js/rules.js?v=39",
+-                   "js/art.js?v=39", "js/data.js?v=39", "js/dungeon.js?v=39", "style.css?v=39",
++  for (const a of ["index.html", "js/app.js?v=40", "js/sprites.js?v=40", "js/rules.js?v=40",
++                   "js/art.js?v=40", "js/data.js?v=40", "js/dungeon.js?v=40", "style.css?v=40",
+                    "manifest.webmanifest", "icon.svg"])
+     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
+   await run("activate");
