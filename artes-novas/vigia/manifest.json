@@ -1,0 +1,752 @@
+[
+  {
+    "file": "vigia_idle_01.png",
+    "group": "idle",
+    "frame": 1,
+    "size": [
+      106,
+      192
+    ],
+    "source_box": [
+      30,
+      33,
+      139,
+      227
+    ]
+  },
+  {
+    "file": "vigia_idle_02.png",
+    "group": "idle",
+    "frame": 2,
+    "size": [
+      103,
+      189
+    ],
+    "source_box": [
+      158,
+      33,
+      267,
+      227
+    ]
+  },
+  {
+    "file": "vigia_idle_03.png",
+    "group": "idle",
+    "frame": 3,
+    "size": [
+      103,
+      188
+    ],
+    "source_box": [
+      286,
+      33,
+      394,
+      227
+    ]
+  },
+  {
+    "file": "vigia_idle_04.png",
+    "group": "idle",
+    "frame": 4,
+    "size": [
+      103,
+      189
+    ],
+    "source_box": [
+      411,
+      33,
+      520,
+      227
+    ]
+  },
+  {
+    "file": "vigia_walk_01.png",
+    "group": "walk",
+    "frame": 1,
+    "size": [
+      93,
+      183
+    ],
+    "source_box": [
+      571,
+      40,
+      670,
+      229
+    ]
+  },
+  {
+    "file": "vigia_walk_02.png",
+    "group": "walk",
+    "frame": 2,
+    "size": [
+      95,
+      176
+    ],
+    "source_box": [
+      680,
+      41,
+      779,
+      224
+    ]
+  },
+  {
+    "file": "vigia_walk_03.png",
+    "group": "walk",
+    "frame": 3,
+    "size": [
+      95,
+      176
+    ],
+    "source_box": [
+      795,
+      41,
+      894,
+      221
+    ]
+  },
+  {
+    "file": "vigia_walk_04.png",
+    "group": "walk",
+    "frame": 4,
+    "size": [
+      106,
+      173
+    ],
+    "source_box": [
+      913,
+      41,
+      1022,
+      220
+    ]
+  },
+  {
+    "file": "vigia_run_01.png",
+    "group": "run",
+    "frame": 1,
+    "size": [
+      146,
+      156
+    ],
+    "source_box": [
+      1085,
+      58,
+      1231,
+      219
+    ]
+  },
+  {
+    "file": "vigia_run_02.png",
+    "group": "run",
+    "frame": 2,
+    "size": [
+      136,
+      152
+    ],
+    "source_box": [
+      1216,
+      61,
+      1352,
+      219
+    ]
+  },
+  {
+    "file": "vigia_run_03.png",
+    "group": "run",
+    "frame": 3,
+    "size": [
+      133,
+      154
+    ],
+    "source_box": [
+      1342,
+      60,
+      1475,
+      220
+    ]
+  },
+  {
+    "file": "vigia_run_04.png",
+    "group": "run",
+    "frame": 4,
+    "size": [
+      129,
+      156
+    ],
+    "source_box": [
+      1468,
+      60,
+      1599,
+      222
+    ]
+  },
+  {
+    "file": "vigia_attack_01.png",
+    "group": "attack",
+    "frame": 1,
+    "size": [
+      120,
+      168
+    ],
+    "source_box": [
+      20,
+      272,
+      143,
+      445
+    ]
+  },
+  {
+    "file": "vigia_attack_02.png",
+    "group": "attack",
+    "frame": 2,
+    "size": [
+      127,
+      159
+    ],
+    "source_box": [
+      132,
+      278,
+      262,
+      442
+    ]
+  },
+  {
+    "file": "vigia_attack_03.png",
+    "group": "attack",
+    "frame": 3,
+    "size": [
+      141,
+      155
+    ],
+    "source_box": [
+      260,
+      283,
+      404,
+      442
+    ]
+  },
+  {
+    "file": "vigia_attack_04.png",
+    "group": "attack",
+    "frame": 4,
+    "size": [
+      125,
+      153
+    ],
+    "source_box": [
+      392,
+      285,
+      520,
+      444
+    ]
+  },
+  {
+    "file": "vigia_hit_01.png",
+    "group": "hit",
+    "frame": 1,
+    "size": [
+      79,
+      179
+    ],
+    "source_box": [
+      535,
+      269,
+      619,
+      454
+    ]
+  },
+  {
+    "file": "vigia_hit_02.png",
+    "group": "hit",
+    "frame": 2,
+    "size": [
+      117,
+      175
+    ],
+    "source_box": [
+      666,
+      271,
+      788,
+      451
+    ]
+  },
+  {
+    "file": "vigia_hit_03.png",
+    "group": "hit",
+    "frame": 3,
+    "size": [
+      112,
+      168
+    ],
+    "source_box": [
+      792,
+      276,
+      907,
+      450
+    ]
+  },
+  {
+    "file": "vigia_hit_04.png",
+    "group": "hit",
+    "frame": 4,
+    "size": [
+      113,
+      172
+    ],
+    "source_box": [
+      921,
+      274,
+      1039,
+      450
+    ]
+  },
+  {
+    "file": "vigia_hurt_01.png",
+    "group": "hurt",
+    "frame": 1,
+    "size": [
+      112,
+      170
+    ],
+    "source_box": [
+      1083,
+      279,
+      1201,
+      454
+    ]
+  },
+  {
+    "file": "vigia_hurt_02.png",
+    "group": "hurt",
+    "frame": 2,
+    "size": [
+      111,
+      161
+    ],
+    "source_box": [
+      1207,
+      284,
+      1323,
+      451
+    ]
+  },
+  {
+    "file": "vigia_hurt_03.png",
+    "group": "hurt",
+    "frame": 3,
+    "size": [
+      118,
+      169
+    ],
+    "source_box": [
+      1335,
+      277,
+      1458,
+      452
+    ]
+  },
+  {
+    "file": "vigia_hurt_04.png",
+    "group": "hurt",
+    "frame": 4,
+    "size": [
+      109,
+      176
+    ],
+    "source_box": [
+      1475,
+      277,
+      1587,
+      455
+    ]
+  },
+  {
+    "file": "vigia_happy_01.png",
+    "group": "happy",
+    "frame": 1,
+    "size": [
+      123,
+      189
+    ],
+    "source_box": [
+      20,
+      479,
+      149,
+      671
+    ]
+  },
+  {
+    "file": "vigia_happy_02.png",
+    "group": "happy",
+    "frame": 2,
+    "size": [
+      125,
+      185
+    ],
+    "source_box": [
+      149,
+      480,
+      277,
+      670
+    ]
+  },
+  {
+    "file": "vigia_happy_03.png",
+    "group": "happy",
+    "frame": 3,
+    "size": [
+      127,
+      188
+    ],
+    "source_box": [
+      280,
+      480,
+      407,
+      670
+    ]
+  },
+  {
+    "file": "vigia_happy_04.png",
+    "group": "happy",
+    "frame": 4,
+    "size": [
+      121,
+      185
+    ],
+    "source_box": [
+      403,
+      480,
+      527,
+      670
+    ]
+  },
+  {
+    "file": "vigia_affection_01.png",
+    "group": "affection",
+    "frame": 1,
+    "size": [
+      87,
+      176
+    ],
+    "source_box": [
+      578,
+      489,
+      668,
+      671
+    ]
+  },
+  {
+    "file": "vigia_affection_02.png",
+    "group": "affection",
+    "frame": 2,
+    "size": [
+      101,
+      179
+    ],
+    "source_box": [
+      691,
+      486,
+      798,
+      671
+    ]
+  },
+  {
+    "file": "vigia_affection_03.png",
+    "group": "affection",
+    "frame": 3,
+    "size": [
+      113,
+      182
+    ],
+    "source_box": [
+      803,
+      484,
+      921,
+      670
+    ]
+  },
+  {
+    "file": "vigia_affection_04.png",
+    "group": "affection",
+    "frame": 4,
+    "size": [
+      114,
+      184
+    ],
+    "source_box": [
+      923,
+      481,
+      1043,
+      671
+    ]
+  },
+  {
+    "file": "vigia_sleep_01.png",
+    "group": "sleep",
+    "frame": 1,
+    "size": [
+      103,
+      104
+    ],
+    "source_box": [
+      1086,
+      559,
+      1192,
+      668
+    ]
+  },
+  {
+    "file": "vigia_sleep_02.png",
+    "group": "sleep",
+    "frame": 2,
+    "size": [
+      105,
+      106
+    ],
+    "source_box": [
+      1185,
+      557,
+      1290,
+      667
+    ]
+  },
+  {
+    "file": "vigia_sleep_03.png",
+    "group": "sleep",
+    "frame": 3,
+    "size": [
+      106,
+      106
+    ],
+    "source_box": [
+      1283,
+      557,
+      1389,
+      667
+    ]
+  },
+  {
+    "file": "vigia_sleep_04.png",
+    "group": "sleep",
+    "frame": 4,
+    "size": [
+      106,
+      107
+    ],
+    "source_box": [
+      1383,
+      554,
+      1489,
+      667
+    ]
+  },
+  {
+    "file": "vigia_sleep_05.png",
+    "group": "sleep",
+    "frame": 5,
+    "size": [
+      105,
+      108
+    ],
+    "source_box": [
+      1483,
+      554,
+      1591,
+      667
+    ]
+  },
+  {
+    "file": "vigia_wake_01.png",
+    "group": "wake",
+    "frame": 1,
+    "size": [
+      104,
+      179
+    ],
+    "source_box": [
+      31,
+      713,
+      139,
+      897
+    ]
+  },
+  {
+    "file": "vigia_wake_02.png",
+    "group": "wake",
+    "frame": 2,
+    "size": [
+      104,
+      184
+    ],
+    "source_box": [
+      156,
+      707,
+      266,
+      896
+    ]
+  },
+  {
+    "file": "vigia_wake_03.png",
+    "group": "wake",
+    "frame": 3,
+    "size": [
+      105,
+      184
+    ],
+    "source_box": [
+      283,
+      707,
+      393,
+      896
+    ]
+  },
+  {
+    "file": "vigia_wake_04.png",
+    "group": "wake",
+    "frame": 4,
+    "size": [
+      115,
+      184
+    ],
+    "source_box": [
+      404,
+      706,
+      524,
+      895
+    ]
+  },
+  {
+    "file": "vigia_victory_01.png",
+    "group": "victory",
+    "frame": 1,
+    "size": [
+      103,
+      181
+    ],
+    "source_box": [
+      574,
+      708,
+      683,
+      895
+    ]
+  },
+  {
+    "file": "vigia_victory_02.png",
+    "group": "victory",
+    "frame": 2,
+    "size": [
+      109,
+      180
+    ],
+    "source_box": [
+      687,
+      708,
+      801,
+      894
+    ]
+  },
+  {
+    "file": "vigia_victory_03.png",
+    "group": "victory",
+    "frame": 3,
+    "size": [
+      115,
+      188
+    ],
+    "source_box": [
+      804,
+      703,
+      922,
+      894
+    ]
+  },
+  {
+    "file": "vigia_victory_04.png",
+    "group": "victory",
+    "frame": 4,
+    "size": [
+      117,
+      188
+    ],
+    "source_box": [
+      926,
+      703,
+      1043,
+      894
+    ]
+  },
+  {
+    "file": "vigia_defeat_01.png",
+    "group": "defeat",
+    "frame": 1,
+    "size": [
+      78,
+      175
+    ],
+    "source_box": [
+      1090,
+      716,
+      1174,
+      896
+    ]
+  },
+  {
+    "file": "vigia_defeat_02.png",
+    "group": "defeat",
+    "frame": 2,
+    "size": [
+      105,
+      123
+    ],
+    "source_box": [
+      1179,
+      760,
+      1287,
+      887
+    ]
+  },
+  {
+    "file": "vigia_defeat_03.png",
+    "group": "defeat",
+    "frame": 3,
+    "size": [
+      101,
+      119
+    ],
+    "source_box": [
+      1284,
+      771,
+      1385,
+      890
+    ]
+  },
+  {
+    "file": "vigia_defeat_04.png",
+    "group": "defeat",
+    "frame": 4,
+    "size": [
+      102,
+      110
+    ],
+    "source_box": [
+      1395,
+      780,
+      1497,
+      890
+    ]
+  },
+  {
+    "file": "vigia_defeat_05.png",
+    "group": "defeat",
+    "frame": 5,
+    "size": [
+      83,
+      52
+    ],
+    "source_box": [
+      1508,
+      838,
+      1591,
+      890
+    ]
+  }
+]

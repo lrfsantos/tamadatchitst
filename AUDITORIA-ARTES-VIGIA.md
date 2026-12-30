@@ -1,0 +1,54 @@
+# Vigia do Santuário — poses recortadas
+
+50 poses, fundo transparente, altura máxima 256px. Arquivos `.png.b64.txt`: decodificar base64 para obter o PNG.
+
+- `vigia_affection_01.png` — 38458 bytes — SHA-256 `50ac7ea52f2ea6f2b4384312d4885e008e6a0aac0b55e74af7eefbcbf43347d2`
+- `vigia_affection_02.png` — 42755 bytes — SHA-256 `5dfb4ce93b084d06ce39abe770356f738348e248e05c229a21f713b6f09bafa2`
+- `vigia_affection_03.png` — 46858 bytes — SHA-256 `dfec50ec8b7cc6d427b03146ec76fa22cc1c80ddb5b9852b85d68bf5f7d0dff8`
+- `vigia_affection_04.png` — 47614 bytes — SHA-256 `cd2a4c894399b8118c3df3a94d7cae0ec5d8fbb2b2b02617b9a0e8e23ce21d48`
+- `vigia_attack_01.png` — 49622 bytes — SHA-256 `6f469034fb3fef1669124740589c81c6525749c88b384d854cbd1bbb19258e9d`
+- `vigia_attack_02.png` — 52876 bytes — SHA-256 `65ce65fc8824afbeb8498a9c864ccd2c8dac654e74260544e2b3b5348118a119`
+- `vigia_attack_03.png` — 52304 bytes — SHA-256 `fb4a76e67e01daa9ac43c5355685370c82ab7a9a8e2a1da6d9fcdd917db27c0e`
+- `vigia_attack_04.png` — 45733 bytes — SHA-256 `7572026a43944f89d12b2eacb676f63d0f230b491a96b08a5ebae3be35ab8897`
+- `vigia_defeat_01.png` — 35808 bytes — SHA-256 `a5b6bd22778bf2239963ef16d253bf21af8e4caa846560cbda727d91c253f515`
+- `vigia_defeat_02.png` — 31488 bytes — SHA-256 `8c626afb3385e1359b14e0846033ff23b8c873e8c0dfebb75e616cbeea2a0d45`
+- `vigia_defeat_03.png` — 32206 bytes — SHA-256 `2ff4b8b95e9fcf71cbbe147a83a1da389854af865b55e61c36ac1859b397b975`
+- `vigia_defeat_04.png` — 26489 bytes — SHA-256 `f1da4fac7ed56b14c0440ba171183a07f4e8d12982760d520c70ec64e9c97f2c`
+- `vigia_defeat_05.png` — 10808 bytes — SHA-256 `e52d86547b380954b02a739f04a9df29079a3969569057a74aca64452d9eaf04`
+- `vigia_happy_01.png` — 52405 bytes — SHA-256 `fd2568aed533e49a8a2b2a5b1355c6061a6449dbc067d508f865e598f5af66eb`
+- `vigia_happy_02.png` — 51532 bytes — SHA-256 `aabaa79870cb50912c46e0a42a5d35a0b8c768ad55feeae82e2b1f883a8c3572`
+- `vigia_happy_03.png` — 58539 bytes — SHA-256 `18c99e517d32e200dd3ce1e1e85539a110cbad5830ed61fba8030e950aab1a3c`
+- `vigia_happy_04.png` — 50413 bytes — SHA-256 `9711f988c8c4f7119ee4b1f361ca6f3beab7a1733949ce4ed5328990bca49e2b`
+- `vigia_hit_01.png` — 35656 bytes — SHA-256 `67cd5cc5bfe3f0f0f6d13b971fc5fe29f9b670a41209d42ff646603b0cbcaf41`
+- `vigia_hit_02.png` — 46620 bytes — SHA-256 `82e5635e77df20eaa5d75e4260c50745505ee2087a0937a35d26e34b8eaa091e`
+- `vigia_hit_03.png` — 45234 bytes — SHA-256 `e27d5617128a9f18f46834da9e21195779d4b5809d391d128a9fd9efa4ac254b`
+- `vigia_hit_04.png` — 47211 bytes — SHA-256 `a32a7a35d517d4cdbef361599adf361ca844c25876fc3248c2775754af088c9d`
+- `vigia_hurt_01.png` — 45926 bytes — SHA-256 `2a583de973bd42d17900d05c69f5ea509eefab5f75c7f98183d6b02c3e03dfba`
+- `vigia_hurt_02.png` — 43807 bytes — SHA-256 `34515085f47a6274007362c73a248fa7ab80a9ab39f07f746312dd8596ba3119`
+- `vigia_hurt_03.png` — 47091 bytes — SHA-256 `f8ac35d7552b8c4011547512bb49bfeeecbd9e39e2a06e648685a2a0b19718f3`
+- `vigia_hurt_04.png` — 45366 bytes — SHA-256 `f50226f85ae9061cc164a9b3fd53b936e6b2f48a45b459130136b361ec22e06b`
+- `vigia_idle_01.png` — 48633 bytes — SHA-256 `a29a165d1066a17526d458df8b38c1bda70dc3473794976ebd909957b2fb7ab2`
+- `vigia_idle_02.png` — 47178 bytes — SHA-256 `98161652144c79987ec6eb13a5484cafaed9db68aabbbdb8e6c1197b78643016`
+- `vigia_idle_03.png` — 46430 bytes — SHA-256 `fe32ad9b1452858ed6de53cad2ccaa7653104d302ae892fd8190625a6e6f3686`
+- `vigia_idle_04.png` — 47014 bytes — SHA-256 `05ef49e009f8fe04bc7057ff959d7b8faf03994fa7147df4cf1f1dbc8d3c1129`
+- `vigia_run_01.png` — 54471 bytes — SHA-256 `5ddc2d4d5d00693f6fbd97661b9f36aefecbd39f17e86a24ac5527defaff2066`
+- `vigia_run_02.png` — 49685 bytes — SHA-256 `6008b1e75892f99979bc10b4a4be0248480d5a88d956bfb9493cdea97b0c40c8`
+- `vigia_run_03.png` — 47357 bytes — SHA-256 `028f8415bdaff304a9c9955924cef6349f5a49f080631ea76a58049ad6bdc2f3`
+- `vigia_run_04.png` — 45204 bytes — SHA-256 `fc6cc18ed7f88ef0c372bcb2133b962fbd636c4ecc182355325272f5820a5c10`
+- `vigia_sleep_01.png` — 26033 bytes — SHA-256 `ecea6d1f06051ef934d427523dc608383203f7152566cf39e65c05c05c48e5a5`
+- `vigia_sleep_02.png` — 26557 bytes — SHA-256 `6fb8163b19ccd134afa7071f7d517b1cdf6252aad380e03d610949e28e8c10f3`
+- `vigia_sleep_03.png` — 26754 bytes — SHA-256 `2afa44d8d90fb81c7f316e36a57a56ed593f6bc50a4a868f53b86cd250315688`
+- `vigia_sleep_04.png` — 26869 bytes — SHA-256 `a97990475f71ac02e010f59ce9161f006b51a0c217a1c4062f343e88180fb24e`
+- `vigia_sleep_05.png` — 26847 bytes — SHA-256 `8acdccec651612d97d52c7f1429a369bd096e7e563ced9176052d7259282d01a`
+- `vigia_victory_01.png` — 44985 bytes — SHA-256 `0afde741b81edf8e86d0d87ac205fcf3761c1a3bdfeaa038e12f29763b418354`
+- `vigia_victory_02.png` — 47818 bytes — SHA-256 `62ed9ce140f347f66cab543c8dfc9f6aaa5a87a569948a59da65e4e542f0eb5c`
+- `vigia_victory_03.png` — 53646 bytes — SHA-256 `ad4405dce91cd70ddc46676afd88201a8a6aa1f39297e73de4ccbb239db15540`
+- `vigia_victory_04.png` — 52767 bytes — SHA-256 `9460eed262f9ef407760b7f8851f408252e9710e5a2e86926ce6007cef316bad`
+- `vigia_wake_01.png` — 44670 bytes — SHA-256 `8a0b07211f2b0b7e095ffa0a1502b8c6c62f55c69f06db43a13a85997d367dd3`
+- `vigia_wake_02.png` — 45504 bytes — SHA-256 `d9f86baa9e2eace4337aa7a243376034a39ea1d48628f91059ebc98e09c682a0`
+- `vigia_wake_03.png` — 45398 bytes — SHA-256 `be82c313b961a73277f2f3b2ade7c67e1a3fef53e038bfb3c5bde7146132f77e`
+- `vigia_wake_04.png` — 47679 bytes — SHA-256 `46da823f7d22f67ce082fdc1c62cf932a8d932d005947bfb05545be8d3e06517`
+- `vigia_walk_01.png` — 41760 bytes — SHA-256 `8eaf0bdded785797d6976faba2293b4b516cdbe3775734bccc43838255239bbf`
+- `vigia_walk_02.png` — 41414 bytes — SHA-256 `f05462d38949289368bf3789473273e8e4576649ca31c4531d1ea4522bdb8d6b`
+- `vigia_walk_03.png` — 41795 bytes — SHA-256 `df86c3349494604ff6bfad1f64de1804fa68cec8274e85a93757d0daa247ae93`
+- `vigia_walk_04.png` — 44682 bytes — SHA-256 `9c41c8e2e1da1cebfebda7761f6d614de7be5e52bad369119c5a343e3a19e277`
