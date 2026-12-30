@@ -1,8 +1,8 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=39";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=39";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=39";
-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=39";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=40";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=40";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=40";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion } from "./expedition.js?v=40";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -11,7 +11,7 @@ import {
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
-} from "./rules.js?v=39";
+} from "./rules.js?v=40";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -37,6 +37,12 @@ function activeBattleFx(side) {
 let pose = null, poseUntil = 0;
 let particles = [];
 let dungeon = null, player = null, enemyArts = [], inBattle = false, battle = null, expedition = null;
+// Navegação v40: confirmação explícita de portal/escada + anti-redisparo.
+// floorConfirm: pergunta aberta (bloqueia movimento). arrivalDisarm:
+// tile de chegada desarmado até o jogador sair dele. cancelSuppress:
+// após "Não", o mesmo tile não reabre a pergunta até sair da posição.
+let floorConfirm = null, floorTransitionBusy = false;
+let arrivalDisarm = null, cancelSuppress = null;
 let lastTick = 0;
 
 /* Logs espelhados entre abas: as últimas linhas vivem no save (S.logs),
@@ -183,7 +189,8 @@ function setDeletedState(tombstone, raw) {
   lastKnownRaw = raw ?? (tombstone ? JSON.stringify(tombstone) : null);
 }
 function rebuildAdopted() {
-  hideEncounterTransition(); hideEvolution();
+  hideEncounterTransition(); hideEvolution(); closeFloorConfirm();
+  armArrivalDisarm();
   if (!S) { $("#battle-modal").classList.add("hidden"); showStarter(); return; }
   showGame(false);
   renderLogs();
@@ -1043,6 +1050,7 @@ function enterDungeon() {
   } });
 }
 function leaveDungeon(msg) {
+  closeFloorConfirm(); stopHold();
   // Sem escrita: o andar já está serializado no último commit.
   dungeon = null; player = null;
   updateDungeonButton();
@@ -1052,10 +1060,104 @@ function leaveDungeon(msg) {
 /* Movimento + pressão/proteção + evento especial + criação do encontro
    na MESMA transação: não existe passo gravado sem o pendente
    correspondente, e a batalha só abre depois do commit confirmado. */
-function move(dx, dy) {
+
+/* --- Portal/escada com confirmação (v40) ---
+   Pisar no tile NÃO troca de andar: o passo em direção ao tile abre a
+   pergunta antes de qualquer movimento/gravação. "Sim" executa o passo
+   real (mesma transação de sempre, com saveFloorState/retry da v39).
+   "Não" não move nem grava, e suprime a pergunta para aquele tile até
+   o jogador sair da posição. Ao chegar no andar destino sobre o tile
+   oposto, ele nasce desarmado: só rearma depois de sair dele. Segurar
+   a seta é interrompido ao abrir a pergunta (stopHold), então o dedo
+   pressionado não atravessa nem continua andando no andar novo. */
+function transitionKindAt(nx, ny) {
+  if (!dungeon) return null;
+  if (expedition && expedition.currentFloor > 1 && nx === dungeon.start.x && ny === dungeon.start.y)
+    return { kind: "up", toFloor: expedition.currentFloor - 1 };
+  if (nx === dungeon.exit.x && ny === dungeon.exit.y) {
+    if (expedition && expedition.currentFloor < 3)
+      return { kind: "down", toFloor: expedition.currentFloor + 1 };
+    if (!expedition) return { kind: "down", toFloor: (S?.floor || 1) + 1 };
+    // andar 3: o exit é o centro do Guardião, não é portal
+  }
+  return null;
+}
+function armArrivalDisarm() {
+  // Se já está sobre um tile de transição (chegada/reload/adoção),
+  // ele fica desarmado até o jogador sair dele.
+  if (dungeon && player && transitionKindAt(player.x, player.y))
+    arrivalDisarm = { floor: expedition?.currentFloor ?? S?.floor ?? 1, x: player.x, y: player.y };
+}
+function openFloorConfirm(dx, dy, nx, ny, info) {
+  if (floorConfirm || floorTransitionBusy) return;
+  floorConfirm = { dx, dy, tx: nx, ty: ny, ...info,
+    fromFloor: expedition?.currentFloor ?? S?.floor ?? 1 };
+  stopHold();
+  const el = $("#floor-confirm"), txt = $("#floor-confirm-text");
+  if (txt) txt.textContent = info.kind === "up"
+    ? `Deseja subir para o andar anterior (andar ${info.toFloor})?`
+    : `Deseja descer para o próximo andar (andar ${info.toFloor})?`;
+  if (el) el.classList.remove("hidden");
+  $("#floor-confirm-yes")?.focus?.();
+}
+function closeFloorConfirm() {
+  floorConfirm = null;
+  $("#floor-confirm")?.classList.add("hidden");
+}
+function answerFloorConfirm(yes) {
+  const c = floorConfirm;
+  if (!c || floorTransitionBusy) return;
+  closeFloorConfirm();
+  // confirmação obsoleta (outra aba moveu/trocou de andar): não executa
+  const curFloor = expedition?.currentFloor ?? S?.floor ?? 1;
+  if (!player || curFloor !== c.fromFloor ||
+      Math.abs(player.x - c.tx) + Math.abs(player.y - c.ty) !== 1) { render(); return; }
+  if (!yes) {
+    // Não moveu nem gravou; não reabre para o mesmo tile desta posição.
+    cancelSuppress = { x: player?.x, y: player?.y, tx: c.tx, ty: c.ty,
+      floor: c.fromFloor };
+    render();
+    return;
+  }
+  floorTransitionBusy = true;
+  const done = () => { floorTransitionBusy = false; armArrivalDisarm(); };
+  try {
+    const p = move(c.dx, c.dy, { confirmedTransition: true });
+    if (p?.finally) p.finally(done); else done();
+  } catch { done(); }
+}
+function move(dx, dy, opts = {}) {
   facing = dx > 0 ? "frente34" : dx < 0 ? "frente34-esq" : dy > 0 ? "frente" : "costas";
+  if (floorConfirm) { stopHold(); return; } // pergunta aberta: movimento bloqueado
+  // Transição já confirmada aguardando a transação: nenhum movimento
+  // externo entra (tecla/toque repetidos inclusos); só a chamada interna
+  // confirmada executa. O bloqueio cai no finally de answerFloorConfirm,
+  // inclusive em falha de persistência (retry segue pelo fluxo existente).
+  if (floorTransitionBusy && !opts.confirmedTransition) { stopHold(); return; }
   if (persistBlocked) { retryPersistBlocked(); return; }
   if (!dungeon || inBattle || !S) return;
+  if (!opts.confirmedTransition && player && !S.encounter?.pending && !S.battleRun) {
+    const nx = player.x + dx, ny = player.y + dy;
+    // sair do tile de chegada rearma a passagem; sair da posição do
+    // "Não" limpa a supressão (voltar a tentar pergunta de novo)
+    if (arrivalDisarm && (nx !== arrivalDisarm.x || ny !== arrivalDisarm.y) &&
+        player.x === arrivalDisarm.x && player.y === arrivalDisarm.y)
+      arrivalDisarm = null;
+    if (cancelSuppress && (player.x !== cancelSuppress.x || player.y !== cancelSuppress.y))
+      cancelSuppress = null;
+    const info = isWalkable(dungeon, nx, ny) ? transitionKindAt(nx, ny) : null;
+    if (info) {
+      const curFloor = expedition?.currentFloor ?? S.floor ?? 1;
+      const disarmed = arrivalDisarm && arrivalDisarm.floor === curFloor &&
+        arrivalDisarm.x === nx && arrivalDisarm.y === ny;
+      const suppressed = cancelSuppress && cancelSuppress.floor === curFloor &&
+        cancelSuppress.tx === nx && cancelSuppress.ty === ny &&
+        cancelSuppress.x === player.x && cancelSuppress.y === player.y;
+      if (disarmed || suppressed) { stopHold(); return; }
+      openFloorConfirm(dx, dy, nx, ny, info);
+      return; // sem movimento, sem gravação, sem troca de andar
+    }
+  }
   if (isSleeping(S)) {
     if (Date.now() - lastSleepNudge > 2500) blockedBySleep();
     return;
@@ -1180,6 +1282,7 @@ function move(dx, dy) {
       render();
       return;
     }
+    if (result.value?.advanced) armArrivalDisarm();
     if (result.value?.recover) { recoverPendingEncounter(); return; }
     if (result.value?.portal) { enterDungeon(); return; }
     if (result.value?.encounter) {
@@ -1289,6 +1392,7 @@ function retryPersistBlocked() {
     }, { after: result => {
       if (result.ok && result.value?.ready) {
         persistBlocked = null;
+        if (o.floorChange) armArrivalDisarm();
         if (result.value.pending) {
           if (verifyPersistedEncounter(result.stored, result.value.pending))
             startPendingBattle(result.value.pending);
@@ -2105,7 +2209,7 @@ document.querySelectorAll("[data-dir]").forEach(b => {
     move(d[0], d[1]);
     holdDelay = setTimeout(() => {
       holdTimer = setInterval(() => {
-        if (!dungeon || inBattle || persistBlocked || S?.encounter?.pending || S?.battleRun) { stopHold(); return; }
+        if (!dungeon || inBattle || persistBlocked || floorConfirm || floorTransitionBusy || S?.encounter?.pending || S?.battleRun) { stopHold(); return; }
         move(d[0], d[1]);
       }, 175);
     }, 300);
@@ -2118,7 +2222,15 @@ document.querySelectorAll("[data-dir]").forEach(b => {
 });
 window.addEventListener("blur", stopHold);
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopHold(); });
+$("#floor-confirm-yes")?.addEventListener("click", () => answerFloorConfirm(true));
+$("#floor-confirm-no")?.addEventListener("click", () => answerFloorConfirm(false));
 document.addEventListener("keydown", e => {
+  if (floorConfirm) {
+    if (e.key === "Enter") { e.preventDefault(); answerFloorConfirm(true); }
+    else if (e.key === "Escape") { e.preventDefault(); answerFloorConfirm(false); }
+    else if (e.key.startsWith("Arrow")) e.preventDefault();
+    return;
+  }
   if (!dungeon || $("#tab-dungeon").classList.contains("hidden")) return;
   const map = { ArrowUp: [0,-1], w: [0,-1], ArrowDown: [0,1], s: [0,1],
                 ArrowLeft: [-1,0], a: [-1,0], ArrowRight: [1,0], d: [1,0] };
@@ -2177,7 +2289,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=39", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=40", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

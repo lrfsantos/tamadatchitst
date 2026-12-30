@@ -1,6 +1,6 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=39";
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=39";
+import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=40";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=40";
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 

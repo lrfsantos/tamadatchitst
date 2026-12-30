@@ -318,7 +318,8 @@ assert.equal(s.chestsOpened, 1, "3: baú não reabre"); assert.equal(s.coins, co
 console.log("3 baú prioridade/uma vez OK");
 
 seed({ exit: { x: 6, y: 5 }, encounter: { pressure: 10, protection: 0, pending: null, lastResolvedId: null } });
-setRng([], 0); await boot(); dirBtns.right.click();
+setRng([], 0); await boot(); dirBtns.right.click(); // v40: abre confirmação
+els.get("#floor-confirm-yes").click(); // Sim: transição pelo fluxo real
 s = readSave();
 assert.equal(s.battleRun, null, "3: portal não sorteia encontro");
 assert.equal(s.floor, 1, "3: portal legado inicia expedição finita no andar 1"); assert.equal(s.dungeonRun.schemaVersion, 2, "3: expedição schema 2"); assert.equal(s.coins, 120, "3: bônus do portal uma vez");
