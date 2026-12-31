@@ -131,7 +131,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".fase1a-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "tamer.js", "baus.js", "boss.js", "registry.js", "economy.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "tamer.js", "baus.js", "joystick.js", "sprites-joystick.js", "boss.js", "registry.js", "economy.js", "app.js"]) {
   const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   writeFileSync(join(tmp, f), src);
 }
@@ -198,14 +198,14 @@ function makeEl() {
     click() { for (const fn of this._listeners.click || []) fn(); if (this.onclick) this.onclick(); },
   };
 }
-let els, battleBtns, dirBtns;
+let els, battleBtns, dirBtns; const docListeners = {};
 function installDom() {
-  els = new Map(); battleBtns = {}; dirBtns = {};
+  els = new Map(); battleBtns = {}; dirBtns = {}; for (const k in docListeners) delete docListeners[k];
   for (const a of ["attack", "skill", "potion", "flee"]) {
     const b = makeEl(); b.dataset.battle = a; battleBtns[a] = b;
   }
   for (const d of ["up", "down", "left", "right"]) {
-    const b = makeEl(); b.dataset.dir = d; dirBtns[d] = b;
+    const b = makeEl(); b.dataset.dir = d; dirBtns[d] = b; b.click = () => { const k = {up:"ArrowUp",down:"ArrowDown",left:"ArrowLeft",right:"ArrowRight"}[d]; for (const fn of (docListeners.keydown || [])) fn({ key: k, preventDefault() {} }); }; 
   }
   globalThis.document = {
     hidden: false,
@@ -216,7 +216,7 @@ function installDom() {
       return [];
     },
     createElement() { return makeEl(); },
-    addEventListener() {},
+    addEventListener(ev, fn) { (docListeners[ev] ||= []).push(fn); },
   };
 }
 

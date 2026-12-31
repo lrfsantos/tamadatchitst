@@ -447,3 +447,7 @@ h2 .ico-img.lg,h3 .ico-img.lg{vertical-align:-.45rem}
 /* V49.1 minimapa compacto/expansível */
 .minimap-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:.4rem;margin-top:.4rem}
 #minimap-canvas{max-width:100%;height:auto;background:#0d0a24;border:1px solid #ffffff2a;border-radius:10px;image-rendering:pixelated}
+
+.joystick{position:relative;width:min(168px,44vw);aspect-ratio:1;margin:.6rem auto .4rem;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.joystick .joy-base{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}
+.joystick .joy-knob{position:absolute;left:50%;top:50%;width:46%;aspect-ratio:1;transform:translate(-50%,-50%);image-rendering:pixelated;pointer-events:none}

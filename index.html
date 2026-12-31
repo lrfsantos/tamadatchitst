@@ -88,15 +88,13 @@
         <div id="dungeon-hud" class="dungeon-hud hidden"></div>
         <div id="dungeon-transition" class="dungeon-transition" aria-hidden="true"></div>
       </div>
-      <p class="hint controls-hint">Mover: setas abaixo, ou <kbd>W A S D</kbd> no teclado. Encoste numa sombra para batalhar, num baú para abrir e no portal para descer.</p>
+      <p class="hint controls-hint">Mover: joystick abaixo, ou <kbd>W A S D</kbd> no teclado. Encoste numa sombra para batalhar, num baú para abrir e no portal para descer.</p>
       <div class="dungeon-btns" id="dungeon-btns">
         <button id="enter-dungeon" class="btn primary dungeon-enter">Entrar num andar novo</button>
       </div>
-      <div id="dungeon-dpad" class="dpad hidden" aria-label="Controles de movimento">
-        <span></span><button data-dir="up" aria-label="Mover para cima"><span data-icon="dpad_up" data-icon-cls="dpad-img"></span></button><span></span>
-        <button data-dir="left" aria-label="Mover para a esquerda"><span data-icon="dpad_left" data-icon-cls="dpad-img"></span></button>
-        <button data-dir="down" aria-label="Mover para baixo"><span data-icon="dpad_down" data-icon-cls="dpad-img"></span></button>
-        <button data-dir="right" aria-label="Mover para a direita"><span data-icon="dpad_right" data-icon-cls="dpad-img"></span></button>
+      <div id="dungeon-joystick" class="joystick hidden" role="application" aria-label="Joystick de movimento: arraste para andar, arraste mais para correr">
+        <img id="joy-base" class="joy-base" alt="" aria-hidden="true" draggable="false">
+        <img id="joy-knob" class="joy-knob" alt="" aria-hidden="true" draggable="false">
       </div>
     </div>
 

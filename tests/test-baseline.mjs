@@ -324,13 +324,13 @@ console.log("test-baseline OK — correções A, B e C");
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   assert.match(html, /id="dungeon-empty"/, "instrução de estado vazio existe");
   assert.match(html, /id="dungeon-wrap" class="dungeon-wrap hidden"/, "canvas começa escondido sem andar");
-  assert.match(html, /id="dungeon-dpad" class="dpad hidden"/, "dpad começa escondido sem andar");
+  assert.match(html, /id="dungeon-joystick" class="joystick hidden"/, "joystick começa escondido sem andar");
   assert.match(app, /\$\("#dungeon-empty"\)\.classList\.toggle\("hidden", !!dungeon\)/,
     "instrução some quando há andar");
   assert.match(app, /\$\("#dungeon-wrap"\)\.classList\.toggle\("hidden", !dungeon\)/,
     "mapa só aparece com andar ativo");
-  assert.match(app, /\$\("#dungeon-dpad"\)\.classList\.toggle\("hidden", !dungeon\)/,
-    "dpad só aparece com andar ativo");
+  assert.match(app, /\$\("#dungeon-joystick"\)\.classList\.toggle\("hidden", !dungeon\)/,
+    "joystick só aparece com andar ativo");
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   assert.match(html, /class="dungeon-gate-art" data-icon="arena"/, "hall usa a arte da masmorra");
   assert.ok(html.indexOf('id="dungeon-empty"') < html.indexOf('id="enter-dungeon"'),
@@ -372,9 +372,9 @@ console.log("test-baseline OK — correções A, B e C");
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   const dun = readFileSync(new URL("../js/dungeon.js", import.meta.url), "utf8");
   const art = readFileSync(new URL("../js/art.js", import.meta.url), "utf8");
-  assert.match(app, /addEventListener\("pointerdown"/, "segurar seta comeca no pointerdown");
-  assert.match(app, /setInterval\(\(\) => \{[\s\S]*?move\(d\[0\], d\[1\]\)/, "segurar repete o passo");
-  assert.match(app, /pointerup.*pointerleave.*pointercancel|for \(const ev of \["pointerup"/, "soltar para");
+  assert.match(app, /dungeon-joystick/, "joystick substitui as setas");
+  assert.match(app, /StepAccumulator/, "joystick repete o passo por acumulador");
+  assert.match(app, /pointercancel/, "soltar/cancelar para");
   assert.match(app, /claimChest\(chest\)/, "abertura do bau marca animacao (claim unico)");
   assert.doesNotMatch(dun, /pose_bau|ang_bau/, "bau de item nao usa sprite do bau monstro");
   assert.match(dun, /openP/, "animacao de abertura do bau");

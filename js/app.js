@@ -22,6 +22,8 @@ import {
   vigiaBattleAnim, vigiaIdleAnim, lineageFormForStage, lineageAnim, STONE_SPRITE_KEY, HATCH_FRAMES, HATCH_ANIMATIONS,
 } from "./vigia.js?v=491";
 import { normalizeTamerChoice, createTamerAnimator, tamerBobPx, tamerTargetHeight } from "./tamer.js?v=491";
+import { joystickInput, StepAccumulator } from "./joystick.js?v=491";
+import { JOYSTICK_SPRITES } from "./sprites-joystick.js?v=491";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -1146,7 +1148,7 @@ function updateDungeonButtonNow() {
   $("#dungeon-empty").classList.toggle("hidden", !!dungeon);
   $("#dungeon-log").classList.toggle("hidden", !dungeon);
   $("#dungeon-wrap").classList.toggle("hidden", !dungeon);
-  $("#dungeon-dpad").classList.toggle("hidden", !dungeon);
+  $("#dungeon-joystick").classList.toggle("hidden", !dungeon);
 }
 function gateMessage(reason) {
   toast(reason === "hp"
@@ -1207,7 +1209,7 @@ function enterDungeon() {
   } });
 }
 function leaveDungeon(msg) {
-  closeFloorConfirm(); stopHold();
+  closeFloorConfirm(); joyStop();
   // Sem escrita: o andar já está serializado no último commit.
   dungeon = null; player = null;
   updateDungeonButton();
@@ -1249,7 +1251,7 @@ function openFloorConfirm(dx, dy, nx, ny, info) {
   if (floorConfirm || floorTransitionBusy) return;
   floorConfirm = { dx, dy, tx: nx, ty: ny, ...info,
     fromFloor: expedition?.currentFloor ?? S?.floor ?? 1 };
-  stopHold();
+  joyStop();
   const el = $("#floor-confirm"), txt = $("#floor-confirm-text");
   if (txt) txt.textContent = info.kind === "up"
     ? `Deseja subir para o andar anterior (andar ${info.toFloor})?`
@@ -1285,15 +1287,16 @@ function answerFloorConfirm(yes) {
 }
 function move(dx, dy, opts = {}) {
   const nowMs = performance.now();
-  if (nowMs - lastMoveCallAt < 280) tamerRunUntil = nowMs + 450; // segurar = correr
+  if (opts.running !== undefined) { if (opts.running) tamerRunUntil = nowMs + 450; }
+  else if (nowMs - lastMoveCallAt < 280) tamerRunUntil = nowMs + 450; // teclado segurado
   lastMoveCallAt = nowMs;
   facing = dx > 0 ? "frente34" : dx < 0 ? "frente34-esq" : dy > 0 ? "frente" : "costas";
-  if (floorConfirm) { stopHold(); return; } // pergunta aberta: movimento bloqueado
+  if (floorConfirm) { joyStop(); return; } // pergunta aberta: movimento bloqueado
   // Transição já confirmada aguardando a transação: nenhum movimento
   // externo entra (tecla/toque repetidos inclusos); só a chamada interna
   // confirmada executa. O bloqueio cai no finally de answerFloorConfirm,
   // inclusive em falha de persistência (retry segue pelo fluxo existente).
-  if (floorTransitionBusy && !opts.confirmedTransition) { stopHold(); return; }
+  if (floorTransitionBusy && !opts.confirmedTransition) { joyStop(); return; }
   if (persistBlocked) { retryPersistBlocked(); return; }
   if (!dungeon || inBattle || !S) return;
   if (!opts.confirmedTransition && player && !S.encounter?.pending && !S.battleRun) {
@@ -1313,7 +1316,7 @@ function move(dx, dy, opts = {}) {
       const suppressed = cancelSuppress && cancelSuppress.floor === curFloor &&
         cancelSuppress.tx === nx && cancelSuppress.ty === ny &&
         cancelSuppress.x === player.x && cancelSuppress.y === player.y;
-      if (disarmed || suppressed) { stopHold(); return; }
+      if (disarmed || suppressed) { joyStop(); return; }
       openFloorConfirm(dx, dy, nx, ny, info);
       return; // sem movimento, sem gravação, sem troca de andar
     }
@@ -2559,36 +2562,74 @@ document.querySelectorAll("[data-dev]").forEach(b =>
     transact(`dev-${b.dataset.dev}`, () => { devTools[b.dataset.dev](); render(); });
   }));
 $("#enter-dungeon").addEventListener("click", () => enterDungeon());
-/* Controle moderno: segurar a seta anda sem parar (toque = 1 passo,
-   segurar = repete apos uma pausa curta). Soltar/sair/cancelar para;
-   batalha, portal ou bloqueio tambem param a repeticao. */
-let holdTimer = null, holdDelay = null;
-function stopHold() {
-  if (holdTimer) clearInterval(holdTimer);
-  if (holdDelay) clearTimeout(holdDelay);
-  holdTimer = holdDelay = null;
+/* Joystick virtual analógico (substitui as setas no mobile).
+   Fonte única: enquanto o joystick controla, teclado é ignorado. */
+let joyPointer = null, joyMode = "inativo", joyInput = null, joyRaf = null;
+const joySteps = new StepAccumulator();
+function joyBlocked() {
+  return !dungeon || inBattle || persistBlocked || floorConfirm ||
+    floorTransitionBusy || S?.encounter?.pending || S?.battleRun ||
+    $("#tab-dungeon").classList.contains("hidden");
 }
-document.querySelectorAll("[data-dir]").forEach(b => {
-  const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[b.dataset.dir];
-  b.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    stopHold();
-    move(d[0], d[1]);
-    holdDelay = setTimeout(() => {
-      holdTimer = setInterval(() => {
-        if (!dungeon || inBattle || persistBlocked || floorConfirm || floorTransitionBusy || S?.encounter?.pending || S?.battleRun) { stopHold(); return; }
-        move(d[0], d[1]);
-      }, 175);
-    }, 300);
+function joyRender() {
+  const el = $("#dungeon-joystick"); if (!el) return;
+  const pressed = joyPointer !== null;
+  $("#joy-base").src = JOYSTICK_SPRITES[pressed ? "base-pressed" : "base-normal"];
+  const knob = $("#joy-knob");
+  knob.src = JOYSTICK_SPRITES[pressed ? "knob-pressed" : "knob-normal"];
+  const x = pressed && joyInput ? joyInput.knobX : 0;
+  const y = pressed && joyInput ? joyInput.knobY : 0;
+  knob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+}
+function joyStop() {
+  joyPointer = null; joyMode = "inativo"; joyInput = null;
+  joySteps.reset();
+  if (joyRaf) cancelAnimationFrame(joyRaf);
+  joyRaf = null; joyRender();
+}
+function joyLoop(now) {
+  if (joyPointer === null) return;
+  if (joyBlocked()) { joyStop(); return; }
+  joySteps.update(now, joyInput, (dx, dy, running) => {
+    if (dx && dy && player && dungeon &&
+        (!isWalkable(dungeon, player.x + dx, player.y) ||
+         !isWalkable(dungeon, player.x, player.y + dy))) {
+      if (Math.abs(joyInput.dirX) >= Math.abs(joyInput.dirY)) dy = 0; else dx = 0;
+    }
+    move(dx, dy, { running });
   });
-  for (const ev of ["pointerup", "pointerleave", "pointercancel", "lostpointercapture"])
-    b.addEventListener(ev, stopHold);
-  b.addEventListener("contextmenu", e => e.preventDefault());
-  // Teclado (Enter/Espaco no botao focado) continua andando 1 passo.
-  b.addEventListener("click", e => { if (!e || e.detail === 0) move(d[0], d[1]); });
-});
-window.addEventListener("blur", stopHold);
-document.addEventListener("visibilitychange", () => { if (document.hidden) stopHold(); });
+  joyRaf = requestAnimationFrame(joyLoop);
+}
+function joyUpdate(e) {
+  const el = $("#dungeon-joystick"), r = el.getBoundingClientRect();
+  const radius = r.width / 2 - 14;
+  joyInput = joystickInput(joyMode === "corrida" ? "corrida" : "caminhada",
+    e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), radius);
+  joyMode = joyInput.mode; joyRender();
+}
+{
+  const el = $("#dungeon-joystick");
+  if (el) {
+    el.addEventListener("pointerdown", e => {
+      if (joyPointer !== null || joyBlocked()) return;
+      e.preventDefault();
+      joyPointer = e.pointerId;
+      el.setPointerCapture?.(e.pointerId);
+      joySteps.reset(); joyUpdate(e);
+      joyRaf = requestAnimationFrame(joyLoop);
+    });
+    el.addEventListener("pointermove", e => {
+      if (e.pointerId !== joyPointer) return;
+      e.preventDefault(); joyUpdate(e);
+    });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
+      el.addEventListener(ev, e => { if (e.pointerId === joyPointer) joyStop(); });
+    el.addEventListener("contextmenu", e => e.preventDefault());
+    joyRender();
+  }
+}
+window.addEventListener("blur", joyStop);
+document.addEventListener("visibilitychange", () => { if (document.hidden) joyStop(); });
 $("#floor-confirm-yes")?.addEventListener("click", () => answerFloorConfirm(true));
 $("#floor-confirm-no")?.addEventListener("click", () => answerFloorConfirm(false));
 document.addEventListener("keydown", e => {
@@ -2598,6 +2639,8 @@ document.addEventListener("keydown", e => {
     else if (e.key.startsWith("Arrow")) e.preventDefault();
     return;
   }
+  if (joyPointer !== null) return; // fonte única de movimento
+  if (joyPointer !== null) return; // fonte única de movimento
   if (!dungeon || $("#tab-dungeon").classList.contains("hidden")) return;
   const map = { ArrowUp: [0,-1], w: [0,-1], ArrowDown: [0,1], s: [0,1],
                 ArrowLeft: [-1,0], a: [-1,0], ArrowRight: [1,0], d: [1,0] };
