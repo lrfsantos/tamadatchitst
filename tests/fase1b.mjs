@@ -35,7 +35,7 @@ for(let seed=1;seed<=200;seed++)for(let floor=1;floor<=3;floor++){
   assert.equal(regionTypeAt(d,rest.cx,rest.cy),"safe");
   if(floor===2)assert.ok(d.rooms.some(x=>x.type==="mystery"));
   if(floor===3){const boss=d.rooms.find(x=>x.type==="boss");assert.ok(boss);
-    assert.equal(regionTypeAt(d,boss.cx,boss.cy),"dangerous");}
+    assert.equal(regionTypeAt(d,boss.cx,boss.cy),"boss_room");}
   // determinístico
   assert.deepEqual(generateFiniteFloor({seed,floor}).grid,d.grid);
 }
@@ -53,8 +53,8 @@ assert.deepEqual(restored.dungeon.grid,exp.floors[1].dungeon.grid);
 const legacy=restoreDungeonRun({dungeon:{grid:[[0]],enemies:[],chests:[],start:{x:0,y:0},exit:{x:0,y:0}},player:{x:0,y:0}});
 assert.ok(legacy && !legacy.expedition);
 const g=guardianTemplate(()=>0);
-assert.equal(g.enemyId,"guardiao_cripta"); assert.equal(g.hp,68); assert.equal(g.coins,40);
-assert.deepEqual(claimCompletion(exp),{coins:80,xp:50,item:"pocao"});
+assert.equal(g.enemyId,"guardiao_cripta"); assert.equal(g.hp,68); assert.equal(g.coins,0,"V45: recompensa só via resolveBossRewards"); assert.equal(g.enemyLevel,3);
+assert.deepEqual(claimCompletion(exp),{status:"completed"},"V45: conclusão sem recompensa dupla");
 assert.equal(claimCompletion(exp),null,"recompensa uma vez");
 assert.equal(exp.status,"completed");
 console.log("expedição/guardião/recompensa OK");
@@ -78,18 +78,21 @@ console.log("FASE1B OK");
     drawDungeon(ctx,d,{x,y,px:x,py:y},art,[],0); return ctx.ops; };
   // jogador na passagem (behind): viga do arco DEPOIS do treinador
   let ops=renderAt(st.passage.x, st.passage.y);
-  const trainerIdx=ops.findIndex(o=>o[0]==="ellipse"&&o[1]==="#f5c451");
+  const trainerIdx=ops.findIndex(o=>o[0]==="ellipse"&&o[1]==="rgba(0,0,0,.4)");
   const archIdx=ops.findIndex(o=>o[0]==="fillRect"&&o[1]==="#241d45");
   assert.ok(trainerIdx>=0&&archIdx>trainerIdx,"oclusão: frente após jogador atrás");
   // jogador ao sul (front): viga ANTES do treinador
   ops=renderAt(st.passage.x, Math.min(d.H-1,st.y+3));
-  const t2=ops.findIndex(o=>o[0]==="ellipse"&&o[1]==="#f5c451");
+  const t2=ops.findIndex(o=>o[0]==="ellipse"&&o[1]==="rgba(0,0,0,.4)");
   const a2=ops.findIndex(o=>o[0]==="fillRect"&&o[1]==="#241d45");
   if(a2>=0) assert.ok(a2<t2,"oclusão: frente antes do jogador à frente");
   // viewport: nenhum fillRect de tile muito fora do canvas
   const tileRects=ops.filter(o=>o[0]==="fillRect"&&o[4]<80);
   assert.ok(tileRects.every(o=>o[2]>-80&&o[2]<530&&o[3]>-80&&o[3]<430),"render só viewport");
-  assert.ok(tileRects.length < d.W*d.H,"não percorre mapa inteiro");
+  // V46: pilares do arco desenhados nos tiles de colisão somam poucos
+  // rects; o limite é derivado do viewport (câmera 9x7 + margem = 11x9
+  // tiles, <=4 rects/tile), não do mapa inteiro 21x15.
+  assert.ok(tileRects.length < 11*9*4,"não percorre mapa inteiro");
   // fog cache: mesmo mapa/posição não recalcula
   resetDungeonCamera(); const before=fogCacheStats().computations;
   const ctx=mkCtx(); const pl={x:d.start.x,y:d.start.y,px:d.start.x,py:d.start.y};

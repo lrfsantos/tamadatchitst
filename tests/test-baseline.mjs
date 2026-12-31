@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v43/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v49/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v43");
+  const testCache = stores.get("umbra-pals-test-v49");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=43", "js/sprites.js?v=43", "js/rules.js?v=43",
-                   "js/art.js?v=43", "js/data.js?v=43", "js/dungeon.js?v=43", "style.css?v=43",
+  for (const a of ["index.html", "js/app.js?v=49", "js/sprites.js?v=49", "js/rules.js?v=49",
+                   "js/art.js?v=49", "js/data.js?v=49", "js/dungeon.js?v=49", "style.css?v=49",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -385,9 +385,9 @@ console.log("test-baseline OK — correções A, B e C");
 
 // L) v34: terceiro inicial e a bonequinha de capuz; boneca de pano e a Costurinha
 {
-  const art = readFileSync(new URL("../js/art.js", import.meta.url), "utf8");
-  assert.match(art, /CHAR_BY_KIND = \{[^}]*doll: "boneca_capuz"/, "inicial doll = bonequinha de capuz");
-  assert.match(art, /CHAR_BY_ENEMY = \{[^}]*costurinha: "boneca_pano"/, "Costurinha = boneca de pano");
+  const reg = readFileSync(new URL("../js/registry.js", import.meta.url), "utf8");
+  assert.match(reg, /doll: "boneca_capuz"/, "inicial doll = bonequinha de capuz (registro central)");
+  assert.match(reg, /costurinha: \{ char: "boneca_pano"/, "Costurinha = boneca de pano (registro central)");
   console.log("L mapeamento bonequinha x boneca de pano OK");
 }
 

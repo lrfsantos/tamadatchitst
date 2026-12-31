@@ -131,7 +131,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".fase1a-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "tamer.js", "boss.js", "registry.js", "economy.js", "app.js"]) {
   const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   writeFileSync(join(tmp, f), src);
 }
@@ -146,7 +146,7 @@ export const CHAR_BY_ENEMY={}; export const DRIVE_CHARS=[];
 export const poseKey=(c,p)=>c?"pose_"+c+"_"+p:null;
 export const angleKey=(c,v)=>c?"ang_"+c+"_"+v:null;
 export const iconUri=()=>null;
-export function drawMonster(){} export function drawHomeScene(){}
+export function drawMonster(){} export function registerSprites(){} export function drawHomeScene(){}
 export function drawPoop(){} export function drawSprite(){return true;}
 export function drawArena(){} export function drawTexture(){}
 export function floorPattern(){return null;} export function tileImg(){return null;}

@@ -1,11 +1,14 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=43";
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=43";
-import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=43";
+import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=49";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, registerSprites, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=49";
+import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=49";
+import { createTamerAnimator, tamerDirFromFacing, turnAnim, tamerBobPx } from "./tamer.js?v=49";
 
 // Tocador próprio da exploração (independente do da batalha).
 const bossAnimator = createVigiaAnimator();
 const playerAnimator = createVigiaAnimator();
+const tamerAnimator = createTamerAnimator();
+let tamerPrevDir = null, tamerTurnUntil = 0, tamerTurnAnim = null;
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -60,6 +63,15 @@ export function isWalkable(d, x, y) {
   return x >= 0 && y >= 0 && x < d.W && y < d.H && d.grid[y][x] === TILE.FLOOR && !structureBlocks(d,x,y);
 }
 let camState=null, fogCache=null, fogComputations=0;
+// V46: piso de veios da Cripta (pack aprovado) só baixa ao entrar num
+// mapa com salão do chefe; até lá vale o piso/tinta existentes.
+let ambientePromise=null;
+export function ensureCriptaAmbiente(){
+  if(!ambientePromise) ambientePromise=import("./sprites-cripta-ambiente.js?v=49")
+    .then(m=>{ registerSprites(m.AMBIENTE_CRIPTA_SPRITES); return true; })
+    .catch(()=>{ ambientePromise=null; return false; });
+  return ambientePromise;
+}
 export const fogCacheStats=()=>({computations:fogComputations});
 export function resetDungeonCamera(){camState=null;fogCache=null;}
 // Névoa: visibleTiles só recalcula quando mapa/posição lógica mudam,
@@ -108,6 +120,29 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
       ctx.restore();
     }
     ctx.strokeStyle = "rgba(20,16,44,.45)"; ctx.lineWidth = 1; ctx.strokeRect(X(x)+.5, Y(y)+.5, tw, th);
+  }
+  // Salão do chefe: piso distinto, eixo central e altar (assets existentes)
+  if (d.bossHall) {
+    ensureCriptaAmbiente();
+    const bhall=d.bossHall;
+    // piso de veios aprovado (plano, sem colisão); fallback = tinta antiga
+    const veios=floorPattern(ctx,"tile_cripta_veios",tw*2.2);
+    if(veios){ ctx.save();ctx.beginPath();
+      ctx.rect(X(bhall.x),Y(bhall.y),bhall.width*tw,bhall.height*th);ctx.clip();
+      ctx.fillStyle=veios;ctx.fillRect(X(bhall.x),Y(bhall.y),bhall.width*tw,bhall.height*th);
+      ctx.fillStyle="rgba(20,14,48,.28)";
+      ctx.fillRect(X(bhall.x),Y(bhall.y),bhall.width*tw,bhall.height*th);ctx.restore(); }
+    else { ctx.fillStyle="rgba(38,28,74,.55)";
+      ctx.fillRect(X(bhall.x),Y(bhall.y),bhall.width*tw,bhall.height*th); }
+    ctx.fillStyle="rgba(108,229,232,.16)";
+    ctx.fillRect(X(bhall.axisX),Y(bhall.y),tw,bhall.height*th); // eixo ao chefe
+    // Altar = incrustação PLANA no piso (atravessável de propósito, o
+    // jogador pisa no tile do chefe p/ iniciar a batalha): só moldura
+    // fina e runas no chão, sem cara de plataforma sólida.
+    ctx.strokeStyle="rgba(182,150,88,.9)";ctx.lineWidth=2;
+    ctx.strokeRect(X(bhall.altar.x)+2,Y(bhall.altar.y)+2,bhall.altar.width*tw-4,bhall.altar.height*th-4);
+    ctx.strokeStyle="rgba(108,229,232,.55)";ctx.lineWidth=1;
+    ctx.strokeRect(X(bhall.altar.x)+6,Y(bhall.altar.y)+6,bhall.altar.width*tw-12,bhall.altar.height*th-12);
   }
   // escada de subida no início (entrada do andar)
   if(inView(d.start.x,d.start.y)) drawTexture(ctx, "tile_stairs_up", X(d.start.x) - tw * 0.12, Y(d.start.y) - th * 0.55, tw * 1.24, th * 1.6, 5);
@@ -223,10 +258,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
           ctx.fillStyle = "#8f7fe8"; ctx.fillRect(px, py + th - wallH, tw + 1, 4);
         }
         ctx.fillStyle = "rgba(220,210,255,.55)"; ctx.fillRect(px, py + th - wallH, tw + 1, 2); // borda do topo
-        // porta/arco decorativa rara em parede frontal contínua
-        if ((x * 13 + y * 29) % 23 === 0 && x > 0 && x + 1 < d.W &&
-            d.grid[y][x - 1] === TILE.WALL && d.grid[y][x + 1] === TILE.WALL)
-          drawTexture(ctx, "tile_door", px - tw * 0.1, py + th - wallH - th * 0.5, tw * 1.2, wallH + th * 0.5, 3);
+        // sem porta decorativa: porta só onde há passagem real
       } else {
         if (!drawTexture(ctx, "tile_wall_stone", px, py, tw + 1, th + 1, x * 7 + y * 3)) {
           ctx.fillStyle = "#0b0918"; ctx.fillRect(px, py, tw + 1, th + 1);
@@ -267,14 +299,28 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     // treinadorzinho (você) atrás do monstro, do lado oposto ao passo
     const cx = X(player.px) + tw / 2, cy = Y(player.py) + th * 0.95;
     const trainerSide = flip ? 1 : -1;
-    ctx.fillStyle = "rgba(0,0,0,.4)";
-    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy, tw * 0.2, th * 0.1, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#f5c451";
-    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 0.62, tw * 0.17, th * 0.34, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#f2c9a0";
-    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 1.06, tw * 0.15, th * 0.2, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#2b2350";
-    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 1.2, tw * 0.2, th * 0.1, 0, Math.PI, 0); ctx.fill();
+    // V49: o Tamer escolhido (ele/ela) acompanha o monstro, atrás e do
+    // lado oposto ao passo. Idle/andar/correr nas 4 direções; virada
+    // animada ao trocar de direção; ação pontual (baú) via opts.
+    const tDir = tamerDirFromFacing(facing);
+    if (tamerPrevDir && tamerPrevDir !== tDir) {
+      const ta = turnAnim(tamerPrevDir, tDir);
+      if (ta) { tamerTurnAnim = ta; tamerTurnUntil = t + 0.45; }
+    }
+    tamerPrevDir = tDir;
+    tamerAnimator.setGenero(opts.tamer || "masculino");
+    const tAction = opts.tamerAction && t < opts.tamerAction.until ? opts.tamerAction.name
+      : t < tamerTurnUntil ? tamerTurnAnim
+      : moving ? (opts.running ? `correr-${tDir}` : `andar-${tDir}`)
+      : `idle-${tDir}`;
+    const tBase = tAction.startsWith("andar") ? "andar" : tAction.startsWith("idle") ? "idle" : "";
+    const tBob = tamerBobPx(tBase, tDir, t, th);
+    tamerAnimator.play(tAction, { now: t * 1000, force: tAction === opts.tamerAction?.name && tamerAnimator.currentName !== tAction });
+    if (!tamerAnimator.draw(ctx, cx + trainerSide * tw * 0.42, cy - tBob, th * depth * 0.98, { now: t * 1000 })) {
+      // carregando/falha: sombra simples, nunca outro personagem
+      ctx.fillStyle = "rgba(0,0,0,.4)";
+      ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.42, cy, tw * 0.2, th * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+    }
     let drawn = false;
     if (monsterArt.kind === "vigia") {
       ensureVigiaSprites(lineageFormForStage(monsterArt.stage || 0));
@@ -291,16 +337,34 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   // Oclusão ordenada por profundidade: fundo do arco antes do jogador;
   // frente (viga) depois quando ele está atrás/na passagem ou ao norte,
   // antes quando ele já passou para a frente (sul) da estrutura.
-  const arch=(d.structures||[])[0]||null;
+  const arch=(d.structures||[]).find(s=>s.type==="arch")||null;
   const archState=arch?occlusionState(arch,player.x,player.y):"none";
   const archKnown=arch&&inView(arch.x+1,arch.y)&&tileVisibility(d,player.x,player.y,arch.x+1,arch.y,visible)!=="unknown";
+  // V46: pilares EXATAMENTE nos tiles de colisão (arch.x e arch.x+2,
+  // linha arch.y) — antes a base era pintada na linha de baixo e os
+  // tiles bloqueados pareciam piso aberto (bloqueio invisível), e a
+  // viga maciça sobre a passagem parecia parede sólida atravessável.
+  // Agora: pilares sólidos nos lados, abertura central livre e verga
+  // fina só ACIMA da abertura (estrutura sobre a porta, passagem clara).
   const drawArchBack=()=>{ if(!archKnown)return;
-    ctx.fillStyle="#17142c";ctx.fillRect(X(arch.x),Y(arch.y+1),tw,th);ctx.fillRect(X(arch.x+2),Y(arch.y+1),tw,th); };
+    for(const px of [arch.x,arch.x+2]){
+      ctx.fillStyle="#17142c";ctx.fillRect(X(px),Y(arch.y),tw,th);
+      ctx.fillStyle="#241d45";ctx.fillRect(X(px)+tw*.08,Y(arch.y)-wallH*.72,tw*.84,wallH*.72+th*.82);
+      ctx.fillStyle="#8f7fe8";ctx.fillRect(X(px),Y(arch.y)-wallH*.8,tw,Math.max(4,th*.14));
+    } };
   const drawArchFront=()=>{ if(!archKnown)return;
-    ctx.fillStyle="#241d45";ctx.fillRect(X(arch.x),Y(arch.y)-wallH*.55,tw*3,wallH*.62);
-    ctx.fillStyle="#8f7fe8";ctx.fillRect(X(arch.x),Y(arch.y)-wallH*.55,tw*3,4); };
+    ctx.fillStyle="#241d45";ctx.fillRect(X(arch.x),Y(arch.y)-wallH*.98,tw*3,wallH*.2);
+    ctx.fillStyle="#8f7fe8";ctx.fillRect(X(arch.x),Y(arch.y)-wallH*.98,tw*3,4);
+    ctx.fillStyle="rgba(108,229,232,.8)";
+    ctx.fillRect(X(arch.x+1)+tw*.42,Y(arch.y)-wallH*.9,tw*.16,wallH*.12); }; // fecho sobre a abertura
   for (let y = vy0; y <= vy1; y++) {
     drawWallRow(y);
+    for(const st of (d.structures||[])) if(st.type==="column"&&st.y===y&&inView(st.x,st.y)){
+      // coluna sólida: base, fuste e capitel (colisão = tile inteiro)
+      ctx.fillStyle="#241d45";ctx.fillRect(X(st.x)+tw*.18,Y(st.y)-wallH*.7,tw*.64,wallH*.7+th*.9);
+      ctx.fillStyle="#8f7fe8";ctx.fillRect(X(st.x)+tw*.1,Y(st.y)-wallH*.78,tw*.8,Math.max(4,th*.14));
+      ctx.fillStyle="#17142c";ctx.fillRect(X(st.x),Y(st.y)+th*.72,tw,th*.28); // plinto = tile bloqueado inteiro
+    }
     if(arch&&y===arch.y+1)drawArchBack();
     if(arch&&archState==="front"&&y===arch.y)drawArchFront();
     for (const e of entities) if (Math.floor(e.y) === y) e.draw();

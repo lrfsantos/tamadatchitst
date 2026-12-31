@@ -1,5 +1,7 @@
 // Regras puras da Fase 0 — sem DOM, sem localStorage, testáveis em Node.
-import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES, LINES } from "./data.js?v=43";
+import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES, LINES } from "./data.js?v=49";
+import { enemyPoolForFloor as economyPool, bossProgressOf } from "./economy.js?v=49";
+export { bossProgressOf };
 
 export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
@@ -213,11 +215,12 @@ export function serializeBattle(battle, dungeon) {
   // encounterId (batalha antiga restaurada, pelo enemyId). Sem índice e
   // sem identidade, não é batalha recuperável.
   if (foeIndex < 0 && !battle.encounterId && !battle.enemyId) return null;
-  const { name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId,
-          encounterId = null, returnPos = null, guardian = false } = battle;
+  const { name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, enemyLevel = null, dungeonId = null, floor = null, region = null, rewardBase = null,
+          encounterId = null, returnPos = null, guardian = false,
+          bossState = null, rageHpMax = null } = battle;
   const form = battle.form === "rage" ? "rage" : "normal";
   const phase = BATTLE_PHASES.includes(battle.phase) ? battle.phase : "player";
-  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, phase, encounterId, returnPos, guardian, form }));
+  return JSON.parse(JSON.stringify({ foeIndex, name, kind, colors, hp, maxHp, atk, def, spd, xp, coins, enemyId, enemyLevel, dungeonId, floor, region, rewardBase, phase, encounterId, returnPos, guardian, form, bossState, rageHpMax }));
 }
 export function restoreBattle(saved, dungeon) {
   if (!saved || typeof saved !== "object" || !dungeon) return null;
@@ -251,7 +254,7 @@ export function restoreBattle(saved, dungeon) {
 export const ENCOUNTER_PRESSURE_MAX = 100;
 export const ENCOUNTER_INCREMENT = { normal: 8, dangerous: 12, safe: 0 };
 export const POST_BATTLE_PROTECTION_STEPS = 4;
-export const REGION_TYPES = ["normal", "dangerous", "safe"];
+export const REGION_TYPES = ["normal", "dangerous", "safe", "boss_room"];
 
 export function normalizeEncounter(enc) {
   const e = (enc && typeof enc === "object") ? enc : {};
@@ -291,6 +294,9 @@ export function stepEncounter(enc, { region = "normal", special = false, blocked
   normalizeEncounter(enc);
   const type = REGION_TYPES.includes(region) ? region : "normal";
   if (blocked) return { encounter: false, rolled: false, reason: "blocked" };
+  // Sala do chefe (regra absoluta): cancela ANTES de qualquer cálculo —
+  // sem sorteio, sem consumir proteção/passos, sem alterar pressão.
+  if (type === "boss_room") return { encounter: false, rolled: false, reason: "boss_room" };
   // Proteção pós-batalha: todo movimento válido consome 1, inclusive em
   // região segura ou tile especial; pressão fica em zero, sem sorteio.
   if (enc.protection > 0) {
@@ -312,10 +318,9 @@ export function stepEncounter(enc, { region = "normal", special = false, blocked
   if (encounter) enc.pressure = 0; // zera no disparo
   return { encounter, rolled: true, reason: encounter ? "encounter" : "none", chance, roll };
 }
-// Tabela de encontros existente: andares 1-2 três tipos, 3-4 quatro, 5+ todos.
+// Tabela de encontros: fonte única em economy.js (progressão fixa V45).
 export function enemyPoolForFloor(floor, enemies = ENEMIES) {
-  const n = Math.min(enemies.length, 2 + Math.ceil(Math.max(1, floor || 1) / 2));
-  return enemies.slice(0, n);
+  return economyPool(floor, enemies);
 }
 export function pickEncounterEnemy(floor, rng = Math.random, enemies = ENEMIES) {
   const pool = enemyPoolForFloor(floor, enemies);
