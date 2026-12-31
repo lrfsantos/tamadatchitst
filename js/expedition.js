@@ -1,6 +1,6 @@
 // Fase 1B: mundo lógico, câmera, visibilidade e masmorra finita.
 // Sem DOM/localStorage: app.js persiste via transact().
-import { guardianTemplate as economyGuardianTemplate, GUARDIAN_CONFIG } from "./economy.js?v=48";
+import { guardianTemplate as economyGuardianTemplate, GUARDIAN_CONFIG } from "./economy.js?v=49";
 export { GUARDIAN_CONFIG };
 
 export const CAMERA_VIEW = { w: 9, h: 7 };

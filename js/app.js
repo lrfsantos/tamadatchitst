@@ -1,11 +1,11 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=48";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=48";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=48";
-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=48";
-import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=48";
-import { enemyArt, battleFlip, FACES } from "./registry.js?v=48";
-import { buildNormalEnemyTemplate, bossProgressOf } from "./economy.js?v=48";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=49";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=49";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=49";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=49";
+import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=49";
+import { enemyArt, battleFlip, FACES } from "./registry.js?v=49";
+import { buildNormalEnemyTemplate, bossProgressOf } from "./economy.js?v=49";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -15,11 +15,12 @@ import {
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
   grantKeyItemOnce, resolveStoneDrop, hatchStone, swapRosterMonster, STONE_DROP_CHANCE,
-} from "./rules.js?v=48";
+} from "./rules.js?v=49";
 import {
   VIGIA_NAME, createVigiaAnimator, ensureVigiaSprites, vigiaSpriteSource,
   vigiaBattleAnim, vigiaIdleAnim, lineageFormForStage, lineageAnim, STONE_SPRITE_KEY, HATCH_FRAMES, HATCH_ANIMATIONS,
-} from "./vigia.js?v=48";
+} from "./vigia.js?v=49";
+import { normalizeTamerChoice, createTamerAnimator, tamerBobPx } from "./tamer.js?v=49";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -56,6 +57,9 @@ function activeBattleFx(side) {
 let pose = null, poseUntil = 0;
 const vigiaBattleAnimator = createVigiaAnimator();
 const playerAnimator = createVigiaAnimator(); // linhagem pixel do jogador
+const homeTamerAnimator = createTamerAnimator();
+const battleTamerAnimator = createTamerAnimator();
+let tamerRunUntil = 0, lastMoveCallAt = 0, tamerActionFx = null; // só apresentação
 const isVigiaLine = () => S?.lineId === "vigia_linhagem";
 function ensurePlayerSprites() { if (isVigiaLine()) ensureVigiaSprites(lineageFormForStage(S.stage)); }
 let vigiaTransforming = false;   // apresentação: bloqueia ações da batalha
@@ -125,7 +129,7 @@ function newGame(lineId, name) {
     sleep: null, lastSeenAt: Date.now(), dungeonRun: null, battleRun: null,
     logs: { dungeon: [], battle: [] }, pet: { day: "", count: 0 },
     encounter: { pressure: 0, protection: 0, pending: null, lastResolvedId: null },
-    bossProgress: {},
+    bossProgress: {}, tamer: "masculino",
   };
 }
 /* ---------- E2: transações com Web Locks ----------
@@ -187,6 +191,7 @@ function normalizeState(s) {
   if (!("dungeonRun" in s)) s.dungeonRun = null;
   if (!("battleRun" in s)) s.battleRun = null;
   if (!s.pet || typeof s.pet !== "object") s.pet = { day: "", count: 0 };
+  s.tamer = normalizeTamerChoice(s.tamer); // V49: save antigo = masculino
   s.encounter = normalizeEncounter(s.encounter);
   bossProgressOf(s); // migração V45: primeira vitória permanente
   normalizeLogs(s);
@@ -623,6 +628,14 @@ function canEvolve() {
 function renderNow() {
   if (!S) return;
   $("#coins").textContent = S.coins;
+  for (const g of ["masculino", "feminina"]) {
+    const btn = $(`#tamer-${g}`);
+    if (btn) { btn.classList.toggle("selected", S.tamer === g);
+      btn.setAttribute("aria-pressed", String(S.tamer === g)); }
+  }
+  const tamerAtual = $("#tamer-atual");
+  if (tamerAtual) tamerAtual.textContent =
+    `Atual: ${S.tamer === "feminina" ? "Tamer (ela)" : "Tamer (ele)"}.`;
   $("#monster-title").textContent = `${S.name}`;
   $("#monster-stage").textContent = `${species().name} · ${species().title}`;
   $("#monster-level").textContent = `Nv. ${S.level}`;
@@ -1257,6 +1270,9 @@ function answerFloorConfirm(yes) {
   } catch { done(); }
 }
 function move(dx, dy, opts = {}) {
+  const nowMs = performance.now();
+  if (nowMs - lastMoveCallAt < 280) tamerRunUntil = nowMs + 450; // segurar = correr
+  lastMoveCallAt = nowMs;
   facing = dx > 0 ? "frente34" : dx < 0 ? "frente34-esq" : dy > 0 ? "frente" : "costas";
   if (floorConfirm) { stopHold(); return; } // pergunta aberta: movimento bloqueado
   // Transição já confirmada aguardando a transação: nenhum movimento
@@ -1412,6 +1428,7 @@ function move(dx, dy, opts = {}) {
       render();
       return;
     }
+    if (captured?.chest) tamerActionFx = { name: "abrir-bau", until: performance.now() / 1000 + 0.85 };
     if (result.value?.advanced) armArrivalDisarm();
     if (result.value?.recover) { recoverPendingEncounter(); return; }
     if (result.value?.portal) { enterDungeon(); return; }
@@ -2221,6 +2238,12 @@ function frame(now) {
           breathe: m === "sleep" ? 1.5 : 1, lean: homeLean,
           glow: activePose === "pet" ? "#ff7a9c" : null })))
       drawMonster(hctx, hc.width / 2, groundY, monsterSize, { ...monsterArt(), t, mood: m, pose: activePose });
+    // V49: Tamer escolhido no lar, ao lado do monstro (idle de frente,
+    // respiração compensada). Carregando: simplesmente não desenha.
+    homeTamerAnimator.setGenero(S.tamer);
+    homeTamerAnimator.play(activePose === "pet" ? "examinar" : "idle-frente", { now: performance.now() });
+    homeTamerAnimator.draw(hctx, hc.width * 0.15, groundY - tamerBobPx("idle", "frente", t, monsterSize * 0.2),
+      monsterSize * 0.82, { now: performance.now() });
     particles = particles.filter(p => p.life > 0);
     for (const p of particles) {
       p.x += p.vx * 0.016; p.y += p.vy * 0.016; p.vy -= 0.0012; p.life -= 0.012;
@@ -2239,7 +2262,9 @@ function frame(now) {
       const dc = $("#dungeon-canvas");
       drawDungeon(dc.getContext("2d"), dungeon, player, monsterArt(), [], t, facing,
         { bossStatus: expedition?.boss?.status || null,
-          bossForm: battle?.form || "normal" });
+          bossForm: battle?.form || "normal",
+          tamer: S.tamer, running: performance.now() < tamerRunUntil,
+          tamerAction: tamerActionFx });
     }
     if (inBattle && battle) {
       const bc = $("#battle-canvas"), bctx = bc.getContext("2d");
@@ -2285,6 +2310,15 @@ function frame(now) {
             breathe: fx.type ? 0.35 : 1, lean, glow });
       };
       const mineFx = fxOf("mine"), foeFx = fxOf("foe");
+      // V49: Tamer atrás do próprio monstro comandando a batalha.
+      battleTamerAnimator.setGenero(S.tamer);
+      battleTamerAnimator.play(
+        mineFx.type === "ataque" ? "comandar" : mineFx.type === "especial" ? "invocar"
+        : mineFx.type === "dor" ? "dano" : mineFx.type === "feliz" ? "vitoria"
+        : mineFx.type === "fuga" ? "correr-esquerda" : "idle-direita",
+        { now: performance.now() });
+      battleTamerAnimator.draw(bctx, bc.width * 0.085, ground, bh * 0.78,
+        { now: performance.now() });
       const mineChar = CHAR_BY_KIND[monsterArt().kind];
       let vigiaMineDrawn = false;
       if (isVigiaLine()) {
@@ -2556,6 +2590,14 @@ $("#story-teaser").addEventListener("click", () => {
   el.textContent = "“Dizem que a porta só abre para quem tem um monstro que confia de verdade no dono. Vínculo, sabe? Ninguém da vila conseguiu ainda…” — Dona Coruja, lojista.";
   el.classList.remove("hidden");
 });
+for (const g of ["masculino", "feminina"]) {
+  $(`#tamer-${g}`)?.addEventListener("click", () => {
+    if (!S || S.tamer === g) return;
+    transact("choose-tamer", () => { S.tamer = g; render();
+      toast(g === "feminina" ? "Agora quem acompanha é a Tamer (ela)." : "Agora quem acompanha é o Tamer (ele).");
+      return { tamer: g }; });
+  });
+}
 $("#reset-btn").addEventListener("click", () => {
   if (!confirm("Recomeçar do zero? Seu monstro, moedas e progresso serão apagados deste aparelho.")) return;
   resetSave();
@@ -2599,7 +2641,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=48", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=49", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

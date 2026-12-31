@@ -1,11 +1,14 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=48";
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, registerSprites, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=48";
-import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=48";
+import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=49";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, registerSprites, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=49";
+import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=49";
+import { createTamerAnimator, tamerDirFromFacing, turnAnim, tamerBobPx } from "./tamer.js?v=49";
 
 // Tocador próprio da exploração (independente do da batalha).
 const bossAnimator = createVigiaAnimator();
 const playerAnimator = createVigiaAnimator();
+const tamerAnimator = createTamerAnimator();
+let tamerPrevDir = null, tamerTurnUntil = 0, tamerTurnAnim = null;
 
 export const TILE = { WALL: 1, FLOOR: 0 };
 
@@ -64,7 +67,7 @@ let camState=null, fogCache=null, fogComputations=0;
 // mapa com salão do chefe; até lá vale o piso/tinta existentes.
 let ambientePromise=null;
 export function ensureCriptaAmbiente(){
-  if(!ambientePromise) ambientePromise=import("./sprites-cripta-ambiente.js?v=48")
+  if(!ambientePromise) ambientePromise=import("./sprites-cripta-ambiente.js?v=49")
     .then(m=>{ registerSprites(m.AMBIENTE_CRIPTA_SPRITES); return true; })
     .catch(()=>{ ambientePromise=null; return false; });
   return ambientePromise;
@@ -296,14 +299,28 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     // treinadorzinho (você) atrás do monstro, do lado oposto ao passo
     const cx = X(player.px) + tw / 2, cy = Y(player.py) + th * 0.95;
     const trainerSide = flip ? 1 : -1;
-    ctx.fillStyle = "rgba(0,0,0,.4)";
-    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy, tw * 0.2, th * 0.1, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#f5c451";
-    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 0.62, tw * 0.17, th * 0.34, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#f2c9a0";
-    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 1.06, tw * 0.15, th * 0.2, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#2b2350";
-    ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.34, cy - th * 1.2, tw * 0.2, th * 0.1, 0, Math.PI, 0); ctx.fill();
+    // V49: o Tamer escolhido (ele/ela) acompanha o monstro, atrás e do
+    // lado oposto ao passo. Idle/andar/correr nas 4 direções; virada
+    // animada ao trocar de direção; ação pontual (baú) via opts.
+    const tDir = tamerDirFromFacing(facing);
+    if (tamerPrevDir && tamerPrevDir !== tDir) {
+      const ta = turnAnim(tamerPrevDir, tDir);
+      if (ta) { tamerTurnAnim = ta; tamerTurnUntil = t + 0.45; }
+    }
+    tamerPrevDir = tDir;
+    tamerAnimator.setGenero(opts.tamer || "masculino");
+    const tAction = opts.tamerAction && t < opts.tamerAction.until ? opts.tamerAction.name
+      : t < tamerTurnUntil ? tamerTurnAnim
+      : moving ? (opts.running ? `correr-${tDir}` : `andar-${tDir}`)
+      : `idle-${tDir}`;
+    const tBase = tAction.startsWith("andar") ? "andar" : tAction.startsWith("idle") ? "idle" : "";
+    const tBob = tamerBobPx(tBase, tDir, t, th);
+    tamerAnimator.play(tAction, { now: t * 1000, force: tAction === opts.tamerAction?.name && tamerAnimator.currentName !== tAction });
+    if (!tamerAnimator.draw(ctx, cx + trainerSide * tw * 0.42, cy - tBob, th * depth * 0.98, { now: t * 1000 })) {
+      // carregando/falha: sombra simples, nunca outro personagem
+      ctx.fillStyle = "rgba(0,0,0,.4)";
+      ctx.beginPath(); ctx.ellipse(cx + trainerSide * tw * 0.42, cy, tw * 0.2, th * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+    }
     let drawn = false;
     if (monsterArt.kind === "vigia") {
       ensureVigiaSprites(lineageFormForStage(monsterArt.stage || 0));

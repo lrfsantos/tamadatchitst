@@ -443,3 +443,4 @@ h2 .ico-img.lg,h3 .ico-img.lg{vertical-align:-.45rem}
 @keyframes hatch-crack{from{transform:translate(-5px,2px) rotate(-1.2deg);filter:brightness(1.7) drop-shadow(0 0 60px #b18cff)}
  to{transform:translate(5px,-3px) rotate(1.2deg);filter:brightness(2.2) drop-shadow(0 0 80px #6ce5e8)}}
 @media(prefers-reduced-motion:reduce){.fx-pixel,.hatch-fx .hatch-img,.evolve-fx::before{animation:none!important}}
+.btn.selected{border-color:var(--gold);box-shadow:0 0 0 3px #f5c45144}

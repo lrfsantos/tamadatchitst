@@ -78,12 +78,12 @@ console.log("FASE1B OK");
     drawDungeon(ctx,d,{x,y,px:x,py:y},art,[],0); return ctx.ops; };
   // jogador na passagem (behind): viga do arco DEPOIS do treinador
   let ops=renderAt(st.passage.x, st.passage.y);
-  const trainerIdx=ops.findIndex(o=>o[0]==="ellipse"&&o[1]==="#f5c451");
+  const trainerIdx=ops.findIndex(o=>o[0]==="ellipse"&&o[1]==="rgba(0,0,0,.4)");
   const archIdx=ops.findIndex(o=>o[0]==="fillRect"&&o[1]==="#241d45");
   assert.ok(trainerIdx>=0&&archIdx>trainerIdx,"oclusão: frente após jogador atrás");
   // jogador ao sul (front): viga ANTES do treinador
   ops=renderAt(st.passage.x, Math.min(d.H-1,st.y+3));
-  const t2=ops.findIndex(o=>o[0]==="ellipse"&&o[1]==="#f5c451");
+  const t2=ops.findIndex(o=>o[0]==="ellipse"&&o[1]==="rgba(0,0,0,.4)");
   const a2=ops.findIndex(o=>o[0]==="fillRect"&&o[1]==="#241d45");
   if(a2>=0) assert.ok(a2<t2,"oclusão: frente antes do jogador à frente");
   // viewport: nenhum fillRect de tile muito fora do canvas
