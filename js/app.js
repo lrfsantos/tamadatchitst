@@ -22,7 +22,7 @@ import {
   vigiaBattleAnim, vigiaIdleAnim, lineageFormForStage, lineageAnim, STONE_SPRITE_KEY, HATCH_FRAMES, HATCH_ANIMATIONS,
 } from "./vigia.js?v=491";
 import { normalizeTamerChoice, createTamerAnimator, tamerBobPx, tamerTargetHeight } from "./tamer.js?v=491";
-import { joystickInput, StepAccumulator } from "./joystick.js?v=491";
+import { joystickInput, StepAccumulator, resolveDiagonalStep } from "./joystick.js?v=491";
 import { JOYSTICK_SPRITES } from "./sprites-joystick.js?v=491";
 
 const $ = s => document.querySelector(s);
@@ -2591,12 +2591,10 @@ function joyLoop(now) {
   if (joyPointer === null) return;
   if (joyBlocked()) { joyStop(); return; }
   joySteps.update(now, joyInput, (dx, dy, running) => {
-    if (dx && dy && player && dungeon &&
-        (!isWalkable(dungeon, player.x + dx, player.y) ||
-         !isWalkable(dungeon, player.x, player.y + dy))) {
-      if (Math.abs(joyInput.dirX) >= Math.abs(joyInput.dirY)) dy = 0; else dx = 0;
-    }
-    move(dx, dy, { running });
+    if (dx && dy && player && dungeon)
+      [dx, dy] = resolveDiagonalStep(dx, dy, joyInput.dirX, joyInput.dirY,
+        (ox, oy) => isWalkable(dungeon, player.x + ox, player.y + oy));
+    if (dx || dy) move(dx, dy, { running });
   });
   joyRaf = requestAnimationFrame(joyLoop);
 }
@@ -2640,7 +2638,6 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (joyPointer !== null) return; // fonte única de movimento
-  if (joyPointer !== null) return; // fonte única de movimento
   if (!dungeon || $("#tab-dungeon").classList.contains("hidden")) return;
   const map = { ArrowUp: [0,-1], w: [0,-1], ArrowDown: [0,1], s: [0,1],
                 ArrowLeft: [-1,0], a: [-1,0], ArrowRight: [1,0], d: [1,0] };
@@ -2656,7 +2653,7 @@ $("#story-teaser").addEventListener("click", () => {
   el.textContent = "“Dizem que a porta só abre para quem tem um monstro que confia de verdade no dono. Vínculo, sabe? Ninguém da vila conseguiu ainda…” — Dona Coruja, lojista.";
   el.classList.remove("hidden");
 });
-for (const g of ["masculino", "feminina"]) {
+{
   document.addEventListener("click", e => {
     const btn = e.target.closest?.("[data-companion]");
     if (!btn || !S) return;
@@ -2675,6 +2672,8 @@ for (const g of ["masculino", "feminina"]) {
     const open = c.classList.toggle("hidden") === false;
     $("#minimap-toggle").setAttribute("aria-expanded", String(open));
   });
+}
+for (const g of ["masculino", "feminina"]) {
   $(`#tamer-${g}`)?.addEventListener("click", () => {
     if (!S || S.tamer === g) return;
     transact("choose-tamer", () => { S.tamer = g; render();

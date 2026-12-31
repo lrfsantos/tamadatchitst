@@ -1,7 +1,7 @@
 // Joystick virtual: deadzone, histerese, 8 direções, velocidade
 // sustentada 20s simulados sem aceleração acumulada.
 import assert from "node:assert/strict";
-import { joystickInput, StepAccumulator, WALK_TILES_PER_SEC, RUN_MULTIPLIER } from "../js/joystick.js";
+import { joystickInput, StepAccumulator, resolveDiagonalStep, WALK_TILES_PER_SEC, RUN_MULTIPLIER } from "../js/joystick.js";
 import { JOYSTICK_SPRITES } from "../js/sprites-joystick.js";
 import { readFileSync } from "node:fs";
 
@@ -42,6 +42,20 @@ assert.ok(Math.abs(diag.tilesPerSec - run.tilesPerSec) < 0.06);
 // neutro não anda; soltar (speed 0) zera sem resíduo
 assert.equal(simulate(joystickInput("caminhada", 5, 0, 100)).steps, 0);
 
+
+// colisão diagonal: desliza pelo eixo livre, sem cortar canto
+for (const [dx,dy] of [[1,-1],[1,1],[-1,1],[-1,-1]]) {
+  const free = set => (ox,oy) => set.has(`${ox},${oy}`);
+  assert.deepEqual(resolveDiagonalStep(dx,dy,dx,dy,free(new Set([`${dx},0`,`0,${dy}`,`${dx},${dy}`]))),[dx,dy],"diagonal livre");
+  assert.deepEqual(resolveDiagonalStep(dx,dy,dx,dy,free(new Set([`${dx},0`]))),[dx,0],"horizontal livre");
+  assert.deepEqual(resolveDiagonalStep(dx,dy,dx,dy,free(new Set([`0,${dy}`]))),[0,dy],"vertical livre");
+  assert.deepEqual(resolveDiagonalStep(dx,dy,dx,dy,free(new Set())),[0,0],"ambos bloqueados");
+  // ortogonais livres, destino bloqueado: desliza pelo dominante, não corta canto
+  assert.deepEqual(resolveDiagonalStep(dx,dy,dx*2,dy,free(new Set([`${dx},0`,`0,${dy}`]))),[dx,0]);
+  assert.deepEqual(resolveDiagonalStep(dx,dy,dx,dy*2,free(new Set([`${dx},0`,`0,${dy}`]))),[0,dy]);
+}
+assert.deepEqual(resolveDiagonalStep(1,0,1,0,()=>false),[1,0],"cardinal intacto");
+
 // HTML/app: joystick substitui setas, teclado preservado, fonte única
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
@@ -50,3 +64,8 @@ assert.doesNotMatch(html, /data-dir=/);
 assert.match(app, /ArrowUp/); assert.match(app, /joyPointer !== null\) return/);
 assert.match(app, /pointercancel/); assert.match(app, /lostpointercapture/);
 console.log("joystick OK");
+
+// listeners únicos (companheiros/minimapa não duplicados)
+assert.equal((app.match(/closest\?\.\("\[data-companion\]"\)/g)||[]).length,1);
+assert.equal((app.match(/minimap-toggle/g)||[]).length,2); // addEventListener + aria
+assert.match(app,/resolveDiagonalStep/);

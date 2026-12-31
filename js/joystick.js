@@ -32,6 +32,20 @@ export function joystickInput(prevMode, dx, dy, radius) {
       : mode === "caminhada" ? WALK_TILES_PER_SEC : 0 };
 }
 
+// Colisão diagonal: diagonal só com os dois ortogonais + destino
+// livres (sem cortar canto). Bloqueada por um eixo, desliza pelo eixo
+// livre; destino bloqueado com ortogonais livres desliza pelo eixo
+// dominante; ambos bloqueados para. isFree(dx,dy) testa o tile alvo.
+export function resolveDiagonalStep(dx, dy, dirX, dirY, isFree) {
+  if (!dx || !dy) return [dx, dy];
+  const hFree = isFree(dx, 0), vFree = isFree(0, dy);
+  if (hFree && vFree && isFree(dx, dy)) return [dx, dy];
+  if (hFree && !vFree) return [dx, 0];
+  if (vFree && !hFree) return [0, dy];
+  if (hFree && vFree) return Math.abs(dirX) >= Math.abs(dirY) ? [dx, 0] : [0, dy];
+  return [0, 0];
+}
+
 // Acumulador de distância: emite 1 passo por tile percorrido.
 // Diagonal percorre √2 tiles, então demora √2× — mesma velocidade
 // final em qualquer direção. dt limitado evita salto pós-engasgo.
