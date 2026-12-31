@@ -94,6 +94,9 @@ assert.equal(DUNGEON_CONFIG.id, NEW_DUNGEON_ID);
 assert.equal(NEW_DUNGEON_ID, "masmorra_inicial");
 const appSrc = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
 assert.ok(!appSrc.includes("Nova masmorra inicial"));
+assert.ok(appSrc.includes("Templo Esquecido concluído. Comece uma nova expedição quando quiser."),
+  "mensagem de conclusão usa o nome oficial (v48.1)");
+assert.ok(!appSrc.includes("Cripta concluída"), "mensagem antiga removida da interface (v48.1)");
 assert.ok(!appSrc.includes("provisionalLabel"));
 assert.ok(appSrc.includes("items: [Math.random(), Math.random(), Math.random()]"),
   "app captura 3 rolagens de itens p/ retry idêntico");

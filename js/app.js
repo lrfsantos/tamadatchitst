@@ -1080,7 +1080,7 @@ function updateDungeonButtonNow() {
   let label, gateFloor = S.floor, gateText = `${DUNGEON_CONFIG.name}: 3 andares. Derrote o Vigia do Santuário.`;
   if (expedition?.status === "completed") {
     label = `Nova expedição: ${DUNGEON_CONFIG.name}`; btn.disabled = false;
-    gateFloor = 3; gateText = "Cripta concluída. Comece uma nova expedição quando quiser.";
+    gateFloor = 3; gateText = "Templo Esquecido concluído. Comece uma nova expedição quando quiser.";
   } else if (expedition?.status === "active") {
     label = dungeon ? `${DUNGEON_CONFIG.name} · andar ${expedition.currentFloor}/3` : `Continuar ${DUNGEON_CONFIG.name} · andar ${expedition.currentFloor}/3`;
     btn.disabled = !!dungeon; gateFloor = expedition.currentFloor;
