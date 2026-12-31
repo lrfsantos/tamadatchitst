@@ -24,14 +24,14 @@ Sem merge, sem publicação, principal intocado.
    (comum/raro/lendario/secreto) e `orientation` (frente, costas,
    esquerda, direita, frente34-dir, frente34-esq) em `js/baus.js`.
    Baú antigo sem os campos = comum/frente (default, sem migração).
-2. **Sprites**: 48 quadros (4×6×fechado/aberto) recortados da folha
-   JPG fundo preto enviada em 2026-12-31, fundo removido, canvas
-   128×128 base alinhada, WebP em módulo preguiçoso
-   `js/sprites-baus.js` (~370KB, fora do boot/precache; fallback
-   procedural enquanto baixa). **Provisório declarado**: quando o
-   PNG original transparente chegar, regenera-se o módulo com as
-   mesmas chaves `bau_<categoria>_<orientação>_<estado>` — nenhum
-   código muda. Nenhum espelhamento: cada vista é arte própria.
+2. **Sprites**: 48 quadros (4×6×fechado/aberto) recortados do PNG
+   original transparente (1788×1005, alfa real 0–255) enviado em
+   2026-12-31, canvas 128×128 base alinhada, WebP em módulo
+   preguiçoso `js/sprites-baus.js` (~376KB, fora do boot/precache;
+   fallback procedural enquanto baixa), mesmas chaves
+   `bau_<categoria>_<orientação>_<estado>` — nenhum código mudou.
+   Substituiu os provisórios recortados do JPG fundo preto.
+   Nenhum espelhamento: cada vista é arte própria.
    Limitação da folha: "costas aberto" mostra a tampa atrás do
    corpo e lê quase como fechado; o brilho some e o estado aberto
    fica apagado (alpha 0,82) para não parecer interagível.
