@@ -178,15 +178,17 @@ export function ensureThroneHall(map){
       foreground:{x:b.x,y:b.y,width:1,height:1},background:null});
     map.objects.push({id:`brasero-${b.x}-${b.y}`,type:"brazier",x:b.x,y:b.y,solid:true,decorative:false});
   }
-  const addChest=chest=>{ if(!map.chests.some(c=>c.id===chest.id))map.chests.push(chest); };
+  const addChest=chest=>{ const old=map.chests.find(c=>c.id===chest.id);
+    if(!old)map.chests.push(chest);
+    else { old.category??=chest.category; old.orientation??=chest.orientation; } };
   // Laterais: acessíveis antes do chefe, sistema de baús existente.
-  addChest({id:"chest-3-lateral-1",x:3,y:4,opened:false,zone:"side"});
-  addChest({id:"chest-3-lateral-2",x:17,y:4,opened:false,zone:"side"});
+  addChest({id:"chest-3-lateral-1",x:3,y:4,opened:false,zone:"side",category:"raro",orientation:"frente34-dir"});
+  addChest({id:"chest-3-lateral-2",x:17,y:4,opened:false,zone:"side",category:"raro",orientation:"frente34-esq"});
   // Atrás do trono: selados até FINAL_DEFEATED (tile bloqueado pelo
   // selo; depois de aberto, abrir é o fluxo normal e opened persiste
   // no mapa — recompensa não duplica).
-  addChest({id:"chest-3-trono-1",x:7,y:1,opened:false,zone:"behind-throne",lockedUntil:"FINAL_DEFEATED"});
-  addChest({id:"chest-3-trono-2",x:13,y:1,opened:false,zone:"behind-throne",lockedUntil:"FINAL_DEFEATED"});
+  addChest({id:"chest-3-trono-1",x:7,y:1,opened:false,zone:"behind-throne",lockedUntil:"FINAL_DEFEATED",category:"lendario",orientation:"frente"});
+  addChest({id:"chest-3-trono-2",x:13,y:1,opened:false,zone:"behind-throne",lockedUntil:"FINAL_DEFEATED",category:"lendario",orientation:"frente"});
   const bossRoom=(map.rooms||[]).find(r=>r.type==="boss");
   map.bossHall.throne={x:9,y:1,width:3,height:1};
   // Draughen (Vigia) em pé em frente ao trono, de frente p/ o jogador
@@ -249,9 +251,9 @@ export function generateFiniteFloor({seed=1,dungeonId="cripta_lume",floor=1}={})
     for(const r of rooms){const type=(r.type==="start"||r.type==="rest")?"safe":r.type==="boss"?"boss_room":"normal";
       for(const c of r.cells)regions[key(c.x,c.y)]=type;}
     const chests=[];
-    if(treasure)chests.push({id:`chest-${floor}-1`,x:treasure.cx,y:treasure.cy,opened:false});
+    if(treasure)chests.push({id:`chest-${floor}-1`,x:treasure.cx,y:treasure.cy,opened:false,category:"comum",orientation:"frente"});
     const free=rooms.filter(r=>r.type==="normal").flatMap(r=>r.cells).filter(c=>!(c.x===destRoom.cx&&c.y===destRoom.cy));
-    if(free.length) {const p=free[Math.floor(rng()*free.length)]; if(!chests.some(c=>c.x===p.x&&c.y===p.y))chests.push({id:`chest-${floor}-2`,x:p.x,y:p.y,opened:false});}
+    if(free.length) {const p=free[Math.floor(rng()*free.length)]; if(!chests.some(c=>c.x===p.x&&c.y===p.y))chests.push({id:`chest-${floor}-2`,x:p.x,y:p.y,opened:false,category:"comum",orientation:"frente"});}
     // arco demonstrativo na sala inicial, passagem central livre
     const sx=startRoom.x+1, sy=startRoom.y;
     const structures=[{id:"arco-lume",type:"arch",x:sx,y:sy,width:3,height:2,opaque:false,depth:sy+1,
@@ -383,7 +385,7 @@ export function generateDesignedFloor({seed=1,floor=1}={}){
   }
   const chests=[];
   for(const r of rooms) if(r.type==="treasure")
-    chests.push({id:`chest-${floor}-1`,x:r.cx,y:r.cy,opened:false});
+    chests.push({id:`chest-${floor}-1`,x:r.cx,y:r.cy,opened:false,category:"comum",orientation:"frente"});
   const map={W,H,grid,start:{x:startRoom.cx,y:startRoom.cy},
     exit:{x:exitRoom.cx,y:exitRoom.cy},enemies:[],chests,floor,rooms,corridors,
     regions,structures,objects,discovered:[],portalClaimed:false,finite:true,

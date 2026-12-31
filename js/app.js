@@ -2,6 +2,7 @@
 import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=491";
 import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=491";
 import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=491";
+import { chestName } from "./baus.js?v=491";
 import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=491";
 import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=491";
 import { enemyArt, lineArt, battleFlip, FACES } from "./registry.js?v=491";
@@ -1347,10 +1348,10 @@ function move(dx, dy, opts = {}) {
       chest.opened = true; chest.openedAt = Date.now(); S.chestsOpened++;
       const coins = chestCoins(dungeon.floor, !!S.inv.amuleto);
       const item = Math.random() < 0.45 ? (Math.random() < 0.5 ? "pocao" : "fruta") : null;
-      captured.chest = { coins, item };
+      captured.chest = { coins, item, name: chestName(chest) };
       S.coins += coins;
-      if (item) { S.inv[item] = (S.inv[item] || 0) + 1; dlog(`Baú! +${coins} moedas e ${ITEMS[item].name}.`); }
-      else dlog(`Baú! +${coins} moedas.`);
+      if (item) { S.inv[item] = (S.inv[item] || 0) + 1; dlog(`${chestName(chest)}! +${coins} moedas e ${ITEMS[item].name}.`); }
+      else dlog(`${chestName(chest)}! +${coins} moedas.`);
       gainXp(5);
     }
     if (room?.type === "rest") {
@@ -1520,8 +1521,8 @@ function retryPersistBlocked() {
           S.coins += o.chest.coins;
           if (o.chest.item) S.inv[o.chest.item] = (S.inv[o.chest.item] || 0) + 1;
           dlog(o.chest.item
-            ? `Baú! +${o.chest.coins} moedas e ${ITEMS[o.chest.item].name}.`
-            : `Baú! +${o.chest.coins} moedas.`);
+            ? `${o.chest.name || "Baú"}! +${o.chest.coins} moedas e ${ITEMS[o.chest.item].name}.`
+            : `${o.chest.name || "Baú"}! +${o.chest.coins} moedas.`);
           gainXp(5);
         }
       }

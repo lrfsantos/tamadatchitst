@@ -8,6 +8,7 @@ export { buildMinimap, syncThroneGate };
 import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, registerSprites, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=491";
 import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=491";
 import { createTamerAnimator, tamerDirFromFacing, turnAnim, tamerBobPx } from "./tamer.js?v=491";
+import { chestSpriteKey, chestCategory, CHEST_CATEGORIES } from "./baus.js?v=491";
 
 // Tocador próprio da exploração (independente do da batalha).
 const bossAnimator = createVigiaAnimator();
@@ -59,7 +60,7 @@ export function generateDungeon(floor, rng = Math.random) {
   const chests = [];
   for (let i = 0; i < 3 && freeTiles.length; i++) {
     const p = pick();
-    chests.push({ x: p.x, y: p.y, opened: false });
+    chests.push({ x: p.x, y: p.y, opened: false, category: "comum", orientation: "frente" });
   }
   return { W, H, grid, start, exit, enemies, chests, floor };
 }
@@ -78,6 +79,15 @@ export function ensureCriptaAmbiente(){
   return ambientePromise;
 }
 export const fogCacheStats=()=>({computations:fogComputations});
+// Baús por raridade: sprites preguiçosos (48 quadros, ~370KB), só
+// baixam ao desenhar a masmorra; até lá vale o baú procedural.
+let bausPromise=null;
+export function ensureBauSprites(){
+  if(!bausPromise)bausPromise=import("./sprites-baus.js?v=491")
+    .then(m=>{ registerSprites(m.BAU_SPRITES); return true; })
+    .catch(()=>{ bausPromise=null; return false; });
+  return bausPromise;
+}
 export function resetDungeonCamera(){camState=null;fogCache=null;}
 // Névoa: visibleTiles só recalcula quando mapa/posição lógica mudam,
 // nunca a cada frame de animação.
@@ -244,7 +254,32 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
       ctx.beginPath(); ctx.ellipse(cx, base - bh2, bw * (0.4 + openP * 0.7), th * (0.3 + openP * 0.6), 0, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1;
     }
-    // corpo
+    ensureBauSprites();
+    const bauImg = tileImg(chestSpriteKey(ch, openP >= 0.5));
+    if (bauImg && bauImg.complete && bauImg.naturalWidth) {
+      const dw = tw * 0.92, dh = dw; // canvas 128x128, base alinhada
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = ch.opened && openP >= 1 ? 0.82 : 1;
+      ctx.drawImage(bauImg, cx - dw / 2, base + th * 0.06 - dh, dw, dh);
+      ctx.globalAlpha = 1;
+      if (!ch.opened) {
+        ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(t * 3 + ch.x));
+        ctx.fillStyle = CHEST_CATEGORIES[chestCategory(ch)].glow;
+        ctx.font = `${Math.max(12, th * 0.5)}px system-ui`;
+        ctx.textAlign = "center";
+        ctx.fillText("✦", cx + bw * 0.42, base - bh2 * 1.02 + Math.sin(t * 4 + ch.x) * 2);
+        ctx.textAlign = "left"; ctx.globalAlpha = 1;
+      }
+      if (chestLocked(d, ch)) {
+        ctx.fillStyle = "rgba(108,229,232,.28)";
+        ctx.fillRect(cx - bw / 2 - 2, base - bh2 * 1.05, bw + 4, bh2 * 1.05);
+        ctx.fillStyle = "rgba(108,229,232,.85)";
+        for (const fx of [-0.32, 0, 0.32]) ctx.fillRect(cx + bw * fx - 1.5, base - bh2 * 1.05, 3, bh2 * 1.05);
+      }
+      ctx.restore();
+      continue;
+    }
+    // corpo (fallback procedural enquanto o sprite baixa)
     ctx.fillStyle = ch.opened ? "#4c3a26" : "#7a4a21";
     ctx.fillRect(cx - bw / 2, base - bh2 * 0.62, bw, bh2 * 0.62);
     ctx.fillStyle = ch.opened ? "#5d4830" : "#96602c";
