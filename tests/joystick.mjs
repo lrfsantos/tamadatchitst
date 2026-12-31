@@ -56,6 +56,73 @@ for (const [dx,dy] of [[1,-1],[1,1],[-1,1],[-1,-1]]) {
 }
 assert.deepEqual(resolveDiagonalStep(1,0,1,0,()=>false),[1,0],"cardinal intacto");
 
+// custo pelo deslocamento efetivo: deslizar pela parede é passo
+// cardinal (custo 1), não paga o √2 da entrada diagonal
+function simulateSlide(input, isFree, seconds = 20) {
+  const acc = new StepAccumulator();
+  let x = 0, y = 0, steps = 0, dist = 0;
+  const resolve = (dx, dy) => resolveDiagonalStep(dx, dy, input.dirX, input.dirY,
+    (ox, oy) => isFree(x + ox, y + oy));
+  acc.update(0, input, () => {}, resolve);
+  for (let t = 16; t <= seconds * 1000; t += 16)
+    acc.update(t, input, (dx, dy) => { x += dx; y += dy; steps++; dist += Math.hypot(dx, dy); }, resolve);
+  return { x, y, steps, tilesPerSec: dist / seconds };
+}
+// 5/6/7: deslizando nas 4 diagonais, caminhada e corrida, 20s:
+// parede no eixo vertical (y<0 ou y>0 conforme sinal) força cardinal
+for (const [sx, sy] of [[71,-71],[71,71],[-71,71],[-71,-71]]) {
+  const wallY = (x, y) => Math.sign(y) !== Math.sign(sy) || y === 0;
+  const slideWalk = simulateSlide(joystickInput("caminhada", sx * 0.5, sy * 0.5, 100), wallY);
+  const slideRun = simulateSlide(joystickInput("corrida", sx, sy, 100), wallY);
+  assert.equal(slideWalk.y, 0); assert.equal(slideRun.y, 0);
+  assert.ok(Math.abs(slideWalk.tilesPerSec - WALK_TILES_PER_SEC) < 0.06,
+    `deslize caminhada ${slideWalk.tilesPerSec}`);
+  assert.ok(Math.abs(slideRun.tilesPerSec - WALK_TILES_PER_SEC * 1.5) < 0.06,
+    `deslize corrida ${slideRun.tilesPerSec}`);
+}
+console.log("20s deslizando parede: velocidade cardinal cheia, sem custo diagonal");
+// 8: ambos bloqueados — nenhum passo, nenhum pendente ao liberar
+{
+  const acc = new StepAccumulator(); let steps = 0, free = false;
+  const input = joystickInput("corrida", 71, 71, 100);
+  const resolve = (dx, dy) => resolveDiagonalStep(dx, dy, 1, 1, () => free);
+  acc.update(0, input, () => steps++, resolve);
+  for (let t = 16; t <= 5000; t += 16) acc.update(t, input, () => steps++, resolve);
+  assert.equal(steps, 0, "ambos bloqueados não anda");
+  free = true; // libera: sem rajada de passos pendentes
+  acc.update(5016, input, () => steps++, resolve);
+  assert.equal(steps, 0, "sem deslocamento pendente acumulado");
+}
+// 9: mudar de direção durante o deslizamento segue a nova entrada
+{
+  const acc = new StepAccumulator(); let x = 0, y = 0;
+  const wallY = (px, py) => py >= 0;
+  const run = (input, from, to) => {
+    const resolve = (dx, dy) => resolveDiagonalStep(dx, dy, input.dirX, input.dirY,
+      (ox, oy) => wallY(x + ox, y + oy));
+    for (let t = from; t <= to; t += 16)
+      acc.update(t, input, (dx, dy) => { x += dx; y += dy; }, resolve);
+  };
+  acc.update(0, joystickInput("corrida", 71, -71, 100), () => {});
+  run(joystickInput("corrida", 71, -71, 100), 16, 2000);   // desliza p/ direita
+  const xMid = x; assert.ok(xMid > 10 && y === 0);
+  run(joystickInput("corrida", -71, -71, 100), 2016, 4000); // inverte: desliza p/ esquerda
+  assert.ok(x < xMid && y === 0, "mudança de direção no deslizamento");
+}
+// 10: soltar durante o deslizamento para sem resíduo
+{
+  const acc = new StepAccumulator(); let steps = 0;
+  const input = joystickInput("corrida", 71, -71, 100);
+  const resolve = (dx, dy) => resolveDiagonalStep(dx, dy, 1, -1, (ox, oy) => oy >= 0);
+  acc.update(0, input, () => steps++, resolve);
+  for (let t = 16; t <= 2000; t += 16) acc.update(t, input, () => steps++, resolve);
+  const before = steps; assert.ok(before > 0);
+  acc.reset(); // joyStop() ao soltar
+  for (let t = 2016; t <= 4000; t += 16)
+    acc.update(t, joystickInput("corrida", 0, 0, 100), () => steps++, resolve);
+  assert.equal(steps, before, "soltura sem movimento residual");
+}
+
 // HTML/app: joystick substitui setas, teclado preservado, fonte única
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");

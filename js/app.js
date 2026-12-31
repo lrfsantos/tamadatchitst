@@ -2590,12 +2590,14 @@ function joyStop() {
 function joyLoop(now) {
   if (joyPointer === null) return;
   if (joyBlocked()) { joyStop(); return; }
-  joySteps.update(now, joyInput, (dx, dy, running) => {
-    if (dx && dy && player && dungeon)
-      [dx, dy] = resolveDiagonalStep(dx, dy, joyInput.dirX, joyInput.dirY,
-        (ox, oy) => isWalkable(dungeon, player.x + ox, player.y + oy));
-    if (dx || dy) move(dx, dy, { running });
-  });
+  // resolve antes de cobrar: custo segue o passo efetivo
+  // (deslizamento cardinal custa 1, não √2 da entrada diagonal)
+  joySteps.update(now, joyInput,
+    (dx, dy, running) => { if (dx || dy) move(dx, dy, { running }); },
+    (dx, dy) => (dx && dy && player && dungeon)
+      ? resolveDiagonalStep(dx, dy, joyInput.dirX, joyInput.dirY,
+          (ox, oy) => isWalkable(dungeon, player.x + ox, player.y + oy))
+      : [dx, dy]);
   joyRaf = requestAnimationFrame(joyLoop);
 }
 function joyUpdate(e) {

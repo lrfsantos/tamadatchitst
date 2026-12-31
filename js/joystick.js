@@ -47,22 +47,30 @@ export function resolveDiagonalStep(dx, dy, dirX, dirY, isFree) {
 }
 
 // Acumulador de distância: emite 1 passo por tile percorrido.
-// Diagonal percorre √2 tiles, então demora √2× — mesma velocidade
-// final em qualquer direção. dt limitado evita salto pós-engasgo.
+// O custo é do deslocamento EFETIVO, resolvido antes de cobrar:
+// diagonal livre percorre √2 tiles (demora √2×, mesma velocidade
+// final); diagonal bloqueada deslizando por um eixo é passo
+// cardinal e custa 1; ambos os eixos bloqueados não emite passo
+// nem acumula deslocamento pendente. resolve(dx,dy) devolve o
+// passo efetivo na posição atual (reavaliado a cada passo, pois
+// deslizar muda a posição). dt limitado evita salto pós-engasgo.
 export class StepAccumulator {
   constructor() { this.dist = 0; this.last = null; }
   reset() { this.dist = 0; this.last = null; }
-  update(nowMs, input, onStep) {
+  update(nowMs, input, onStep, resolve = (dx, dy) => [dx, dy]) {
     if (this.last === null) { this.last = nowMs; return 0; }
     const dt = Math.min(Math.max(nowMs - this.last, 0), 100) / 1000;
     this.last = nowMs;
     if (!input || input.speed === 0) { this.dist = 0; return 0; }
     this.dist += input.speed * dt;
-    const cost = (input.stepX && input.stepY) ? Math.SQRT2 : 1;
     let steps = 0;
-    while (this.dist >= cost) {
+    for (;;) {
+      const [ex, ey] = resolve(input.stepX, input.stepY);
+      if (!ex && !ey) { this.dist = 0; break; }
+      const cost = Math.hypot(ex, ey);
+      if (this.dist < cost) break;
       this.dist -= cost; steps++;
-      onStep(input.stepX, input.stepY, input.mode === "corrida");
+      onStep(ex, ey, input.mode === "corrida");
     }
     return steps;
   }

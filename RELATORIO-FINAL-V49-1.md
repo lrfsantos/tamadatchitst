@@ -60,3 +60,20 @@ caminhada/corrida, retrato/paisagem), diagonal deslizando em
 parede, minimapa, Companheiros, piso do salão, baús e trono.
 Validação física é a próxima rodada do diretor após autorizar
 publicar no teste.
+
+## Correção pós-auditoria: custo do passo pelo deslocamento efetivo
+Causa confirmada: `StepAccumulator` cobrava √2 pela entrada
+diagonal antes de `resolveDiagonalStep()` transformar a tentativa
+em deslizamento cardinal — deslizar pela parede andava ~29% mais
+devagar. Correção: o acumulador recebe um resolvedor e cobra
+`Math.hypot` do passo efetivo, reavaliado a cada passo (diagonal
+livre √2, cardinal/deslizamento 1, ambos bloqueados nenhum passo
+e nenhum deslocamento pendente acumulado). `joyLoop()` passa o
+resolvedor com `isWalkable` na posição atual. Velocidades
+inalteradas: caminhada 5,714, corrida 8,571 tiles/s.
+Testes novos em `tests/joystick.mjs`: deslizamento nas 4 diagonais
+caminhada/corrida por 20 s simulados na velocidade cardinal cheia,
+ambos bloqueados sem passo nem rajada ao liberar, mudança de
+direção durante o deslizamento, soltura sem resíduo. Suíte
+completa: **23/23 verde**. Arquivos: `js/joystick.js`,
+`js/app.js`, `tests/joystick.mjs`, este relatório.
