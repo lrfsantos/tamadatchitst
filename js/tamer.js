@@ -4,7 +4,7 @@
 // Ressalvas aceitas pelo diretor: idle e andar frente/costas têm
 // quadros quase cópias — compensados com balanço vertical de 1–2px
 // no ritmo; escala já normalizada no corte dos quadros.
-import { createFrameAnimator } from "./animacao.js?v=49";
+import { createFrameAnimator } from "./animacao.js?v=491";
 
 export const TAMER_IDS = ["masculino", "feminina"];
 export const TAMER_LABELS = { masculino: "Tamer (ele)", feminina: "Tamer (ela)" };
@@ -62,8 +62,8 @@ export function ensureTamerSprites(genero) {
   if (spriteCache[g]) return Promise.resolve(true);
   if (!loading[g]) {
     const parts = g === "feminina"
-      ? [import("./sprites-tamer-feminina-a.js?v=49"), import("./sprites-tamer-feminina-b.js?v=49")]
-      : [import("./sprites-tamer-masculino-a.js?v=49"), import("./sprites-tamer-masculino-b.js?v=49")];
+      ? [import("./sprites-tamer-feminina-a.js?v=491"), import("./sprites-tamer-feminina-b.js?v=491")]
+      : [import("./sprites-tamer-masculino-a.js?v=491"), import("./sprites-tamer-masculino-b.js?v=491")];
     loading[g] = Promise.all(parts)
       .then(mods => { spriteCache[g] = Object.assign({}, ...mods.map(m => m.SPRITES)); return true; })
       .catch(() => { loading[g] = null; return false; });
@@ -79,6 +79,7 @@ export function createTamerAnimator() {
   let genero = "masculino";
   const animator = createFrameAnimator({
     defs: tamerDefs(),
+    cacheNamespace: () => genero, // V49.1: sem colisão entre gêneros
     loadImage: key => {
       const src = spriteCache[genero]?.[key];
       if (!src || typeof Image === "undefined") return null;
@@ -91,5 +92,14 @@ export function createTamerAnimator() {
     play(name, opts) { return animator.play(name, opts); },
     draw(ctx, x, baseY, targetH, opts) { return animator.draw(ctx, x, baseY, targetH, opts); },
     get currentName() { return animator.currentName; },
+    get currentToken() { return animator.currentToken; },
   };
+}
+
+// V49.1: altura visual do Tamer como fração da altura da criatura
+// (metas da spec, calibráveis): lar 50–60%, masmorra 55–65%,
+// batalha 45–55%. Criatura é o foco; Tamer complementa.
+export const TAMER_SCALE = { lar: 0.55, masmorra: 0.60, batalha: 0.50 };
+export function tamerTargetHeight(contexto, creatureH) {
+  return creatureH * (TAMER_SCALE[contexto] ?? TAMER_SCALE.lar);
 }

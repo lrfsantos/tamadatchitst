@@ -14,7 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".fase1a-e2-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "tamer.js", "boss.js", "registry.js", "economy.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "tamer.js", "baus.js", "joystick.js", "sprites-joystick.js", "boss.js", "registry.js", "economy.js", "app.js"]) {
   const src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   writeFileSync(join(tmp, f), src);
 }
@@ -100,12 +100,12 @@ function makeEl() {
 
 function makeInstance(name, { locks = true } = {}) {
   const inst = { name, timers: [], listeners: {}, els: new Map(), saves: 0, frameCb: null };
-  inst.battleBtns = {}; inst.dirBtns = {}; inst.careBtns = {}; inst.devBtns = {};
+  inst.docListeners = {}; inst.battleBtns = {}; inst.dirBtns = {}; inst.careBtns = {}; inst.devBtns = {};
   for (const a of ["attack", "skill", "potion", "flee"]) {
     const b = makeEl(); b.dataset.battle = a; inst.battleBtns[a] = b;
   }
   for (const d of ["up", "down", "left", "right"]) {
-    const b = makeEl(); b.dataset.dir = d; inst.dirBtns[d] = b;
+    const b = makeEl(); b.dataset.dir = d; inst.dirBtns[d] = b; b.click = () => { const k = {up:"ArrowUp",down:"ArrowDown",left:"ArrowLeft",right:"ArrowRight"}[d]; for (const fn of (inst.docListeners.keydown || [])) fn({ key: k, preventDefault() {} }); }; 
   }
   for (const a of ["feed", "play", "train", "bath", "clean", "rest"]) {
     const b = makeEl(); b.dataset.action = a; inst.careBtns[a] = b;
@@ -127,7 +127,7 @@ function makeInstance(name, { locks = true } = {}) {
       return [];
     },
     createElement() { return makeEl(); },
-    addEventListener() {},
+    addEventListener(ev, fn) { (inst.docListeners[ev] ||= []).push(fn); },
   };
   inst.window = {
     devicePixelRatio: 1,

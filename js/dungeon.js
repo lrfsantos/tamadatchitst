@@ -1,8 +1,14 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=49";
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, registerSprites, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=49";
-import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=49";
-import { createTamerAnimator, tamerDirFromFacing, turnAnim, tamerBobPx } from "./tamer.js?v=49";
+import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState,
+  buildMinimap, ensureThroneHall, syncThroneGate, chestLocked } from "./expedition.js?v=491";
+// V49.1 minimapa: grade pura (expedition.js) + desenho compacto abaixo.
+// A UI liga passando opts.minimapCtx p/ drawDungeon ou chamando
+// drawMinimap(ctx,map,player,opts) / buildMinimap(map,player,opts).
+export { buildMinimap, syncThroneGate };
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, registerSprites, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=491";
+import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=491";
+import { createTamerAnimator, tamerDirFromFacing, turnAnim, tamerBobPx } from "./tamer.js?v=491";
+import { chestSpriteKey, chestCategory, CHEST_CATEGORIES } from "./baus.js?v=491";
 
 // Tocador próprio da exploração (independente do da batalha).
 const bossAnimator = createVigiaAnimator();
@@ -54,7 +60,7 @@ export function generateDungeon(floor, rng = Math.random) {
   const chests = [];
   for (let i = 0; i < 3 && freeTiles.length; i++) {
     const p = pick();
-    chests.push({ x: p.x, y: p.y, opened: false });
+    chests.push({ x: p.x, y: p.y, opened: false, category: "comum", orientation: "frente" });
   }
   return { W, H, grid, start, exit, enemies, chests, floor };
 }
@@ -67,12 +73,21 @@ let camState=null, fogCache=null, fogComputations=0;
 // mapa com salão do chefe; até lá vale o piso/tinta existentes.
 let ambientePromise=null;
 export function ensureCriptaAmbiente(){
-  if(!ambientePromise) ambientePromise=import("./sprites-cripta-ambiente.js?v=49")
+  if(!ambientePromise) ambientePromise=import("./sprites-cripta-ambiente.js?v=491")
     .then(m=>{ registerSprites(m.AMBIENTE_CRIPTA_SPRITES); return true; })
     .catch(()=>{ ambientePromise=null; return false; });
   return ambientePromise;
 }
 export const fogCacheStats=()=>({computations:fogComputations});
+// Baús por raridade: sprites preguiçosos (48 quadros, ~370KB), só
+// baixam ao desenhar a masmorra; até lá vale o baú procedural.
+let bausPromise=null;
+export function ensureBauSprites(){
+  if(!bausPromise)bausPromise=import("./sprites-baus.js?v=491")
+    .then(m=>{ registerSprites(m.BAU_SPRITES); return true; })
+    .catch(()=>{ bausPromise=null; return false; });
+  return bausPromise;
+}
 export function resetDungeonCamera(){camState=null;fogCache=null;}
 // Névoa: visibleTiles só recalcula quando mapa/posição lógica mudam,
 // nunca a cada frame de animação.
@@ -81,8 +96,35 @@ function cachedVisible(d,x,y){
   fogComputations++; const visible=visibleTiles(d,x,y); fogCache={d,x,y,visible}; return visible;
 }
 
+/* V49.1 minimapa compacto num canvas qualquer (opcional): célula por
+   tile a partir de buildMinimap(); desconhecido não revela nada,
+   descoberto apagado, visível cheio. opts: {bossStatus,bossState,
+   bossDefeated,visible} repassados p/ buildMinimap. */
+const MINIMAP_COLORS={unknown:"#05040e",wall:"#3a3468",floor:"#6b639e",
+  "stairs-up":"#3fd0c9","stairs-down":"#3fd0c9",door:"#b69658",
+  chest:"#f5c451","chest-opened":"#7a6a4a",boss:"#e5484d",player:"#ffffff"};
+export function drawMinimap(ctx, map, player, opts = {}) {
+  const mm = buildMinimap(map, player, opts);
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  const cell = Math.max(2, Math.floor(Math.min(w / mm.W, h / mm.H)));
+  const ox = Math.floor((w - cell * mm.W) / 2), oy = Math.floor((h - cell * mm.H) / 2);
+  ctx.save();
+  ctx.fillStyle = "rgba(5,4,14,.92)"; ctx.fillRect(0, 0, w, h);
+  for (const row of mm.cells) for (const c of row) {
+    ctx.globalAlpha = c.visibility === "discovered" ? 0.5 : 1;
+    ctx.fillStyle = MINIMAP_COLORS[c.kind] || MINIMAP_COLORS.unknown;
+    ctx.fillRect(ox + c.x * cell, oy + c.y * cell, Math.max(1, cell - 1), Math.max(1, cell - 1));
+  }
+  ctx.restore();
+  return mm;
+}
+
 // Render 2.5D: chão em perspectiva leve, paredes extrudadas, entidades ordenadas por y.
 export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "frente", opts = {}) {
+  // V49.1: salão ganha trono/selo/baús também em save antigo e o selo
+  // abre quando a expedição já registra o chefe derrotado (pós
+  // FINAL_DEFEATED); sem bossStatus, nada muda (selo continua travado).
+  if (d.bossHall) { ensureThroneHall(d); if (opts.bossStatus) syncThroneGate(d, opts.bossStatus); }
   // Sala do chefe (andar 3 da Cripta): o centro é o Vigia, não portal.
   const bossRoom = (d.rooms || []).find(r => r.type === "boss") || null;
   const bossAlive = !!bossRoom && opts.bossStatus !== "defeated";
@@ -121,21 +163,38 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     }
     ctx.strokeStyle = "rgba(20,16,44,.45)"; ctx.lineWidth = 1; ctx.strokeRect(X(x)+.5, Y(y)+.5, tw, th);
   }
-  // Salão do chefe: piso distinto, eixo central e altar (assets existentes)
+  // Salão do chefe (V49.1): piso de MATERIAL ÚNICO opaco — textura de
+  // veios integrada ao desenho do piso, alinhada à grade (origem no
+  // canto do salão), sem segunda camada translúcida, sem eixo
+  // luminoso e sem estrelas por cima. Só visual: colisão/mapa/
+  // passagens/posições intactos. Sem a textura (carregando/falha),
+  // pedra discreta opaca tile a tile, também alinhada à grade.
   if (d.bossHall) {
     ensureCriptaAmbiente();
     const bhall=d.bossHall;
-    // piso de veios aprovado (plano, sem colisão); fallback = tinta antiga
-    const veios=floorPattern(ctx,"tile_cripta_veios",tw*2.2);
-    if(veios){ ctx.save();ctx.beginPath();
-      ctx.rect(X(bhall.x),Y(bhall.y),bhall.width*tw,bhall.height*th);ctx.clip();
-      ctx.fillStyle=veios;ctx.fillRect(X(bhall.x),Y(bhall.y),bhall.width*tw,bhall.height*th);
-      ctx.fillStyle="rgba(20,14,48,.28)";
-      ctx.fillRect(X(bhall.x),Y(bhall.y),bhall.width*tw,bhall.height*th);ctx.restore(); }
-    else { ctx.fillStyle="rgba(38,28,74,.55)";
-      ctx.fillRect(X(bhall.x),Y(bhall.y),bhall.width*tw,bhall.height*th); }
-    ctx.fillStyle="rgba(108,229,232,.16)";
-    ctx.fillRect(X(bhall.axisX),Y(bhall.y),tw,bhall.height*th); // eixo ao chefe
+    const veios=floorPattern(ctx,"tile_cripta_veios",tw*2);
+    ctx.save();ctx.beginPath();
+    ctx.rect(X(bhall.x),Y(bhall.y),bhall.width*tw,bhall.height*th);ctx.clip();
+    if(veios){ ctx.translate(X(bhall.x),Y(bhall.y));
+      ctx.fillStyle=veios;ctx.fillRect(0,0,bhall.width*tw,bhall.height*th); }
+    else for(let yy=bhall.y;yy<bhall.y+bhall.height;yy++)
+      for(let xx=bhall.x;xx<bhall.x+bhall.width;xx++){
+        ctx.fillStyle=(xx+yy)%2?"#453e73":"#3f3870";
+        ctx.fillRect(X(xx),Y(yy),tw+1,th+1); }
+    ctx.restore();
+    // grade discreta sobre o material único
+    ctx.strokeStyle="rgba(20,16,44,.35)";ctx.lineWidth=1;
+    for(let yy=bhall.y;yy<bhall.y+bhall.height;yy++)
+      for(let xx=bhall.x;xx<bhall.x+bhall.width;xx++)
+        ctx.strokeRect(X(xx)+.5,Y(yy)+.5,tw,th);
+    // Marcos da aproximação ao trono: incrustação plana de latão no
+    // piso (atravessável, sem brilho) emoldurando o caminho do arco
+    // ao altar; braseros sólidos flanqueiam (desenhados por linha).
+    if(bhall.approach){ const ap=bhall.approach.inlay;
+      ctx.strokeStyle="rgba(182,150,88,.55)";ctx.lineWidth=2;
+      ctx.strokeRect(X(ap.x)+3,Y(ap.y)+3,ap.width*tw-6,ap.height*th-6);
+      ctx.strokeStyle="rgba(182,150,88,.3)";ctx.lineWidth=1;
+      ctx.strokeRect(X(ap.x)+7,Y(ap.y)+7,ap.width*tw-14,ap.height*th-14); }
     // Altar = incrustação PLANA no piso (atravessável de propósito, o
     // jogador pisa no tile do chefe p/ iniciar a batalha): só moldura
     // fina e runas no chão, sem cara de plataforma sólida.
@@ -195,7 +254,32 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
       ctx.beginPath(); ctx.ellipse(cx, base - bh2, bw * (0.4 + openP * 0.7), th * (0.3 + openP * 0.6), 0, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1;
     }
-    // corpo
+    ensureBauSprites();
+    const bauImg = tileImg(chestSpriteKey(ch, openP >= 0.5));
+    if (bauImg && bauImg.complete && bauImg.naturalWidth) {
+      const dw = tw * 0.92, dh = dw; // canvas 128x128, base alinhada
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = ch.opened && openP >= 1 ? 0.82 : 1;
+      ctx.drawImage(bauImg, cx - dw / 2, base + th * 0.06 - dh, dw, dh);
+      ctx.globalAlpha = 1;
+      if (!ch.opened) {
+        ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(t * 3 + ch.x));
+        ctx.fillStyle = CHEST_CATEGORIES[chestCategory(ch)].glow;
+        ctx.font = `${Math.max(12, th * 0.5)}px system-ui`;
+        ctx.textAlign = "center";
+        ctx.fillText("✦", cx + bw * 0.42, base - bh2 * 1.02 + Math.sin(t * 4 + ch.x) * 2);
+        ctx.textAlign = "left"; ctx.globalAlpha = 1;
+      }
+      if (chestLocked(d, ch)) {
+        ctx.fillStyle = "rgba(108,229,232,.28)";
+        ctx.fillRect(cx - bw / 2 - 2, base - bh2 * 1.05, bw + 4, bh2 * 1.05);
+        ctx.fillStyle = "rgba(108,229,232,.85)";
+        for (const fx of [-0.32, 0, 0.32]) ctx.fillRect(cx + bw * fx - 1.5, base - bh2 * 1.05, 3, bh2 * 1.05);
+      }
+      ctx.restore();
+      continue;
+    }
+    // corpo (fallback procedural enquanto o sprite baixa)
     ctx.fillStyle = ch.opened ? "#4c3a26" : "#7a4a21";
     ctx.fillRect(cx - bw / 2, base - bh2 * 0.62, bw, bh2 * 0.62);
     ctx.fillStyle = ch.opened ? "#5d4830" : "#96602c";
@@ -237,6 +321,14 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
       ctx.fillText("✦", cx + bw * 0.42, base - bh2 * 1.02 + Math.sin(t * 4 + ch.x) * 2);
       ctx.textAlign = "left"; ctx.globalAlpha = 1;
     }
+    if (chestLocked(d, ch)) {
+      // Baú atrás do trono selado até FINAL_DEFEATED: barras espectrais
+      // sobre o baú (o tile também está bloqueado pelo selo).
+      ctx.fillStyle = "rgba(108,229,232,.28)";
+      ctx.fillRect(cx - bw / 2 - 2, base - bh2 * 1.05, bw + 4, bh2 * 1.05);
+      ctx.fillStyle = "rgba(108,229,232,.85)";
+      for (const fx of [-0.32, 0, 0.32]) ctx.fillRect(cx + bw * fx - 1.5, base - bh2 * 1.05, 3, bh2 * 1.05);
+    }
     ctx.restore();
   }
 
@@ -268,12 +360,19 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     }
   };
   const entities = []; // Fase 1A: inimigos aleatórios seguem invisíveis
+  // V49.1: Draughen (Vigia) EM PÉ em frente ao trono (tile do chefe,
+  // trono sólido logo atrás ao norte), idle frontal orientado ao
+  // jogador que entra pelo arco ao sul — revelação visual ao entrar
+  // no salão, sem cinemática. Sombra no chão: ele está de pé, não flutua.
   if (bossAlive) entities.push({ y: bossRoom.cy, draw: () => {
     if (tileVisibility(d, player.x, player.y, bossRoom.cx, bossRoom.cy, visible) !== "visible") return;
     const form = opts.bossForm === "rage" ? "rage" : "normal";
     ensureVigiaSprites(form); // lazy: só baixa a forma ao ver o chefe
     bossAnimator.play(vigiaIdleAnim(form), { now: t * 1000 });
     const cx = X(bossRoom.cx) + tw / 2, base = Y(bossRoom.cy) + th * 1.05;
+    ctx.save(); ctx.fillStyle = "rgba(0,0,0,.45)";
+    ctx.beginPath(); ctx.ellipse(cx, base + 2, tw * 0.55, th * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
     // Sem quadro ainda (carregando/falha): silhueta espectral simples,
     // nunca o sprite de outro personagem no lugar do chefe.
     if (!bossAnimator.draw(ctx, cx, base, th * 2.5, { now: t * 1000 })) {
@@ -365,6 +464,50 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
       ctx.fillStyle="#8f7fe8";ctx.fillRect(X(st.x)+tw*.1,Y(st.y)-wallH*.78,tw*.8,Math.max(4,th*.14));
       ctx.fillStyle="#17142c";ctx.fillRect(X(st.x),Y(st.y)+th*.72,tw,th*.28); // plinto = tile bloqueado inteiro
     }
+    // V49.1 marcos do salão (sólido visual = tile de colisão):
+    for(const st of (d.structures||[])){
+      if(st.type==="brazier"&&st.y===y&&inView(st.x,st.y)){
+        // brasero da aproximação: pedestal no tile, tigela e chama
+        const cx=X(st.x)+tw/2, base=Y(st.y)+th*.94;
+        ctx.fillStyle="#2e2450";ctx.fillRect(X(st.x)+tw*.22,base-th*.55,tw*.56,th*.55);
+        ctx.fillStyle="#453a75";ctx.fillRect(X(st.x)+tw*.1,base-th*.72,tw*.8,th*.2);
+        ctx.fillStyle="rgba(182,150,88,.9)";ctx.fillRect(X(st.x)+tw*.1,base-th*.72,tw*.8,3);
+        const fl=0.85+0.15*Math.sin(t*7+st.x);
+        ctx.save();ctx.globalAlpha=.9;ctx.fillStyle="#f5a451";
+        ctx.beginPath();ctx.ellipse(cx,base-th*.92,tw*.2*fl,th*.3*fl,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle="#ffe9a3";
+        ctx.beginPath();ctx.ellipse(cx,base-th*.86,tw*.1*fl,th*.17*fl,0,0,Math.PI*2);ctx.fill();
+        ctx.restore();
+      }
+      if(st.type==="throne"&&st.y===y&&inView(st.x+1,st.y)){
+        // trono atrás do Draughen: encosto alto, assento e estrado
+        // ocupando exatamente os 3 tiles de colisão (9-11,1)
+        const tx=X(st.x), ty=Y(st.y);
+        ctx.fillStyle="#2e2450";ctx.fillRect(tx,ty+th*.55,tw*3,th*.45); // estrado
+        ctx.fillStyle="#453a75";ctx.fillRect(tx+tw*.55,ty-wallH*1.15,tw*1.9,wallH*1.15+th*.6); // encosto
+        ctx.fillStyle="#5a4d94";ctx.fillRect(tx+tw*.8,ty-wallH*.92,tw*1.4,wallH*.92+th*.35);
+        ctx.fillStyle="rgba(182,150,88,.95)";
+        ctx.fillRect(tx+tw*.55,ty-wallH*1.15,tw*1.9,4);
+        ctx.fillRect(tx,ty+th*.55,tw*3,3);
+        ctx.fillStyle="#6ce5e8";
+        ctx.beginPath();ctx.arc(tx+tw*1.5,ty-wallH*.78,Math.max(3,tw*.11),0,Math.PI*2);ctx.fill(); // gema do encosto
+        ctx.fillStyle="#3a2f66";ctx.fillRect(tx+tw*.7,ty+th*.28,tw*1.6,th*.3); // assento
+        ctx.fillStyle="#2e2450";
+        ctx.fillRect(tx+tw*.18,ty+th*.1,tw*.34,th*.55); // braços
+        ctx.fillRect(tx+tw*2.48,ty+th*.1,tw*.34,th*.55);
+      }
+      if(st.type==="throne-gate"&&st.y===y&&!d.throneGateUnlocked){
+        // selo espectral sobre os baús atrás do trono (tiles de
+        // colisão do selo), some de vez após FINAL_DEFEATED
+        for(const c of st.collision){ if(!inView(c.x,c.y))continue;
+          ctx.fillStyle="rgba(108,229,232,.14)";
+          ctx.fillRect(X(c.x)+2,Y(c.y)-wallH*.55,tw-4,wallH*.55+th*.9);
+          ctx.fillStyle="rgba(108,229,232,.75)";
+          ctx.fillRect(X(c.x)+tw*.48,Y(c.y)-wallH*.55,Math.max(2,tw*.06),wallH*.55+th*.9);
+          ctx.fillRect(X(c.x)+2,Y(c.y)-wallH*.55,tw-4,3);
+        }
+      }
+    }
     if(arch&&y===arch.y+1)drawArchBack();
     if(arch&&archState==="front"&&y===arch.y)drawArchFront();
     for (const e of entities) if (Math.floor(e.y) === y) e.draw();
@@ -387,4 +530,9 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   grad.addColorStop(0, "rgba(0,0,0,0)");
   grad.addColorStop(1, "rgba(5,4,14,.72)");
   ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+  // V49.1 minimapa opcional: canvas passado pela UI; chamadas
+  // existentes sem opts.minimapCtx não mudam em nada.
+  if (opts.minimapCtx)
+    drawMinimap(opts.minimapCtx, d, player,
+      { bossStatus: opts.bossStatus || null, visible });
 }

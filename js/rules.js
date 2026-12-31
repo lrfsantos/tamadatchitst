@@ -1,6 +1,7 @@
 // Regras puras da Fase 0 — sem DOM, sem localStorage, testáveis em Node.
-import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES, LINES } from "./data.js?v=49";
-import { enemyPoolForFloor as economyPool, bossProgressOf } from "./economy.js?v=49";
+import { SLEEP_DURATION_MS, MAX_ELAPSED_MS, OFFLINE_RATE, ITEMS, ENEMIES, LINES } from "./data.js?v=491";
+import { enemyPoolForFloor as economyPool, bossProgressOf } from "./economy.js?v=491";
+import { normalizeChest } from "./baus.js?v=491";
 export { bossProgressOf };
 
 export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -38,6 +39,18 @@ export function chestCoins(floor, hasCharm, rng = Math.random) {
   const base = 18 + Math.floor(rng() * 23); // 18..40
   return Math.round(base * (hasCharm ? 1.25 : 1) * (1 + floor * 0.12));
 }
+// Loot ÚNICO de baú (decisão definitiva 2026-12-31): comum, raro,
+// lendário e secreto compartilham exatamente estas regras — por
+// isso a função nem recebe categoria. Moedas chestCoins; 45% de
+// item (poção/fruta 50/50); +5 XP. Não adicionar multiplicador/
+// chance/XP por categoria sem nova decisão de design aprovada.
+export const CHEST_ITEM_CHANCE = 0.45;
+export const CHEST_XP = 5;
+export function chestReward(floor, hasCharm, rng = Math.random) {
+  const coins = chestCoins(floor, hasCharm, rng);
+  const item = rng() < CHEST_ITEM_CHANCE ? (rng() < 0.5 ? "pocao" : "fruta") : null;
+  return { coins, item, xp: CHEST_XP };
+}
 export function portalBonus(floor) { return 15 + floor * 5; }
 // Bônus do portal uma única vez por andar: marca o andar e devolve o bônus,
 // ou null se já foi resgatado.
@@ -74,6 +87,9 @@ export function restoreDungeonRun(run) {
   // saves antigos são descartados na migração (assets/dados preservados);
   // uma batalha antiga em andamento se recupera pelos campos do battleRun.
   dungeon.enemies = [];
+  // Baús de save antigo sem category/orientation (ou inválidas)
+  // normalizam p/ comum/frente sem tocar opened/posição/selo.
+  for (const c of dungeon.chests) normalizeChest(c);
   return { dungeon, player };
 }
 export function canEnterFreshFloor(state) {

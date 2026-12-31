@@ -1,26 +1,29 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=49";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=49";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=49";
-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=49";
-import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=49";
-import { enemyArt, battleFlip, FACES } from "./registry.js?v=49";
-import { buildNormalEnemyTemplate, bossProgressOf } from "./economy.js?v=49";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=491";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=491";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=491";
+import { chestName, claimChest } from "./baus.js?v=491";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=491";
+import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=491";
+import { enemyArt, lineArt, battleFlip, FACES } from "./registry.js?v=491";
+import { buildNormalEnemyTemplate, bossProgressOf } from "./economy.js?v=491";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
-  chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
+  chestReward, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
   grantKeyItemOnce, resolveStoneDrop, hatchStone, swapRosterMonster, STONE_DROP_CHANCE,
-} from "./rules.js?v=49";
+} from "./rules.js?v=491";
 import {
   VIGIA_NAME, createVigiaAnimator, ensureVigiaSprites, vigiaSpriteSource,
   vigiaBattleAnim, vigiaIdleAnim, lineageFormForStage, lineageAnim, STONE_SPRITE_KEY, HATCH_FRAMES, HATCH_ANIMATIONS,
-} from "./vigia.js?v=49";
-import { normalizeTamerChoice, createTamerAnimator, tamerBobPx } from "./tamer.js?v=49";
+} from "./vigia.js?v=491";
+import { normalizeTamerChoice, createTamerAnimator, tamerBobPx, tamerTargetHeight } from "./tamer.js?v=491";
+import { joystickInput, StepAccumulator, resolveDiagonalStep } from "./joystick.js?v=491";
+import { JOYSTICK_SPRITES } from "./sprites-joystick.js?v=491";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -636,6 +639,19 @@ function renderNow() {
   const tamerAtual = $("#tamer-atual");
   if (tamerAtual) tamerAtual.textContent =
     `Atual: ${S.tamer === "feminina" ? "Tamer (ela)" : "Tamer (ele)"}.`;
+  // V49.1: Companheiros — ativo + roster, troca pública persistida.
+  const compList = $("#companions-list");
+  if (compList) {
+    const stageName = m => LINES.find(l => l.id === m.lineId)?.stages?.[m.stage]?.name || m.name;
+    const row = (m, active, idx) => `<li><span><b>${m.name}</b> · ${stageName(m)} · Nv. ${m.level}` +
+      (active ? ` <span class="chip">Ativo</span>` : "") + `</span>` +
+      (active ? "" : `<button class="btn primary" data-companion="${idx}" ${inBattle ? "disabled" : ""}>Trocar</button>`) + `</li>`;
+    compList.innerHTML = row(S, true, -1) +
+      (Array.isArray(S.roster) ? S.roster.map((m, i) => row(m, false, i)).join("") : "") +
+      (!S.roster?.length ? `<li><span>Nenhum outro companheiro ainda — ecloda uma pedra para ter outro.</span></li>` : "");
+    const note = $("#companions-note");
+    if (note) note.textContent = inBattle ? "Troca indisponível durante a batalha." : "";
+  }
   $("#monster-title").textContent = `${S.name}`;
   $("#monster-stage").textContent = `${species().name} · ${species().title}`;
   $("#monster-level").textContent = `Nv. ${S.level}`;
@@ -1132,7 +1148,7 @@ function updateDungeonButtonNow() {
   $("#dungeon-empty").classList.toggle("hidden", !!dungeon);
   $("#dungeon-log").classList.toggle("hidden", !dungeon);
   $("#dungeon-wrap").classList.toggle("hidden", !dungeon);
-  $("#dungeon-dpad").classList.toggle("hidden", !dungeon);
+  $("#dungeon-joystick").classList.toggle("hidden", !dungeon);
 }
 function gateMessage(reason) {
   toast(reason === "hp"
@@ -1193,7 +1209,7 @@ function enterDungeon() {
   } });
 }
 function leaveDungeon(msg) {
-  closeFloorConfirm(); stopHold();
+  closeFloorConfirm(); joyStop();
   // Sem escrita: o andar já está serializado no último commit.
   dungeon = null; player = null;
   updateDungeonButton();
@@ -1235,7 +1251,7 @@ function openFloorConfirm(dx, dy, nx, ny, info) {
   if (floorConfirm || floorTransitionBusy) return;
   floorConfirm = { dx, dy, tx: nx, ty: ny, ...info,
     fromFloor: expedition?.currentFloor ?? S?.floor ?? 1 };
-  stopHold();
+  joyStop();
   const el = $("#floor-confirm"), txt = $("#floor-confirm-text");
   if (txt) txt.textContent = info.kind === "up"
     ? `Deseja subir para o andar anterior (andar ${info.toFloor})?`
@@ -1271,15 +1287,16 @@ function answerFloorConfirm(yes) {
 }
 function move(dx, dy, opts = {}) {
   const nowMs = performance.now();
-  if (nowMs - lastMoveCallAt < 280) tamerRunUntil = nowMs + 450; // segurar = correr
+  if (opts.running !== undefined) { if (opts.running) tamerRunUntil = nowMs + 450; }
+  else if (nowMs - lastMoveCallAt < 280) tamerRunUntil = nowMs + 450; // teclado segurado
   lastMoveCallAt = nowMs;
   facing = dx > 0 ? "frente34" : dx < 0 ? "frente34-esq" : dy > 0 ? "frente" : "costas";
-  if (floorConfirm) { stopHold(); return; } // pergunta aberta: movimento bloqueado
+  if (floorConfirm) { joyStop(); return; } // pergunta aberta: movimento bloqueado
   // Transição já confirmada aguardando a transação: nenhum movimento
   // externo entra (tecla/toque repetidos inclusos); só a chamada interna
   // confirmada executa. O bloqueio cai no finally de answerFloorConfirm,
   // inclusive em falha de persistência (retry segue pelo fluxo existente).
-  if (floorTransitionBusy && !opts.confirmedTransition) { stopHold(); return; }
+  if (floorTransitionBusy && !opts.confirmedTransition) { joyStop(); return; }
   if (persistBlocked) { retryPersistBlocked(); return; }
   if (!dungeon || inBattle || !S) return;
   if (!opts.confirmedTransition && player && !S.encounter?.pending && !S.battleRun) {
@@ -1299,7 +1316,7 @@ function move(dx, dy, opts = {}) {
       const suppressed = cancelSuppress && cancelSuppress.floor === curFloor &&
         cancelSuppress.tx === nx && cancelSuppress.ty === ny &&
         cancelSuppress.x === player.x && cancelSuppress.y === player.y;
-      if (disarmed || suppressed) { stopHold(); return; }
+      if (disarmed || suppressed) { joyStop(); return; }
       openFloorConfirm(dx, dy, nx, ny, info);
       return; // sem movimento, sem gravação, sem troca de andar
     }
@@ -1330,15 +1347,16 @@ function move(dx, dy, opts = {}) {
     captured = { dx, dy, nx, ny, region, portal, stairsBack, floorChange: null,
       pressure: S.encounter.pressure, protection: S.encounter.protection,
       chest: null, portalBonus: null, pending: null };
-    if (chest) {
-      chest.opened = true; chest.openedAt = Date.now(); S.chestsOpened++;
-      const coins = chestCoins(dungeon.floor, !!S.inv.amuleto);
-      const item = Math.random() < 0.45 ? (Math.random() < 0.5 ? "pocao" : "fruta") : null;
-      captured.chest = { coins, item };
+    if (chest && claimChest(chest)) {
+      S.chestsOpened++;
+      // Loot idêntico p/ toda categoria (chestReward nem recebe a
+      // categoria); só o nome no log muda.
+      const { coins, item, xp } = chestReward(dungeon.floor, !!S.inv.amuleto);
+      captured.chest = { coins, item, xp, name: chestName(chest) };
       S.coins += coins;
-      if (item) { S.inv[item] = (S.inv[item] || 0) + 1; dlog(`Baú! +${coins} moedas e ${ITEMS[item].name}.`); }
-      else dlog(`Baú! +${coins} moedas.`);
-      gainXp(5);
+      if (item) { S.inv[item] = (S.inv[item] || 0) + 1; dlog(`${chestName(chest)}! +${coins} moedas e ${ITEMS[item].name}.`); }
+      else dlog(`${chestName(chest)}! +${coins} moedas.`);
+      gainXp(xp);
     }
     if (room?.type === "rest") {
       if (!dungeon.events.restUsed) {
@@ -1428,7 +1446,7 @@ function move(dx, dy, opts = {}) {
       render();
       return;
     }
-    if (captured?.chest) tamerActionFx = { name: "abrir-bau", until: performance.now() / 1000 + 0.85 };
+    if (captured?.chest) tamerActionFx = { name: "abrir-bau", token: `bau-${performance.now()}`, until: performance.now() / 1000 + 0.85 };
     if (result.value?.advanced) armArrivalDisarm();
     if (result.value?.recover) { recoverPendingEncounter(); return; }
     if (result.value?.portal) { enterDungeon(); return; }
@@ -1502,14 +1520,14 @@ function retryPersistBlocked() {
       S.encounter.protection = o.protection;
       if (o.chest) {
         const chest = dungeon.chests.find(c => c.x === o.nx && c.y === o.ny);
-        if (chest && !chest.opened) {
-          chest.opened = true; chest.openedAt = Date.now(); S.chestsOpened++;
+        if (chest && claimChest(chest)) {
+          S.chestsOpened++;
           S.coins += o.chest.coins;
           if (o.chest.item) S.inv[o.chest.item] = (S.inv[o.chest.item] || 0) + 1;
           dlog(o.chest.item
-            ? `Baú! +${o.chest.coins} moedas e ${ITEMS[o.chest.item].name}.`
-            : `Baú! +${o.chest.coins} moedas.`);
-          gainXp(5);
+            ? `${o.chest.name || "Baú"}! +${o.chest.coins} moedas e ${ITEMS[o.chest.item].name}.`
+            : `${o.chest.name || "Baú"}! +${o.chest.coins} moedas.`);
+          gainXp(o.chest.xp ?? 5);
         }
       }
       if (o.portal && !dungeon.portalClaimed) {
@@ -2088,13 +2106,13 @@ function battleAction(action, captured = null) {
 }
 
 /* ---------- telas / abas ---------- */
-const SCREENS = ["home", "dungeon", "shop", "menu", "status", "story", "settings", "dev"];
+const SCREENS = ["home", "dungeon", "shop", "menu", "status", "story", "settings", "dev", "companions"];
 function switchTabNow(name) {
   if (name === "dungeon" && S && isSleeping(S) && !inBattle) { blockedBySleep(); return; }
   applyTab(name);
 }
 function applyTabNow(name) {
-  const navName = ["status", "story", "settings", "dev"].includes(name) ? "menu" : name;
+  const navName = ["status", "story", "settings", "dev", "companions"].includes(name) ? "menu" : name;
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === navName));
   for (const n of SCREENS)
     $(`#tab-${n}`).classList.toggle("hidden", n !== name);
@@ -2241,9 +2259,14 @@ function frame(now) {
     // V49: Tamer escolhido no lar, ao lado do monstro (idle de frente,
     // respiração compensada). Carregando: simplesmente não desenha.
     homeTamerAnimator.setGenero(S.tamer);
-    homeTamerAnimator.play(activePose === "pet" ? "examinar" : "idle-frente", { now: performance.now() });
-    homeTamerAnimator.draw(hctx, hc.width * 0.15, groundY - tamerBobPx("idle", "frente", t, monsterSize * 0.2),
-      monsterSize * 0.82, { now: performance.now() });
+    homeTamerAnimator.play(activePose === "pet" ? "examinar" : "idle-frente",
+      { now: performance.now(), token: activePose === "pet" ? `pet-${poseUntil}` : null });
+    // V49.1: dupla — criatura foco, Tamer lateral, menor (55%) e
+    // separado; x acompanha largura sem colar em tela estreita.
+    homeTamerAnimator.draw(hctx,
+      Math.max(hc.width * 0.13, hc.width / 2 - monsterSize * 0.62),
+      groundY - tamerBobPx("idle", "frente", t, monsterSize * 0.2),
+      tamerTargetHeight("lar", monsterSize * 0.94), { now: performance.now() });
     particles = particles.filter(p => p.life > 0);
     for (const p of particles) {
       p.x += p.vx * 0.016; p.y += p.vy * 0.016; p.vy -= 0.0012; p.life -= 0.012;
@@ -2264,7 +2287,9 @@ function frame(now) {
         { bossStatus: expedition?.boss?.status || null,
           bossForm: battle?.form || "normal",
           tamer: S.tamer, running: performance.now() < tamerRunUntil,
-          tamerAction: tamerActionFx });
+          tamerAction: tamerActionFx,
+          minimapCtx: (() => { const mc = $("#minimap-canvas");
+            return mc && !mc.classList.contains("hidden") ? mc.getContext("2d") : null; })() });
     }
     if (inBattle && battle) {
       const bc = $("#battle-canvas"), bctx = bc.getContext("2d");
@@ -2316,9 +2341,10 @@ function frame(now) {
         mineFx.type === "ataque" ? "comandar" : mineFx.type === "especial" ? "invocar"
         : mineFx.type === "dor" ? "dano" : mineFx.type === "feliz" ? "vitoria"
         : mineFx.type === "fuga" ? "correr-esquerda" : "idle-direita",
-        { now: performance.now() });
-      battleTamerAnimator.draw(bctx, bc.width * 0.085, ground, bh * 0.78,
-        { now: performance.now() });
+        { now: performance.now(),
+          token: mineFx.type ? `battle-${mineFx.type}-${activeBattleFx("mine")?.started}` : null });
+      battleTamerAnimator.draw(bctx, bc.width * 0.07, ground,
+        tamerTargetHeight("batalha", bh), { now: performance.now() });
       const mineChar = CHAR_BY_KIND[monsterArt().kind];
       let vigiaMineDrawn = false;
       if (isVigiaLine()) {
@@ -2328,11 +2354,11 @@ function frame(now) {
           : mineFx.type === "fuga" ? "run" : "idle";
         playerAnimator.play(lineageAnim(S.stage, group), { now: performance.now() });
         vigiaMineDrawn = playerAnimator.draw(bctx, bc.width * 0.24, ground, bh,
-          { now: performance.now(), flip: battleFlip(FACES.RIGHT, "left") });
+          { now: performance.now(), flip: group === "run" }); // fuga: corre p/ longe do inimigo
       }
       if (!vigiaMineDrawn && !drawFighter({ char: mineChar, fx: mineFx, baseX: bc.width * 0.24,
           dir: 1, flip: false, side: "left", phase: 0, float: FLOAT_KINDS.has(monsterArt().kind),
-          fallbackKey: OW_BY_KIND[monsterArt().kind] }))
+          fallbackKey: OW_BY_KIND[monsterArt().kind], reg: lineArt(S.lineId) }))
         drawMonster(bctx, bc.width * 0.24, ground, bh, { ...monsterArt(), t, mood: "ok" });
       const foeChar = CHAR_BY_ENEMY[battle.enemyId];
       let vigiaDrawn = false;
@@ -2367,7 +2393,7 @@ function frame(now) {
           dir: -1, flip: true, side: "right", reg: enemyArt(battle.enemyId), phase: 2, float: FLOAT_ENEMIES.has(battle.enemyId),
           fallbackKey: OW_BY_ENEMY[battle.enemyId] })) {
         if (!drawSprite(bctx, OW_BY_ENEMY[battle.enemyId], bc.width * 0.76, ground, bh,
-            { flip: true, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId), breathe: 1 })) {
+            { flip: battleFlip(enemyArt(battle.enemyId)?.faces || FACES.FRONT, "right"), t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId), breathe: 1 })) {
           bctx.save(); bctx.translate(bc.width * 0.76, 0); bctx.scale(-1, 1); bctx.translate(-bc.width * 0.76, 0);
           drawMonster(bctx, bc.width * 0.76, ground, bh,
             { kind: battle.kind, colors: battle.colors, stage: 0, t: t + 2, mood: "sad" });
@@ -2536,36 +2562,74 @@ document.querySelectorAll("[data-dev]").forEach(b =>
     transact(`dev-${b.dataset.dev}`, () => { devTools[b.dataset.dev](); render(); });
   }));
 $("#enter-dungeon").addEventListener("click", () => enterDungeon());
-/* Controle moderno: segurar a seta anda sem parar (toque = 1 passo,
-   segurar = repete apos uma pausa curta). Soltar/sair/cancelar para;
-   batalha, portal ou bloqueio tambem param a repeticao. */
-let holdTimer = null, holdDelay = null;
-function stopHold() {
-  if (holdTimer) clearInterval(holdTimer);
-  if (holdDelay) clearTimeout(holdDelay);
-  holdTimer = holdDelay = null;
+/* Joystick virtual analógico (substitui as setas no mobile).
+   Fonte única: enquanto o joystick controla, teclado é ignorado. */
+let joyPointer = null, joyMode = "inativo", joyInput = null, joyRaf = null;
+const joySteps = new StepAccumulator();
+function joyBlocked() {
+  return !dungeon || inBattle || persistBlocked || floorConfirm ||
+    floorTransitionBusy || S?.encounter?.pending || S?.battleRun ||
+    $("#tab-dungeon").classList.contains("hidden");
 }
-document.querySelectorAll("[data-dir]").forEach(b => {
-  const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[b.dataset.dir];
-  b.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    stopHold();
-    move(d[0], d[1]);
-    holdDelay = setTimeout(() => {
-      holdTimer = setInterval(() => {
-        if (!dungeon || inBattle || persistBlocked || floorConfirm || floorTransitionBusy || S?.encounter?.pending || S?.battleRun) { stopHold(); return; }
-        move(d[0], d[1]);
-      }, 175);
-    }, 300);
-  });
-  for (const ev of ["pointerup", "pointerleave", "pointercancel", "lostpointercapture"])
-    b.addEventListener(ev, stopHold);
-  b.addEventListener("contextmenu", e => e.preventDefault());
-  // Teclado (Enter/Espaco no botao focado) continua andando 1 passo.
-  b.addEventListener("click", e => { if (!e || e.detail === 0) move(d[0], d[1]); });
-});
-window.addEventListener("blur", stopHold);
-document.addEventListener("visibilitychange", () => { if (document.hidden) stopHold(); });
+function joyRender() {
+  const el = $("#dungeon-joystick"); if (!el) return;
+  const pressed = joyPointer !== null;
+  $("#joy-base").src = JOYSTICK_SPRITES[pressed ? "base-pressed" : "base-normal"];
+  const knob = $("#joy-knob");
+  knob.src = JOYSTICK_SPRITES[pressed ? "knob-pressed" : "knob-normal"];
+  const x = pressed && joyInput ? joyInput.knobX : 0;
+  const y = pressed && joyInput ? joyInput.knobY : 0;
+  knob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+}
+function joyStop() {
+  joyPointer = null; joyMode = "inativo"; joyInput = null;
+  joySteps.reset();
+  if (joyRaf) cancelAnimationFrame(joyRaf);
+  joyRaf = null; joyRender();
+}
+function joyLoop(now) {
+  if (joyPointer === null) return;
+  if (joyBlocked()) { joyStop(); return; }
+  // resolve antes de cobrar: custo segue o passo efetivo
+  // (deslizamento cardinal custa 1, não √2 da entrada diagonal)
+  joySteps.update(now, joyInput,
+    (dx, dy, running) => { if (dx || dy) move(dx, dy, { running }); },
+    (dx, dy) => (dx && dy && player && dungeon)
+      ? resolveDiagonalStep(dx, dy, joyInput.dirX, joyInput.dirY,
+          (ox, oy) => isWalkable(dungeon, player.x + ox, player.y + oy))
+      : [dx, dy]);
+  joyRaf = requestAnimationFrame(joyLoop);
+}
+function joyUpdate(e) {
+  const el = $("#dungeon-joystick"), r = el.getBoundingClientRect();
+  const radius = r.width / 2 - 14;
+  joyInput = joystickInput(joyMode === "corrida" ? "corrida" : "caminhada",
+    e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), radius);
+  joyMode = joyInput.mode; joyRender();
+}
+{
+  const el = $("#dungeon-joystick");
+  if (el) {
+    el.addEventListener("pointerdown", e => {
+      if (joyPointer !== null || joyBlocked()) return;
+      e.preventDefault();
+      joyPointer = e.pointerId;
+      el.setPointerCapture?.(e.pointerId);
+      joySteps.reset(); joyUpdate(e);
+      joyRaf = requestAnimationFrame(joyLoop);
+    });
+    el.addEventListener("pointermove", e => {
+      if (e.pointerId !== joyPointer) return;
+      e.preventDefault(); joyUpdate(e);
+    });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
+      el.addEventListener(ev, e => { if (e.pointerId === joyPointer) joyStop(); });
+    el.addEventListener("contextmenu", e => e.preventDefault());
+    joyRender();
+  }
+}
+window.addEventListener("blur", joyStop);
+document.addEventListener("visibilitychange", () => { if (document.hidden) joyStop(); });
 $("#floor-confirm-yes")?.addEventListener("click", () => answerFloorConfirm(true));
 $("#floor-confirm-no")?.addEventListener("click", () => answerFloorConfirm(false));
 document.addEventListener("keydown", e => {
@@ -2575,6 +2639,7 @@ document.addEventListener("keydown", e => {
     else if (e.key.startsWith("Arrow")) e.preventDefault();
     return;
   }
+  if (joyPointer !== null) return; // fonte única de movimento
   if (!dungeon || $("#tab-dungeon").classList.contains("hidden")) return;
   const map = { ArrowUp: [0,-1], w: [0,-1], ArrowDown: [0,1], s: [0,1],
                 ArrowLeft: [-1,0], a: [-1,0], ArrowRight: [1,0], d: [1,0] };
@@ -2590,6 +2655,26 @@ $("#story-teaser").addEventListener("click", () => {
   el.textContent = "“Dizem que a porta só abre para quem tem um monstro que confia de verdade no dono. Vínculo, sabe? Ninguém da vila conseguiu ainda…” — Dona Coruja, lojista.";
   el.classList.remove("hidden");
 });
+{
+  document.addEventListener("click", e => {
+    const btn = e.target.closest?.("[data-companion]");
+    if (!btn || !S) return;
+    if (inBattle) { toast("Não dá para trocar de companheiro durante a batalha."); return; }
+    const idx = Number(btn.dataset.companion);
+    transact("swap-companion", () => {
+      const r = swapRosterMonster(S, idx);
+      if (!r.ok) return { ok: false };
+      render(); ensurePlayerSprites();
+      toast(`Agora quem acompanha você é ${r.name}.`);
+      return { ok: true, name: r.name };
+    });
+  });
+  $("#minimap-toggle")?.addEventListener("click", () => {
+    const c = $("#minimap-canvas");
+    const open = c.classList.toggle("hidden") === false;
+    $("#minimap-toggle").setAttribute("aria-expanded", String(open));
+  });
+}
 for (const g of ["masculino", "feminina"]) {
   $(`#tamer-${g}`)?.addEventListener("click", () => {
     if (!S || S.tamer === g) return;
@@ -2641,7 +2726,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=49", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=491", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

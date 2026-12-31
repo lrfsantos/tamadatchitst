@@ -57,8 +57,8 @@ const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 assert.ok(app.includes('transact("choose-tamer"'));
 assert.ok(app.includes("s.tamer = normalizeTamerChoice(s.tamer)"));
 assert.ok(html.includes('id="tamer-masculino"') && html.includes('id="tamer-feminina"'));
-assert.ok(sw.includes("umbra-pals-test-v49"));
+assert.ok(sw.includes("umbra-pals-test-v49.1"));
 assert.ok(!sw.includes("sprites-tamer"), "sprites do Tamer fora do precache");
-assert.ok(app.includes("?v=49") && !app.includes("?v=48"));
+assert.ok(app.includes("?v=491"));
 
 console.log("tamers-v49: OK (116+116 quadros, escolha, balanço, precache)");

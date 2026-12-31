@@ -183,7 +183,7 @@ function roundTrip(b) {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   assert.ok(!app.includes("sprites-cripta-ambiente"), "ambiente fora do carregamento inicial");
   const dun = readFileSync(new URL("../js/dungeon.js", import.meta.url), "utf8");
-  assert.ok(dun.includes('import("./sprites-cripta-ambiente.js?v=49")'), "lazy no salão");
+  assert.ok(dun.includes('import("./sprites-cripta-ambiente.js?v=491")'), "lazy no salão");
   assert.ok(!dun.includes("tile_door"), "sem porta decorativa");
   log.push("ambiente preguiçoso OK; sem porta falsa");
 }

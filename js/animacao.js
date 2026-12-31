@@ -40,32 +40,35 @@ const defaultLoadImage = src => {
   return im;
 };
 
-export function createFrameAnimator({ defs = {}, loadImage = defaultLoadImage } = {}) {
+export function createFrameAnimator({ defs = {}, loadImage = defaultLoadImage, cacheNamespace = null } = {}) {
   const images = new Map();   // chave -> imagem (carregando ou pronta)
   const failed = new Set();   // chaves que falharam: nunca travar o jogo
   let current = null;         // {name, def, startedAt, priority, onEnd, endFired}
 
   function imageFor(key) {
-    if (failed.has(key)) return null;
-    let im = images.get(key);
+    // V49.1: namespace de cache (ex.: gênero do Tamer) impede colisão
+    // entre frames de mesmo nome de fontes diferentes.
+    const ck = cacheNamespace ? `${cacheNamespace()}::${key}` : key;
+    if (failed.has(ck)) return null;
+    let im = images.get(ck);
     if (im) return im.complete && im.naturalWidth ? im : null;
     try {
       im = loadImage(key);
     } catch {
-      failed.add(key);
+      failed.add(ck);
       return null;
     }
     if (!im) return null; // fonte ainda não carregada (lazy): tenta depois
     if (typeof im.then === "function") {
       const placeholder = { complete: false, naturalWidth: 0, naturalHeight: 0 };
-      images.set(key, placeholder);
-      im.then(real => { if (real) images.set(key, real); else failed.add(key); },
-              () => failed.add(key));
+      images.set(ck, placeholder);
+      im.then(real => { if (real) images.set(ck, real); else failed.add(ck); },
+              () => failed.add(ck));
       return null;
     }
-    images.set(key, im);
+    images.set(ck, im);
     if (typeof im.addEventListener === "function")
-      im.addEventListener("error", () => failed.add(key), { once: true });
+      im.addEventListener("error", () => failed.add(ck), { once: true });
     return im.complete && im.naturalWidth ? im : null;
   }
 
@@ -77,9 +80,16 @@ export function createFrameAnimator({ defs = {}, loadImage = defaultLoadImage } 
     return true;
   }
 
-  function play(name, { now = 0, force = false, priority, onEnd = null } = {}) {
+  const doneTokens = new Set(); // V49.1: ações únicas já concluídas
+  function play(name, { now = 0, force = false, priority, onEnd = null, token = null } = {}) {
     const def = defs[name];
     if (!def || !def.frames.length) return false;
+    // Token de evento: mesmo token nunca reinicia (nem após terminar,
+    // mesmo com estado externo ativo); token novo executa de novo.
+    if (token != null && !force) {
+      if (doneTokens.has(token)) return false;
+      if (current && current.token === token) return false;
+    }
     const prio = priority ?? def.priority ?? 0;
     if (current && !force) {
       const elapsed = now - current.startedAt;
@@ -87,7 +97,7 @@ export function createFrameAnimator({ defs = {}, loadImage = defaultLoadImage } 
       if (current.name === name && running) return false; // sem reinício
       if (running && !current.def.loop && prio < current.priority) return false;
     }
-    current = { name, def, startedAt: now, priority: prio, onEnd, endFired: false };
+    current = { name, def, startedAt: now, priority: prio, onEnd, endFired: false, token };
     preload(name);
     return true;
   }
@@ -97,6 +107,10 @@ export function createFrameAnimator({ defs = {}, loadImage = defaultLoadImage } 
     const elapsed = now - current.startedAt;
     if (isAnimationEnded(current.def, elapsed) && !current.endFired) {
       current.endFired = true;
+      if (current.token != null) {
+        doneTokens.add(current.token);
+        if (doneTokens.size > 64) doneTokens.delete(doneTokens.values().next().value);
+      }
       const { onEnd, def } = current;
       if (def.next && defs[def.next]) {
         const nextName = def.next;
@@ -150,6 +164,7 @@ export function createFrameAnimator({ defs = {}, loadImage = defaultLoadImage } 
   return {
     play, preload, update, currentFrame, draw,
     get currentName() { return current?.name || null; },
+    get currentToken() { return current?.token ?? null; },
     get failedCount() { return failed.size; },
     defs,
   };

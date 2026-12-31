@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v49/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v49\.1/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v49");
+  const testCache = stores.get("umbra-pals-test-v49.1");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=49", "js/sprites.js?v=49", "js/rules.js?v=49",
-                   "js/art.js?v=49", "js/data.js?v=49", "js/dungeon.js?v=49", "style.css?v=49",
+  for (const a of ["index.html", "js/app.js?v=491", "js/sprites.js?v=491", "js/rules.js?v=491",
+                   "js/art.js?v=491", "js/data.js?v=491", "js/dungeon.js?v=491", "style.css?v=491",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -258,7 +258,7 @@ console.log("test-baseline OK — correções A, B e C");
     assert.ok(html.includes(`data-dev="${a}"`), `botão dev ${a}`);
   assert.match(app, /const devTools = \{/, "ações dev em app.js");
   assert.match(app, /S\.coins \+= 1000/, "+1000 moedas");
-  assert.match(app, /"dev"\]/, "tela dev registrada");
+  assert.match(app, /"dev", "companions"\]/, "telas dev/companheiros registradas");
   console.log("D ferramentas de teste OK");
 }
 
@@ -324,13 +324,13 @@ console.log("test-baseline OK — correções A, B e C");
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   assert.match(html, /id="dungeon-empty"/, "instrução de estado vazio existe");
   assert.match(html, /id="dungeon-wrap" class="dungeon-wrap hidden"/, "canvas começa escondido sem andar");
-  assert.match(html, /id="dungeon-dpad" class="dpad hidden"/, "dpad começa escondido sem andar");
+  assert.match(html, /id="dungeon-joystick" class="joystick hidden"/, "joystick começa escondido sem andar");
   assert.match(app, /\$\("#dungeon-empty"\)\.classList\.toggle\("hidden", !!dungeon\)/,
     "instrução some quando há andar");
   assert.match(app, /\$\("#dungeon-wrap"\)\.classList\.toggle\("hidden", !dungeon\)/,
     "mapa só aparece com andar ativo");
-  assert.match(app, /\$\("#dungeon-dpad"\)\.classList\.toggle\("hidden", !dungeon\)/,
-    "dpad só aparece com andar ativo");
+  assert.match(app, /\$\("#dungeon-joystick"\)\.classList\.toggle\("hidden", !dungeon\)/,
+    "joystick só aparece com andar ativo");
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   assert.match(html, /class="dungeon-gate-art" data-icon="arena"/, "hall usa a arte da masmorra");
   assert.ok(html.indexOf('id="dungeon-empty"') < html.indexOf('id="enter-dungeon"'),
@@ -372,10 +372,10 @@ console.log("test-baseline OK — correções A, B e C");
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   const dun = readFileSync(new URL("../js/dungeon.js", import.meta.url), "utf8");
   const art = readFileSync(new URL("../js/art.js", import.meta.url), "utf8");
-  assert.match(app, /addEventListener\("pointerdown"/, "segurar seta comeca no pointerdown");
-  assert.match(app, /setInterval\(\(\) => \{[\s\S]*?move\(d\[0\], d\[1\]\)/, "segurar repete o passo");
-  assert.match(app, /pointerup.*pointerleave.*pointercancel|for \(const ev of \["pointerup"/, "soltar para");
-  assert.match(app, /chest\.openedAt = Date\.now\(\)/, "abertura do bau marca animacao");
+  assert.match(app, /dungeon-joystick/, "joystick substitui as setas");
+  assert.match(app, /StepAccumulator/, "joystick repete o passo por acumulador");
+  assert.match(app, /pointercancel/, "soltar/cancelar para");
+  assert.match(app, /claimChest\(chest\)/, "abertura do bau marca animacao (claim unico)");
   assert.doesNotMatch(dun, /pose_bau|ang_bau/, "bau de item nao usa sprite do bau monstro");
   assert.match(dun, /openP/, "animacao de abertura do bau");
   assert.match(app, /fx\.type === "dor" && !pose/, "fallback de dor na batalha");

@@ -16,7 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".integration-tabs-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "tamer.js", "boss.js", "registry.js", "economy.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "tamer.js", "baus.js", "joystick.js", "sprites-joystick.js", "boss.js", "registry.js", "economy.js", "app.js"]) {
   let src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   if (f === "app.js") src += `
 ;globalThis.__testBridge = {
@@ -115,7 +115,7 @@ function makeInstance(name) {
     const el = makeEl(); el.classList.add("hidden"); inst.els.set(sel, el);
   }
   for (const d of ["up", "down", "left", "right"]) {
-    const b = makeEl(); b.dataset.dir = d; inst.dirBtns[d] = b;
+    const b = makeEl(); b.dataset.dir = d; inst.dirBtns[d] = b; b.click = () => { const k = {up:"ArrowUp",down:"ArrowDown",left:"ArrowLeft",right:"ArrowRight"}[d]; for (const fn of (inst.docListeners.keydown || [])) fn({ key: k, preventDefault() {} }); }; 
   }
   for (const a of ["attack", "skill", "potion", "flee"]) {
     const b = makeEl(); b.dataset.battle = a; inst.battleBtns[a] = b;
@@ -1109,9 +1109,7 @@ assert.equal(readSave().battleRun?.bossState, "RAGE_ACTIVE", "G: transformação
   const dirFor=(dx,dy)=>dx>0?"right":dx<0?"left":dy>0?"down":"up";
   const keydown=(key)=>activate(A,()=>{ for(const fn of A.docListeners.keydown||[])
     fn({key,preventDefault(){}}); });
-  const touch=(dir)=>activate(A,()=>{ for(const fn of A.dirBtns[dir]._listeners.pointerdown||[])
-      fn({preventDefault(){}});
-    for(const fn of A.dirBtns[dir]._listeners.pointerup||[]) fn({}); });
+  const touch=(dir)=>activate(A,()=>A.dirBtns[dir].click()); // joystick substituiu setas; clique fake = teclado
   // evento real de teclado em direção ao portal abre a confirmação
   keydown(keyFor(-nb.dx,-nb.dy)); await settle();
   assert.ok(A.bridge.floorConfirm,"J: teclado real abre confirmação");
