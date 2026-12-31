@@ -3,9 +3,9 @@
 // Regra aprovada (Prompt Mestre 2026-12-30): Rage é obrigatório; a
 // vitória final só existe depois de derrotar a fase Rage; drop da
 // Spectral Mystical Stone = 10%, uma rolagem por vitória definitiva.
-import { STONE_DROP_CHANCE, STONE_ID } from "./rules.js?v=49";
+import { STONE_DROP_CHANCE, STONE_ID } from "./rules.js?v=491";
 import { getGuardianDungeonRewardReference, bossProgressOf,
-  BOSS_FIRST_MULTIPLIER, BOSS_REPEAT_MULTIPLIER } from "./economy.js?v=49";
+  BOSS_FIRST_MULTIPLIER, BOSS_REPEAT_MULTIPLIER } from "./economy.js?v=491";
 
 export const BOSS_STATES = [
   "NORMAL_ACTIVE", "NORMAL_DEFEATED", "TRANSFORMATION",

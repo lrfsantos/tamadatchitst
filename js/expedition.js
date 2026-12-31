@@ -1,6 +1,6 @@
 // Fase 1B: mundo lógico, câmera, visibilidade e masmorra finita.
 // Sem DOM/localStorage: app.js persiste via transact().
-import { guardianTemplate as economyGuardianTemplate, GUARDIAN_CONFIG } from "./economy.js?v=49";
+import { guardianTemplate as economyGuardianTemplate, GUARDIAN_CONFIG } from "./economy.js?v=491";
 export { GUARDIAN_CONFIG };
 
 export const CAMERA_VIEW = { w: 9, h: 7 };
@@ -48,15 +48,155 @@ export function occlusionState(structure,px,py){
   if(inPass)return "behind";
   return py<structure.y?"before":"front";
 }
-export function structureBlocks(map,x,y){ return (map.structures||[]).some(s=>s.collision.some(c=>c.x===x&&c.y===y)); }
+export function structureBlocks(map,x,y){
+  // V49.1: o selo atrás do trono só bloqueia até FINAL_DEFEATED
+  // (map.throneGateUnlocked, persistido no mapa da expedição).
+  return (map.structures||[]).some(s=>
+    !(s.type==="throne-gate"&&map.throneGateUnlocked)&&
+    s.collision.some(c=>c.x===x&&c.y===y));
+}
 // V46 arte x colisão: tiles que a arte deve mostrar como SÓLIDOS são
 // exatamente os tiles de colisão das estruturas (pilares do arco e
 // colunas). Passagem do arco e incrustação do altar são planos/abertos:
 // nunca desenhados como parede/plataforma sólida atravessável.
 export function visualSolidTiles(map){
   const out=new Set();
-  for(const s of (map?.structures||[])) for(const c of (s.collision||[])) out.add(key(c.x,c.y));
+  for(const s of (map?.structures||[])){
+    if(s.type==="throne-gate"&&map.throneGateUnlocked)continue;
+    for(const c of (s.collision||[])) out.add(key(c.x,c.y));
+  }
   return out;
+}
+
+/* ---------- V49.1 minimapa (função pura, sem DOM) ----------
+   buildMinimap(map, player, opts?) -> {W,H,player:{x,y},cells}
+   cells[y][x] = {x,y,visibility,kind}
+     visibility: "visible" | "discovered" | "unknown"
+       (reusa visibleTiles + map.discovered; opts.visible aceita um
+        Set já calculado, ex.: o cache de névoa do renderer)
+     kind: "unknown" | "wall" | "floor" | "stairs-up" | "stairs-down"
+           | "door" | "chest" | "chest-opened" | "boss" | "player"
+   Regras: célula unknown NUNCA revela kind (parede/chão/baú/chefe
+   desconhecidos viram "unknown"); baú só aparece se descoberto/
+   visível; chefe só se descoberto/visível e ainda não derrotado
+   (opts.bossStatus==="defeated" ou opts.bossState FINAL_DEFEATED/
+   REWARD_RESOLVED ou opts.bossDefeated===true); "door" = passagem
+   do arco; estrutura sólida conhecida = "wall"; jogador sempre
+   marcado. A UI (outro executor) desenha a partir desta grade ou
+   usa drawMinimap() de js/dungeon.js. */
+export function buildMinimap(map,player,opts={}){
+  const visible=opts.visible||visibleTiles(map,player.x,player.y);
+  const discovered=new Set(map.discovered||[]);
+  const bossRoom=(map.rooms||[]).find(r=>r.type==="boss")||null;
+  const bossDefeated=opts.bossDefeated===true||opts.bossStatus==="defeated"||
+    opts.bossState==="FINAL_DEFEATED"||opts.bossState==="REWARD_RESOLVED";
+  const chestAt=new Map((map.chests||[]).map(c=>[key(c.x,c.y),c]));
+  const doorTiles=new Set();
+  for(const s of (map.structures||[])) if(s.type==="arch"&&s.passage)
+    for(let y=s.passage.y;y<s.passage.y+s.passage.h;y++)
+      for(let x=s.passage.x;x<s.passage.x+s.passage.w;x++) doorTiles.add(key(x,y));
+  const cells=[];
+  for(let y=0;y<map.H;y++){ const row=[];
+    for(let x=0;x<map.W;x++){ const k=key(x,y);
+      const visibility=visible.has(k)?"visible":discovered.has(k)?"discovered":"unknown";
+      let kind="unknown";
+      if(visibility!=="unknown"){
+        kind=(map.grid[y][x]===1||structureBlocks(map,x,y))?"wall":"floor";
+        if(x===map.start.x&&y===map.start.y)kind="stairs-up";
+        else if(!bossRoom&&x===map.exit.x&&y===map.exit.y)kind="stairs-down";
+        if(doorTiles.has(k))kind="door";
+        const chest=chestAt.get(k);
+        if(chest)kind=chest.opened?"chest-opened":"chest";
+        if(bossRoom&&!bossDefeated&&x===bossRoom.cx&&y===bossRoom.cy)kind="boss";
+      }
+      if(x===player.x&&y===player.y)kind="player";
+      row.push({x,y,visibility,kind});
+    }
+    cells.push(row);
+  }
+  return {W:map.W,H:map.H,player:{x:player.x,y:player.y},cells};
+}
+
+/* ---------- V49.1 salão do chefe: trono, selo e baús ----------
+   Dentro da geometria atual (salão 17x8, 137 tiles boss_room, grade
+   e regiões intactas): trono sólido atrás do Draughen (9-11,1),
+   baús laterais acessíveis antes do chefe e baús atrás do trono
+   selados até FINAL_DEFEATED. Quantidades mínimas declaradas: */
+export const BOSS_HALL_CHESTS={side:2,behindThrone:2};
+const THRONE_TILES=[{x:9,y:1},{x:10,y:1},{x:11,y:1}];
+// Selo espectral: cobre os baús atrás do trono (7,1)/(13,1) e os
+// tiles de aproximação deles na fileira do estrado; o resto do salão
+// (inclusive o tile do chefe e o altar) continua livre.
+const SEAL_TILES=[6,7,8,12,13,14].map(x=>({x,y:1}));
+export function isThroneGateUnlocked(map){ return !!map?.throneGateUnlocked; }
+export function chestLocked(map,chest){
+  return !!(chest?.lockedUntil&&!isThroneGateUnlocked(map));
+}
+/* Desbloqueio persistente e idempotente: só FINAL_DEFEATED (ou
+   REWARD_RESOLVED / boss.status "defeated" da expedição, que só é
+   gravado após a vitória final) abre o selo; uma vez aberto, nunca
+   volta a fechar neste mapa. Retorna se está desbloqueado. */
+export function syncThroneGate(map,bossState){
+  if(!map?.bossHall)return false;
+  if(bossState==="FINAL_DEFEATED"||bossState==="REWARD_RESOLVED"||bossState==="defeated")
+    map.throneGateUnlocked=true;
+  if(map.throneGateUnlocked){
+    for(const o of (map.objects||[])) if(o.type==="throne-seal")o.solid=false;
+    return true;
+  }
+  return false;
+}
+/* Garante trono/selo/braseros/baús num mapa com bossHall, sem
+   duplicar nem resetar baú aberto: serve p/ geração nova e p/
+   saves antigos do 3º andar (mapa gerado antes da V49.1 ganha o
+   conteúdo na primeira renderização; baús novos nascem fechados e
+   o selo nasce travado salvo se já desbloqueado). */
+export function ensureThroneHall(map){
+  if(!map?.bossHall)return false;
+  map.structures??=[]; map.objects??=[]; map.chests??=[];
+  const hasStruct=id=>map.structures.some(s=>s.id===id);
+  if(!hasStruct("trono")){
+    map.structures.push({id:"trono",type:"throne",x:9,y:1,width:3,height:1,
+      opaque:true,depth:1,collision:THRONE_TILES.map(t=>({...t})),passage:null,
+      foreground:{x:9,y:1,width:3,height:1},background:null});
+    for(const t of THRONE_TILES)
+      map.objects.push({id:`trono-${t.x}-${t.y}`,type:"throne",x:t.x,y:t.y,solid:true,decorative:false});
+  }
+  if(!hasStruct("selo-trono")){
+    map.structures.push({id:"selo-trono",type:"throne-gate",x:6,y:1,width:9,height:1,
+      opaque:false,depth:1,collision:SEAL_TILES.map(t=>({...t})),passage:null,
+      foreground:{x:6,y:1,width:9,height:1},background:null});
+    for(const t of SEAL_TILES)
+      map.objects.push({id:`selo-${t.x}-${t.y}`,type:"throne-seal",x:t.x,y:t.y,
+        solid:!map.throneGateUnlocked,decorative:false,lockedUntil:"FINAL_DEFEATED"});
+  }
+  // Marcos da aproximação ao trono: braseros flanqueando o eixo
+  // (sólidos, colisão = tile) + incrustação plana de latão no piso.
+  for(const b of [{x:8,y:6},{x:12,y:6}]) if(!hasStruct(`brasero-${b.x}-${b.y}`)){
+    map.structures.push({id:`brasero-${b.x}-${b.y}`,type:"brazier",x:b.x,y:b.y,width:1,height:1,
+      opaque:true,depth:b.y,collision:[{...b}],passage:null,
+      foreground:{x:b.x,y:b.y,width:1,height:1},background:null});
+    map.objects.push({id:`brasero-${b.x}-${b.y}`,type:"brazier",x:b.x,y:b.y,solid:true,decorative:false});
+  }
+  const addChest=chest=>{ if(!map.chests.some(c=>c.id===chest.id))map.chests.push(chest); };
+  // Laterais: acessíveis antes do chefe, sistema de baús existente.
+  addChest({id:"chest-3-lateral-1",x:3,y:4,opened:false,zone:"side"});
+  addChest({id:"chest-3-lateral-2",x:17,y:4,opened:false,zone:"side"});
+  // Atrás do trono: selados até FINAL_DEFEATED (tile bloqueado pelo
+  // selo; depois de aberto, abrir é o fluxo normal e opened persiste
+  // no mapa — recompensa não duplica).
+  addChest({id:"chest-3-trono-1",x:7,y:1,opened:false,zone:"behind-throne",lockedUntil:"FINAL_DEFEATED"});
+  addChest({id:"chest-3-trono-2",x:13,y:1,opened:false,zone:"behind-throne",lockedUntil:"FINAL_DEFEATED"});
+  const bossRoom=(map.rooms||[]).find(r=>r.type==="boss");
+  map.bossHall.throne={x:9,y:1,width:3,height:1};
+  // Draughen (Vigia) em pé em frente ao trono, de frente p/ o jogador
+  // que entra pelo arco ao sul: revelação visual, sem cinemática.
+  map.bossHall.draughen={x:bossRoom?.cx??10,y:bossRoom?.cy??3,facing:"sul"};
+  map.bossHall.approach={braziers:[{x:8,y:6},{x:12,y:6}],
+    inlay:{x:9,y:5,width:3,height:3}};
+  map.bossHall.sideChests=["chest-3-lateral-1","chest-3-lateral-2"];
+  map.bossHall.sealedChests=["chest-3-trono-1","chest-3-trono-2"];
+  return true;
 }
 
 function carveCorridor(grid,a,b,horizontalFirst){
@@ -251,6 +391,7 @@ export function generateDesignedFloor({seed=1,floor=1}={}){
     exitState:{used:false},events:{restUsed:false,mysterySeen:false},
     bossHall: bossRoom?{x:bossRoom.x,y:bossRoom.y,width:bossRoom.width,height:bossRoom.height,
       altar:{x:8,y:2,width:5,height:3},axisX:10}:null};
+  if(bossRoom)ensureThroneHall(map); // V49.1 trono/selo/baús/marcos
   discover(map,map.start.x,map.start.y);
   return map;
 }

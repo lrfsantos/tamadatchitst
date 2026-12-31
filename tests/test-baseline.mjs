@@ -110,7 +110,7 @@ const reload = (battle, d) =>
 // não substitui testar dois SWs reais na mesma origem — ver RELATORIO)
 {
   const src = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(src, /umbra-pals-test-v49/, "namespace de teste");
+  assert.match(src, /umbra-pals-test-v49\.1/, "namespace de teste");
   assert.ok(!src.includes('"umbra-pals-v'), "sem nome de cache de produção");
   assert.match(src, /js\/sprites\.js/, "sprites.js no precache");
 
@@ -144,10 +144,10 @@ const reload = (battle, d) =>
     let p; handlers[ev]({ waitUntil: x => { p = x; } }); await p;
   };
   await run("install");
-  const testCache = stores.get("umbra-pals-test-v49");
+  const testCache = stores.get("umbra-pals-test-v49.1");
   assert.ok(testCache, "cache de teste criado na instalação");
-  for (const a of ["index.html", "js/app.js?v=49", "js/sprites.js?v=49", "js/rules.js?v=49",
-                   "js/art.js?v=49", "js/data.js?v=49", "js/dungeon.js?v=49", "style.css?v=49",
+  for (const a of ["index.html", "js/app.js?v=491", "js/sprites.js?v=491", "js/rules.js?v=491",
+                   "js/art.js?v=491", "js/data.js?v=491", "js/dungeon.js?v=491", "style.css?v=491",
                    "manifest.webmanifest", "icon.svg"])
     assert.ok(testCache.has(a), `precache inclui ${a} (arte embutida inclusa)`);
   await run("activate");
@@ -258,7 +258,7 @@ console.log("test-baseline OK — correções A, B e C");
     assert.ok(html.includes(`data-dev="${a}"`), `botão dev ${a}`);
   assert.match(app, /const devTools = \{/, "ações dev em app.js");
   assert.match(app, /S\.coins \+= 1000/, "+1000 moedas");
-  assert.match(app, /"dev"\]/, "tela dev registrada");
+  assert.match(app, /"dev", "companions"\]/, "telas dev/companheiros registradas");
   console.log("D ferramentas de teste OK");
 }
 

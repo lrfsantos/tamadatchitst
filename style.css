@@ -444,3 +444,6 @@ h2 .ico-img.lg,h3 .ico-img.lg{vertical-align:-.45rem}
  to{transform:translate(5px,-3px) rotate(1.2deg);filter:brightness(2.2) drop-shadow(0 0 80px #6ce5e8)}}
 @media(prefers-reduced-motion:reduce){.fx-pixel,.hatch-fx .hatch-img,.evolve-fx::before{animation:none!important}}
 .btn.selected{border-color:var(--gold);box-shadow:0 0 0 3px #f5c45144}
+/* V49.1 minimapa compacto/expansível */
+.minimap-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:.4rem;margin-top:.4rem}
+#minimap-canvas{max-width:100%;height:auto;background:#0d0a24;border:1px solid #ffffff2a;border-radius:10px;image-rendering:pixelated}

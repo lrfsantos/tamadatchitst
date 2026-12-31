@@ -1,11 +1,11 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=49";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=49";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=49";
-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=49";
-import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=49";
-import { enemyArt, battleFlip, FACES } from "./registry.js?v=49";
-import { buildNormalEnemyTemplate, bossProgressOf } from "./economy.js?v=49";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=491";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=491";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=491";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=491";
+import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=491";
+import { enemyArt, lineArt, battleFlip, FACES } from "./registry.js?v=491";
+import { buildNormalEnemyTemplate, bossProgressOf } from "./economy.js?v=491";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -15,12 +15,12 @@ import {
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
   grantKeyItemOnce, resolveStoneDrop, hatchStone, swapRosterMonster, STONE_DROP_CHANCE,
-} from "./rules.js?v=49";
+} from "./rules.js?v=491";
 import {
   VIGIA_NAME, createVigiaAnimator, ensureVigiaSprites, vigiaSpriteSource,
   vigiaBattleAnim, vigiaIdleAnim, lineageFormForStage, lineageAnim, STONE_SPRITE_KEY, HATCH_FRAMES, HATCH_ANIMATIONS,
-} from "./vigia.js?v=49";
-import { normalizeTamerChoice, createTamerAnimator, tamerBobPx } from "./tamer.js?v=49";
+} from "./vigia.js?v=491";
+import { normalizeTamerChoice, createTamerAnimator, tamerBobPx, tamerTargetHeight } from "./tamer.js?v=491";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -636,6 +636,19 @@ function renderNow() {
   const tamerAtual = $("#tamer-atual");
   if (tamerAtual) tamerAtual.textContent =
     `Atual: ${S.tamer === "feminina" ? "Tamer (ela)" : "Tamer (ele)"}.`;
+  // V49.1: Companheiros — ativo + roster, troca pública persistida.
+  const compList = $("#companions-list");
+  if (compList) {
+    const stageName = m => LINES.find(l => l.id === m.lineId)?.stages?.[m.stage]?.name || m.name;
+    const row = (m, active, idx) => `<li><span><b>${m.name}</b> · ${stageName(m)} · Nv. ${m.level}` +
+      (active ? ` <span class="chip">Ativo</span>` : "") + `</span>` +
+      (active ? "" : `<button class="btn primary" data-companion="${idx}" ${inBattle ? "disabled" : ""}>Trocar</button>`) + `</li>`;
+    compList.innerHTML = row(S, true, -1) +
+      (Array.isArray(S.roster) ? S.roster.map((m, i) => row(m, false, i)).join("") : "") +
+      (!S.roster?.length ? `<li><span>Nenhum outro companheiro ainda — ecloda uma pedra para ter outro.</span></li>` : "");
+    const note = $("#companions-note");
+    if (note) note.textContent = inBattle ? "Troca indisponível durante a batalha." : "";
+  }
   $("#monster-title").textContent = `${S.name}`;
   $("#monster-stage").textContent = `${species().name} · ${species().title}`;
   $("#monster-level").textContent = `Nv. ${S.level}`;
@@ -1428,7 +1441,7 @@ function move(dx, dy, opts = {}) {
       render();
       return;
     }
-    if (captured?.chest) tamerActionFx = { name: "abrir-bau", until: performance.now() / 1000 + 0.85 };
+    if (captured?.chest) tamerActionFx = { name: "abrir-bau", token: `bau-${performance.now()}`, until: performance.now() / 1000 + 0.85 };
     if (result.value?.advanced) armArrivalDisarm();
     if (result.value?.recover) { recoverPendingEncounter(); return; }
     if (result.value?.portal) { enterDungeon(); return; }
@@ -2088,13 +2101,13 @@ function battleAction(action, captured = null) {
 }
 
 /* ---------- telas / abas ---------- */
-const SCREENS = ["home", "dungeon", "shop", "menu", "status", "story", "settings", "dev"];
+const SCREENS = ["home", "dungeon", "shop", "menu", "status", "story", "settings", "dev", "companions"];
 function switchTabNow(name) {
   if (name === "dungeon" && S && isSleeping(S) && !inBattle) { blockedBySleep(); return; }
   applyTab(name);
 }
 function applyTabNow(name) {
-  const navName = ["status", "story", "settings", "dev"].includes(name) ? "menu" : name;
+  const navName = ["status", "story", "settings", "dev", "companions"].includes(name) ? "menu" : name;
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === navName));
   for (const n of SCREENS)
     $(`#tab-${n}`).classList.toggle("hidden", n !== name);
@@ -2241,9 +2254,14 @@ function frame(now) {
     // V49: Tamer escolhido no lar, ao lado do monstro (idle de frente,
     // respiração compensada). Carregando: simplesmente não desenha.
     homeTamerAnimator.setGenero(S.tamer);
-    homeTamerAnimator.play(activePose === "pet" ? "examinar" : "idle-frente", { now: performance.now() });
-    homeTamerAnimator.draw(hctx, hc.width * 0.15, groundY - tamerBobPx("idle", "frente", t, monsterSize * 0.2),
-      monsterSize * 0.82, { now: performance.now() });
+    homeTamerAnimator.play(activePose === "pet" ? "examinar" : "idle-frente",
+      { now: performance.now(), token: activePose === "pet" ? `pet-${poseUntil}` : null });
+    // V49.1: dupla — criatura foco, Tamer lateral, menor (55%) e
+    // separado; x acompanha largura sem colar em tela estreita.
+    homeTamerAnimator.draw(hctx,
+      Math.max(hc.width * 0.13, hc.width / 2 - monsterSize * 0.62),
+      groundY - tamerBobPx("idle", "frente", t, monsterSize * 0.2),
+      tamerTargetHeight("lar", monsterSize * 0.94), { now: performance.now() });
     particles = particles.filter(p => p.life > 0);
     for (const p of particles) {
       p.x += p.vx * 0.016; p.y += p.vy * 0.016; p.vy -= 0.0012; p.life -= 0.012;
@@ -2264,7 +2282,9 @@ function frame(now) {
         { bossStatus: expedition?.boss?.status || null,
           bossForm: battle?.form || "normal",
           tamer: S.tamer, running: performance.now() < tamerRunUntil,
-          tamerAction: tamerActionFx });
+          tamerAction: tamerActionFx,
+          minimapCtx: (() => { const mc = $("#minimap-canvas");
+            return mc && !mc.classList.contains("hidden") ? mc.getContext("2d") : null; })() });
     }
     if (inBattle && battle) {
       const bc = $("#battle-canvas"), bctx = bc.getContext("2d");
@@ -2316,9 +2336,10 @@ function frame(now) {
         mineFx.type === "ataque" ? "comandar" : mineFx.type === "especial" ? "invocar"
         : mineFx.type === "dor" ? "dano" : mineFx.type === "feliz" ? "vitoria"
         : mineFx.type === "fuga" ? "correr-esquerda" : "idle-direita",
-        { now: performance.now() });
-      battleTamerAnimator.draw(bctx, bc.width * 0.085, ground, bh * 0.78,
-        { now: performance.now() });
+        { now: performance.now(),
+          token: mineFx.type ? `battle-${mineFx.type}-${activeBattleFx("mine")?.started}` : null });
+      battleTamerAnimator.draw(bctx, bc.width * 0.07, ground,
+        tamerTargetHeight("batalha", bh), { now: performance.now() });
       const mineChar = CHAR_BY_KIND[monsterArt().kind];
       let vigiaMineDrawn = false;
       if (isVigiaLine()) {
@@ -2332,7 +2353,7 @@ function frame(now) {
       }
       if (!vigiaMineDrawn && !drawFighter({ char: mineChar, fx: mineFx, baseX: bc.width * 0.24,
           dir: 1, flip: false, side: "left", phase: 0, float: FLOAT_KINDS.has(monsterArt().kind),
-          fallbackKey: OW_BY_KIND[monsterArt().kind] }))
+          fallbackKey: OW_BY_KIND[monsterArt().kind], reg: lineArt(S.lineId) }))
         drawMonster(bctx, bc.width * 0.24, ground, bh, { ...monsterArt(), t, mood: "ok" });
       const foeChar = CHAR_BY_ENEMY[battle.enemyId];
       let vigiaDrawn = false;
@@ -2367,7 +2388,7 @@ function frame(now) {
           dir: -1, flip: true, side: "right", reg: enemyArt(battle.enemyId), phase: 2, float: FLOAT_ENEMIES.has(battle.enemyId),
           fallbackKey: OW_BY_ENEMY[battle.enemyId] })) {
         if (!drawSprite(bctx, OW_BY_ENEMY[battle.enemyId], bc.width * 0.76, ground, bh,
-            { flip: true, t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId), breathe: 1 })) {
+            { flip: battleFlip(enemyArt(battle.enemyId)?.faces || FACES.FRONT, "right"), t: t + 2, bob: bh * 0.015, float: FLOAT_ENEMIES.has(battle.enemyId), breathe: 1 })) {
           bctx.save(); bctx.translate(bc.width * 0.76, 0); bctx.scale(-1, 1); bctx.translate(-bc.width * 0.76, 0);
           drawMonster(bctx, bc.width * 0.76, ground, bh,
             { kind: battle.kind, colors: battle.colors, stage: 0, t: t + 2, mood: "sad" });
@@ -2591,6 +2612,24 @@ $("#story-teaser").addEventListener("click", () => {
   el.classList.remove("hidden");
 });
 for (const g of ["masculino", "feminina"]) {
+  document.addEventListener("click", e => {
+    const btn = e.target.closest?.("[data-companion]");
+    if (!btn || !S) return;
+    if (inBattle) { toast("Não dá para trocar de companheiro durante a batalha."); return; }
+    const idx = Number(btn.dataset.companion);
+    transact("swap-companion", () => {
+      const r = swapRosterMonster(S, idx);
+      if (!r.ok) return { ok: false };
+      render(); ensurePlayerSprites();
+      toast(`Agora quem acompanha você é ${r.name}.`);
+      return { ok: true, name: r.name };
+    });
+  });
+  $("#minimap-toggle")?.addEventListener("click", () => {
+    const c = $("#minimap-canvas");
+    const open = c.classList.toggle("hidden") === false;
+    $("#minimap-toggle").setAttribute("aria-expanded", String(open));
+  });
   $(`#tamer-${g}`)?.addEventListener("click", () => {
     if (!S || S.tamer === g) return;
     transact("choose-tamer", () => { S.tamer = g; render();
@@ -2641,7 +2680,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=49", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=491", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

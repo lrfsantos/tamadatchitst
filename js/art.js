@@ -1,6 +1,6 @@
-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=49";
-import { DRIVE_SPRITES } from "./sprites-drive.js?v=49";
-import { ENEMY_REGISTRY, LINE_REGISTRY } from "./registry.js?v=49";
+import { SPRITES as BASE_SPRITES } from "./sprites.js?v=491";
+import { DRIVE_SPRITES } from "./sprites-drive.js?v=491";
+import { ENEMY_REGISTRY, LINE_REGISTRY, battleOrientation } from "./registry.js?v=491";
 const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
 // Registro preguiçoso (V46): módulos ambientais importados sob demanda
 // entram no mesmo registro; chave nova invalida imagem/padrão em cache.
@@ -421,7 +421,20 @@ export function poseKey(char, pose) {
 }
 export function angleKey(char, view) { return char ? `ang_${char}_${view}` : null; }
 export const BT_BY_ENEMY = Object.fromEntries(
-  Object.values(ENEMY_REGISTRY).map(r => [r.id, [r.battleSprite, r.animations.attack]]));
+  Object.values(ENEMY_REGISTRY).map(r =>
+    [r.id, [r.battleSprite, r.animations.attack || r.battleSprite]]));
+// Decisão de orientação em batalha já conferida contra os sprites
+// carregados: {key, flip, faces, facesAfter, fallback, limitation,
+// notes} (registry.battleOrientation). key null = arte ausente ->
+// placeholder neutro, nunca sprite de outro nem vista de costas.
+export function battleDrawSpec(monster, animation = "idle", side = "right", opts = {}) {
+  const spec = battleOrientation(monster, animation, side, opts);
+  if (!spec) return null;
+  if (!SPRITES[spec.key])
+    return { ...spec, key: null, limitation: spec.limitation || `sprite ${spec.key} não carregado` };
+  return spec;
+}
+export { battleOrientation };
 // Placeholder neutro identificado: arte ausente nunca vira outro bicho.
 export function drawPlaceholder(ctx, x, y, h, label) {
   ctx.save();
