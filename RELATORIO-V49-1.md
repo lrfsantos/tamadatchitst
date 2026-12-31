@@ -39,7 +39,10 @@ dele, sem arte nova).
    `battleOrientation(monstro, animação, lado)` retorna
    `{key, faces, flip, facesAfter, fallback, limitation, notes}`.
    Vigia/Draughen: Rage e transformação nunca espelham (chifre quebrado
-   preservado); Normal usa flip padrão do chefe à direita.
+   preservado — combo/dash/hit_reaction eram espelhados e trocavam o
+   chifre de lado); Normal walk/hurt frontais não espelham mais, fuga
+   corre para longe; feliz do Rage usa energy_pulse_front. Linhagem do
+   jogador fugindo espelha para correr para longe do inimigo.
    Limitações: olho/capuz_chifres/cachorro_fogo/boneca_capuz não têm
    poses — batalha usa frente34 com avanço/brilho (declarado em
    `ORIENTATION_LIMITATIONS`); espelho troca detalhe assimétrico do

@@ -2349,7 +2349,7 @@ function frame(now) {
           : mineFx.type === "fuga" ? "run" : "idle";
         playerAnimator.play(lineageAnim(S.stage, group), { now: performance.now() });
         vigiaMineDrawn = playerAnimator.draw(bctx, bc.width * 0.24, ground, bh,
-          { now: performance.now(), flip: battleFlip(FACES.RIGHT, "left") });
+          { now: performance.now(), flip: group === "run" }); // fuga: corre p/ longe do inimigo
       }
       if (!vigiaMineDrawn && !drawFighter({ char: mineChar, fx: mineFx, baseX: bc.width * 0.24,
           dir: 1, flip: false, side: "left", phase: 0, float: FLOAT_KINDS.has(monsterArt().kind),
