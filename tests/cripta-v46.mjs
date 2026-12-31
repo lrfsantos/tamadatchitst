@@ -70,8 +70,8 @@ log.push("geometria/colisão/arte OK (pilares=colisão, abertura livre, altar pl
   const back = ensureFloor(exp, 1);
   assert.deepEqual([back.player.x, back.player.y], [3, 12], "posição do andar preservada");
   assert.equal(exp.dungeonId, "masmorra_inicial");
-  assert.equal(DUNGEON_CONFIG.name, null, "nome definitivo segue pendente, não inventado");
-  log.push("transições/retorno OK; nome pendente preservado");
+  assert.equal(DUNGEON_CONFIG.name, "Templo Esquecido", "nome oficial V48");
+  log.push("transições/retorno OK; nome Templo Esquecido");
 }
 
 // 4. Progressão fixa: jogador alto revisita, inimigos/recompensa iguais.
@@ -158,10 +158,9 @@ function roundTrip(b) {
   log.push("migração de saves OK");
 }
 
-// 8. Economia de itens (proposta, sem alterar): valor esperado confere.
+// 8. Economia de itens (tabela definitiva V48): valor esperado confere.
 {
-  const cfg = BOSS_REWARD_CONFIG.provisional;
-  assert.equal(cfg.publishBlocked, true, "tabela segue bloqueada p/ decisão");
+  const cfg = BOSS_REWARD_CONFIG.items;
   let ev = 0;
   for (const row of cfg.guaranteedItems) ev += ITEMS[row.item].price * row.min;
   for (const row of cfg.randomItems) {
@@ -170,9 +169,9 @@ function roundTrip(b) {
     for (let i = 0; i < N; i++) { const roll = i / N; if (roll < row.chance) q += row.min + Math.floor((roll / row.chance) * (row.max - row.min + 1)); }
     ev += ITEMS[row.item].price * q / N;
   }
-  assert.ok(Math.abs(ev - 57) < 0.1, `EV itens ~57 (obtido ${ev.toFixed(2)})`);
+  assert.ok(Math.abs(ev - 62.25) < 0.1, `EV itens ~62.25 (obtido ${ev.toFixed(2)})`);
   assert.deepEqual([getGuardianDungeonRewardReference().xp, getGuardianDungeonRewardReference().coins], [26, 21]);
-  log.push("itens EV=57 moedas equiv.; referência 26/21 preservada");
+  log.push("itens EV=62.25 moedas equiv.; referência 26/21 preservada");
 }
 
 // 9. Ambiente integrado: módulo preguiçoso, chave registrável, sem boot.
@@ -184,7 +183,7 @@ function roundTrip(b) {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   assert.ok(!app.includes("sprites-cripta-ambiente"), "ambiente fora do carregamento inicial");
   const dun = readFileSync(new URL("../js/dungeon.js", import.meta.url), "utf8");
-  assert.ok(dun.includes('import("./sprites-cripta-ambiente.js?v=46")'), "lazy no salão");
+  assert.ok(dun.includes('import("./sprites-cripta-ambiente.js?v=48")'), "lazy no salão");
   assert.ok(!dun.includes("tile_door"), "sem porta decorativa");
   log.push("ambiente preguiçoso OK; sem porta falsa");
 }

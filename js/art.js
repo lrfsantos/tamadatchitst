@@ -1,6 +1,6 @@
-import { SPRITES as BASE_SPRITES } from "./sprites.js?v=46";
-import { DRIVE_SPRITES } from "./sprites-drive.js?v=46";
-import { ENEMY_REGISTRY, LINE_REGISTRY } from "./registry.js?v=46";
+import { SPRITES as BASE_SPRITES } from "./sprites.js?v=48";
+import { DRIVE_SPRITES } from "./sprites-drive.js?v=48";
+import { ENEMY_REGISTRY, LINE_REGISTRY } from "./registry.js?v=48";
 const SPRITES = { ...BASE_SPRITES, ...DRIVE_SPRITES };
 // Registro preguiçoso (V46): módulos ambientais importados sob demanda
 // entram no mesmo registro; chave nova invalida imagem/padrão em cache.

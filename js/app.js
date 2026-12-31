@@ -1,11 +1,11 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
-import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=46";
-import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=46";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=46";
-import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=46";
-import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=46";
-import { enemyArt, battleFlip, FACES } from "./registry.js?v=46";
-import { buildNormalEnemyTemplate, bossProgressOf } from "./economy.js?v=46";
+import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=48";
+import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=48";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=48";
+import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=48";
+import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=48";
+import { enemyArt, battleFlip, FACES } from "./registry.js?v=48";
+import { buildNormalEnemyTemplate, bossProgressOf } from "./economy.js?v=48";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
   chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
@@ -15,11 +15,11 @@ import {
   normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
   grantKeyItemOnce, resolveStoneDrop, hatchStone, swapRosterMonster, STONE_DROP_CHANCE,
-} from "./rules.js?v=46";
+} from "./rules.js?v=48";
 import {
   VIGIA_NAME, createVigiaAnimator, ensureVigiaSprites, vigiaSpriteSource,
   vigiaBattleAnim, vigiaIdleAnim, lineageFormForStage, lineageAnim, STONE_SPRITE_KEY, HATCH_FRAMES, HATCH_ANIMATIONS,
-} from "./vigia.js?v=46";
+} from "./vigia.js?v=48";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -1077,12 +1077,12 @@ function showHatch(babyName = "Bebê do Vigia", kind = "especial_vigia") {
 function updateDungeonButtonNow() {
   const btn = $("#enter-dungeon");
   if (!btn || !S) return;
-  let label, gateFloor = S.floor, gateText = `${DUNGEON_CONFIG.provisionalLabel}: 3 andares. Derrote o Vigia do Santuário.`;
+  let label, gateFloor = S.floor, gateText = `${DUNGEON_CONFIG.name}: 3 andares. Derrote o Vigia do Santuário.`;
   if (expedition?.status === "completed") {
-    label = `Nova expedição: ${DUNGEON_CONFIG.provisionalLabel}`; btn.disabled = false;
+    label = `Nova expedição: ${DUNGEON_CONFIG.name}`; btn.disabled = false;
     gateFloor = 3; gateText = "Cripta concluída. Comece uma nova expedição quando quiser.";
   } else if (expedition?.status === "active") {
-    label = dungeon ? `${DUNGEON_CONFIG.provisionalLabel} · andar ${expedition.currentFloor}/3` : `Continuar ${DUNGEON_CONFIG.provisionalLabel} · andar ${expedition.currentFloor}/3`;
+    label = dungeon ? `${DUNGEON_CONFIG.name} · andar ${expedition.currentFloor}/3` : `Continuar ${DUNGEON_CONFIG.name} · andar ${expedition.currentFloor}/3`;
     btn.disabled = !!dungeon; gateFloor = expedition.currentFloor;
     gateText = "Expedição em andamento: progresso, baús e mapa descoberto guardados.";
   } else if (dungeon && dungeon.portalClaimed) {
@@ -1103,7 +1103,7 @@ function updateDungeonButtonNow() {
     gateFloor = S.dungeonRun.dungeon.floor;
     gateText = "Seu progresso neste andar está guardado.";
   } else {
-    label = `Entrar: ${DUNGEON_CONFIG.provisionalLabel}`;
+    label = `Entrar: ${DUNGEON_CONFIG.name}`;
     btn.disabled = false;
   }
   btn.innerHTML = `${ico("icon_dungeon")}<span>${label}</span>`;
@@ -1132,7 +1132,7 @@ function startFloorIntent() {
   S.floor = 1; resetDungeonCamera();
   enemyArts = [];
   clearLog("dungeon");
-  dlog(`🗝️ ${DUNGEON_CONFIG.provisionalLabel}, andar 1/3. Objetivo: derrotar o Vigia do Santuário no terceiro andar. A câmera mostra só o redor; explore para revelar o mapa.`);
+  dlog(`🗝️ ${DUNGEON_CONFIG.name}, andar 1/3. Objetivo: derrotar o Vigia do Santuário no terceiro andar. A câmera mostra só o redor; explore para revelar o mapa.`);
   updateHud(); updateDungeonButton(); playDungeonTransition();
   return { started: true, floor: 1 };
 }
@@ -1167,7 +1167,7 @@ function enterDungeon() {
     if (restored && (restored.expedition?.status === "active" || !restored.dungeon.portalClaimed)) {
       dungeon = restored.dungeon; player = restored.player; expedition = restored.expedition || null; resetDungeonCamera();
       enemyArts = [];
-      dlog(expedition ? `🗝️ De volta à ${DUNGEON_CONFIG.provisionalLabel}, andar ${expedition.currentFloor}/3, do jeitinho que vocês deixaram.` : `🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
+      dlog(expedition ? `🗝️ De volta ao ${DUNGEON_CONFIG.name}, andar ${expedition.currentFloor}/3, do jeitinho que vocês deixaram.` : `🗝️ De volta ao andar ${dungeon.floor}, do jeitinho que vocês deixaram.`);
       updateHud(); updateDungeonButton(); playDungeonTransition();
       return { entered: true, resumed: true };
     }
@@ -1373,7 +1373,7 @@ function move(dx, dy, opts = {}) {
         const f = ensureFloor(expedition, next);
         dungeon = f.dungeon; player = f.player; S.floor = next; resetDungeonCamera();
         discover(dungeon, player.x, player.y);
-        dlog(`🗝️ Andar ${next}/3 — ${DUNGEON_CONFIG.provisionalLabel}.${next===3 ? " O Vigia do Santuário espera no salão do chefe." : ""}`);
+        dlog(`🗝️ Andar ${next}/3 — ${DUNGEON_CONFIG.name}.${next===3 ? " O Vigia do Santuário espera no salão do chefe." : ""}`);
         toast(`Andar ${next}/3`);
       }
       render();
@@ -1881,7 +1881,7 @@ function endBattle(result, captured = {}) {
         // Recompensa atômica única (ouro/XP/itens/pedra 10%): rolagens
         // capturadas p/ retry, persistidas por encounterId nesta escrita.
         if (captured.bossRolls === undefined)
-          captured.bossRolls = { stone: Math.random(), items: [Math.random(), Math.random()] };
+          captured.bossRolls = { stone: Math.random(), items: [Math.random(), Math.random(), Math.random()] };
         const force = !!S.devForceStoneDrop;
         if (force) delete S.devForceStoneDrop;
         const r = resolveBossRewards(S, battle, captured.bossRolls, { forceStone: force });
@@ -1897,7 +1897,7 @@ function endBattle(result, captured = {}) {
             leaveMsg = "Você derrotou o Vigia do Santuário e obteve a Spectral Mystical Stone! Use na mochila para eclodir o bebê do guardião.";
           } else {
             dlog("O Vigia se dissolveu sem deixar a pedra desta vez.");
-            leaveMsg = `Você derrotou o Vigia do Santuário e concluiu a ${DUNGEON_CONFIG.provisionalLabel}!`;
+            leaveMsg = `Você derrotou o Vigia do Santuário e concluiu o ${DUNGEON_CONFIG.name}!`;
           }
         }
       } else {
@@ -2599,7 +2599,7 @@ if (S) {
 requestAnimationFrame(frame);
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=46", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=48", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
 }
 
 /* pagehide/visibilitychange NÃO escrevem: nenhuma mutação é reconhecida

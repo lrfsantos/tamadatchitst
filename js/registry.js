@@ -3,7 +3,7 @@
 // orientação intrínseca e fallback. Nenhum sistema deve mapear nome de
 // um monstro para a arte de outro; arte ausente = placeholder neutro
 // identificado (nunca o sprite de outra criatura).
-import { ENEMIES, LINES } from "./data.js?v=46";
+import { ENEMIES, LINES } from "./data.js?v=48";
 
 // Personagem de arte atribuído a cada inimigo (mapeamento existente
 // CHAR_BY_ENEMY, agora centralizado). Chaves legadas ow_*/bt_* que

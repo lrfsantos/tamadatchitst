@@ -1,7 +1,7 @@
 // Masmorra procedural + renderização 2.5D (paredes com altura, sombras, profundidade).
-import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=46";
-import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, registerSprites, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=46";
-import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=46";
+import { cameraFor, smoothCamera, visibleTiles, tileVisibility, structureBlocks, occlusionState } from "./expedition.js?v=48";
+import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, registerSprites, OW_BY_KIND, FLOAT_KINDS, CHAR_BY_KIND, angleKey } from "./art.js?v=48";
+import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=48";
 
 // Tocador próprio da exploração (independente do da batalha).
 const bossAnimator = createVigiaAnimator();
@@ -64,7 +64,7 @@ let camState=null, fogCache=null, fogComputations=0;
 // mapa com salão do chefe; até lá vale o piso/tinta existentes.
 let ambientePromise=null;
 export function ensureCriptaAmbiente(){
-  if(!ambientePromise) ambientePromise=import("./sprites-cripta-ambiente.js?v=46")
+  if(!ambientePromise) ambientePromise=import("./sprites-cripta-ambiente.js?v=48")
     .then(m=>{ registerSprites(m.AMBIENTE_CRIPTA_SPRITES); return true; })
     .catch(()=>{ ambientePromise=null; return false; });
   return ambientePromise;

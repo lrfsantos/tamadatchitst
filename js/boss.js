@@ -3,29 +3,31 @@
 // Regra aprovada (Prompt Mestre 2026-12-30): Rage é obrigatório; a
 // vitória final só existe depois de derrotar a fase Rage; drop da
 // Spectral Mystical Stone = 10%, uma rolagem por vitória definitiva.
-import { STONE_DROP_CHANCE, STONE_ID } from "./rules.js?v=46";
+import { STONE_DROP_CHANCE, STONE_ID } from "./rules.js?v=48";
 import { getGuardianDungeonRewardReference, bossProgressOf,
-  BOSS_FIRST_MULTIPLIER, BOSS_REPEAT_MULTIPLIER } from "./economy.js?v=46";
+  BOSS_FIRST_MULTIPLIER, BOSS_REPEAT_MULTIPLIER } from "./economy.js?v=48";
 
 export const BOSS_STATES = [
   "NORMAL_ACTIVE", "NORMAL_DEFEATED", "TRANSFORMATION",
   "RAGE_ACTIVE", "FINAL_DEFEATED", "REWARD_RESOLVED",
 ];
 
-// Recompensa definitiva (V45): XP/ouro = referência normal da própria
-// masmorra (economy.js) x10 na 1ª vitória, x3 nas posteriores. Itens
-// têm tabela própria (probabilidades nunca multiplicadas); quantidades
-// de itens seguem PROVISÓRIAS/bloqueadas até aprovação do diretor.
+// Recompensa definitiva: XP/ouro = referência normal da própria
+// masmorra (economy.js) x10 na 1ª vitória, x3 nas posteriores (V45).
+// Tabela de itens DEFINITIVA (V48, aprovada pelo proprietário):
+// 1 pocao garantida + rolagens independentes pocao extra 50% (1-2,
+// uniforme), fruta 30%, elixir 15%, pedra 10% — idêntica na 1ª e nas
+// repetições; probabilidades nunca multiplicadas nem normalizadas.
 export const BOSS_REWARD_CONFIG = {
   approved: { stoneDropChance: STONE_DROP_CHANCE,
     firstMultiplier: BOSS_FIRST_MULTIPLIER, repeatMultiplier: BOSS_REPEAT_MULTIPLIER },
-  provisional: {
+  items: {
     guaranteedItems: [{ item: "pocao", min: 1, max: 1 }],
     randomItems: [
       { item: "pocao", chance: 0.5, min: 1, max: 2 },
       { item: "fruta", chance: 0.3, min: 1, max: 1 },
+      { item: "elixir", chance: 0.15, min: 1, max: 1 },
     ],
-    publishBlocked: true, // só a tabela de itens
   },
 };
 
@@ -125,7 +127,7 @@ export function resolveBossRewards(state, battle, rolls = {}, { forceStone = fal
   if (!state.inv || typeof state.inv !== "object") state.inv = {};
   const items = {};
   const grant = (item, n) => { if (n > 0) { items[item] = (items[item] || 0) + n; state.inv[item] = (state.inv[item] || 0) + n; } };
-  const cfg = BOSS_REWARD_CONFIG.provisional;
+  const cfg = BOSS_REWARD_CONFIG.items;
   for (const row of cfg.guaranteedItems) grant(row.item, row.min);
   cfg.randomItems.forEach((row, i) => {
     const roll = rolls.items?.[i];

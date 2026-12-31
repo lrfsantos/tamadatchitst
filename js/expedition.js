@@ -1,6 +1,6 @@
 // Fase 1B: mundo lógico, câmera, visibilidade e masmorra finita.
 // Sem DOM/localStorage: app.js persiste via transact().
-import { guardianTemplate as economyGuardianTemplate, GUARDIAN_CONFIG } from "./economy.js?v=46";
+import { guardianTemplate as economyGuardianTemplate, GUARDIAN_CONFIG } from "./economy.js?v=48";
 export { GUARDIAN_CONFIG };
 
 export const CAMERA_VIEW = { w: 9, h: 7 };
@@ -66,9 +66,10 @@ function carveCorridor(grid,a,b,horizontalFirst){
   if(horizontalFirst){horiz();vert();}else{vert();horiz();} grid[y][x]=0;step(); return cells;
 }
 export const NEW_DUNGEON_ID = "masmorra_inicial";
-// Nome definitivo NÃO aprovado: config central, UI usa rótulo provisório.
-export const DUNGEON_CONFIG = { id: NEW_DUNGEON_ID, name: null,
-  provisionalLabel: "Nova masmorra inicial", floors: 3, publishBlocked: true };
+// Nome oficial aprovado pelo proprietário (V48): Templo Esquecido.
+// Id interno/save inalterados (masmorra_inicial) p/ compatibilidade.
+export const DUNGEON_CONFIG = { id: NEW_DUNGEON_ID,
+  name: "Templo Esquecido", floors: 3 };
 export function generateFiniteFloor({seed=1,dungeonId="cripta_lume",floor=1}={}){
   if (dungeonId === NEW_DUNGEON_ID) return generateDesignedFloor({seed,floor});
   const rng=xorshift32(floorSeed(seed,dungeonId,floor)), W=21,H=15;
@@ -170,7 +171,7 @@ export function reachable(map,sx,sy){
   return seen;
 }
 
-/* ---------- Nova masmorra inicial (Prompt Mestre §3) ----------
+/* ---------- Templo Esquecido (Prompt Mestre §3) ----------
    Andares desenhados (determinísticos, mesma arquitetura de mapa):
    1 entrada/exploração, 2 profundezas, 3 salão do chefe monumental.
    Salão: amplo, eixo central, colunas simétricas com colisão, altar,
