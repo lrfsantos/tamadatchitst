@@ -2,14 +2,14 @@
 import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=491";
 import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=491";
 import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=491";
-import { chestName } from "./baus.js?v=491";
+import { chestName, claimChest } from "./baus.js?v=491";
 import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=491";
 import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=491";
 import { enemyArt, lineArt, battleFlip, FACES } from "./registry.js?v=491";
 import { buildNormalEnemyTemplate, bossProgressOf } from "./economy.js?v=491";
 import {
   createTrainSession, resolveTrain, applyTrainResult,
-  chestCoins, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
+  chestReward, claimPortal, serializeDungeonRun, restoreDungeonRun, canEnterFreshFloor,
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
@@ -1344,15 +1344,16 @@ function move(dx, dy, opts = {}) {
     captured = { dx, dy, nx, ny, region, portal, stairsBack, floorChange: null,
       pressure: S.encounter.pressure, protection: S.encounter.protection,
       chest: null, portalBonus: null, pending: null };
-    if (chest) {
-      chest.opened = true; chest.openedAt = Date.now(); S.chestsOpened++;
-      const coins = chestCoins(dungeon.floor, !!S.inv.amuleto);
-      const item = Math.random() < 0.45 ? (Math.random() < 0.5 ? "pocao" : "fruta") : null;
-      captured.chest = { coins, item, name: chestName(chest) };
+    if (chest && claimChest(chest)) {
+      S.chestsOpened++;
+      // Loot idêntico p/ toda categoria (chestReward nem recebe a
+      // categoria); só o nome no log muda.
+      const { coins, item, xp } = chestReward(dungeon.floor, !!S.inv.amuleto);
+      captured.chest = { coins, item, xp, name: chestName(chest) };
       S.coins += coins;
       if (item) { S.inv[item] = (S.inv[item] || 0) + 1; dlog(`${chestName(chest)}! +${coins} moedas e ${ITEMS[item].name}.`); }
       else dlog(`${chestName(chest)}! +${coins} moedas.`);
-      gainXp(5);
+      gainXp(xp);
     }
     if (room?.type === "rest") {
       if (!dungeon.events.restUsed) {
@@ -1516,14 +1517,14 @@ function retryPersistBlocked() {
       S.encounter.protection = o.protection;
       if (o.chest) {
         const chest = dungeon.chests.find(c => c.x === o.nx && c.y === o.ny);
-        if (chest && !chest.opened) {
-          chest.opened = true; chest.openedAt = Date.now(); S.chestsOpened++;
+        if (chest && claimChest(chest)) {
+          S.chestsOpened++;
           S.coins += o.chest.coins;
           if (o.chest.item) S.inv[o.chest.item] = (S.inv[o.chest.item] || 0) + 1;
           dlog(o.chest.item
             ? `${o.chest.name || "Baú"}! +${o.chest.coins} moedas e ${ITEMS[o.chest.item].name}.`
             : `${o.chest.name || "Baú"}! +${o.chest.coins} moedas.`);
-          gainXp(5);
+          gainXp(o.chest.xp ?? 5);
         }
       }
       if (o.portal && !dungeon.portalClaimed) {

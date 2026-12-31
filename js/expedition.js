@@ -1,6 +1,7 @@
 // Fase 1B: mundo lógico, câmera, visibilidade e masmorra finita.
 // Sem DOM/localStorage: app.js persiste via transact().
 import { guardianTemplate as economyGuardianTemplate, GUARDIAN_CONFIG } from "./economy.js?v=491";
+import { CHEST_CATEGORIES, CHEST_ORIENTATIONS } from "./baus.js?v=491";
 export { GUARDIAN_CONFIG };
 
 export const CAMERA_VIEW = { w: 9, h: 7 };
@@ -180,7 +181,8 @@ export function ensureThroneHall(map){
   }
   const addChest=chest=>{ const old=map.chests.find(c=>c.id===chest.id);
     if(!old)map.chests.push(chest);
-    else { old.category??=chest.category; old.orientation??=chest.orientation; } };
+    else { if(!CHEST_CATEGORIES[old.category])old.category=chest.category;
+      if(!CHEST_ORIENTATIONS.includes(old.orientation))old.orientation=chest.orientation; } };
   // Laterais: acessíveis antes do chefe, sistema de baús existente.
   addChest({id:"chest-3-lateral-1",x:3,y:4,opened:false,zone:"side",category:"raro",orientation:"frente34-dir"});
   addChest({id:"chest-3-lateral-2",x:17,y:4,opened:false,zone:"side",category:"raro",orientation:"frente34-esq"});

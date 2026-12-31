@@ -1,9 +1,10 @@
 // Baús por raridade (spec 2026-12-31): categoria + orientação no
 // registro do baú, reutilizando interação/abertura/persistência/
-// idempotência existentes. Loot continua o atual para TODAS as
-// categorias até a proposta de tabelas ser aprovada (ver
-// RELATORIO-BAUS-RARIDADES.md) — categoria hoje é identidade visual
-// e suporte de dados, não recompensa nova inventada.
+// idempotência existentes. DECISÃO DEFINITIVA (2026-12-31): loot
+// atual IDÊNTICO para todas as categorias — sem multiplicador,
+// chance ou XP por categoria (rules.js chestReward, sem parâmetro
+// de categoria). Categoria é identidade visual/dados; a raridade
+// de ITENS é sistema futuro conceitual, sem valores definidos.
 export const CHEST_CATEGORIES = {
   comum:    { id: "comum",    name: "Baú Comum",    glow: "#ffe9a3" },
   raro:     { id: "raro",     name: "Baú Raro",     glow: "#7fe7f2" },
@@ -16,6 +17,10 @@ export const CHEST_CATEGORIES = {
 export const CHEST_ORIENTATIONS = [
   "frente", "costas", "esquerda", "direita", "frente34-dir", "frente34-esq",
 ];
+// Hierarquia conceitual p/ o futuro sistema de raridade de itens
+// (secreto > lendário > raro > comum em probabilidade). Só ordem:
+// nenhum percentual/tabela existe ou deve ser inventado aqui.
+export const CHEST_RARITY_ORDER = ["comum", "raro", "lendario", "secreto"];
 export const DEFAULT_CHEST_CATEGORY = "comum";
 export const DEFAULT_CHEST_ORIENTATION = "frente";
 
@@ -41,4 +46,14 @@ export function normalizeChest(chest) {
   chest.category = chestCategory(chest);
   chest.orientation = chestOrientation(chest);
   return chest;
+}
+
+// Abertura uma única vez: marca opened/openedAt e retorna true só
+// na primeira chamada; reinteração/retry/chamada simultânea sobre o
+// mesmo registro retorna false e não concede recompensa de novo.
+// (A serialização entre abas continua sendo o transact do app.)
+export function claimChest(chest, now = Date.now()) {
+  if (!chest || chest.opened) return false;
+  chest.opened = true; chest.openedAt = now;
+  return true;
 }

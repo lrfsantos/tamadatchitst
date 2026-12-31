@@ -375,7 +375,7 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(app, /addEventListener\("pointerdown"/, "segurar seta comeca no pointerdown");
   assert.match(app, /setInterval\(\(\) => \{[\s\S]*?move\(d\[0\], d\[1\]\)/, "segurar repete o passo");
   assert.match(app, /pointerup.*pointerleave.*pointercancel|for \(const ev of \["pointerup"/, "soltar para");
-  assert.match(app, /chest\.openedAt = Date\.now\(\)/, "abertura do bau marca animacao");
+  assert.match(app, /claimChest\(chest\)/, "abertura do bau marca animacao (claim unico)");
   assert.doesNotMatch(dun, /pose_bau|ang_bau/, "bau de item nao usa sprite do bau monstro");
   assert.match(dun, /openP/, "animacao de abertura do bau");
   assert.match(app, /fx\.type === "dor" && !pose/, "fallback de dor na batalha");
