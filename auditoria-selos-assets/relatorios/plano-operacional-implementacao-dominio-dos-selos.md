@@ -220,11 +220,11 @@ Nomes de arquivo novos são proposta técnica deste plano; renomear não muda co
 
 ## 3. Arquitetura proposta
 
-Princípio diretor: **isolar o andar novo atrás de um `layoutId` explícito, sem alterar o caminho dos andares 1 e 3**. Toda ramificação nova é `if (dungeon.layoutId === "selos-112x88")` (ou equivalente), e o comportamento antigo permanece byte a byte para `layoutId` ausente/legado. Isso ataca diretamente I1, I11–I14 e I20.
+Princípio diretor: **isolar o andar novo atrás de um identificador de layout explícito, sem alterar o caminho dos andares 1 e 3**. Toda ramificação nova compara esse identificador com o valor que vier a ser aprovado (pendência bloqueante P-PERS-01, §5.7.1; nenhum valor está aprovado nesta revisão, e os exemplos de código deste plano que mostram um valor concreto são ilustração da forma, não decisão). O comportamento antigo permanece byte a byte para identificador ausente/legado. Isso ataca diretamente I1, I11–I14 e I20.
 
 ### 3.1 Modelo lógico do andar (Etapa 1)
 
-- `generateSelosFloor()` em `js/selos.js` devolve objeto com a **mesma forma** do mapa atual (`{W:112,H:88,grid,start:{x:70,y:86},exit:{x:42,y:45},chests,structures,objects,discovered,layoutId:"selos-112x88",layoutVersion:1,...}`), para `move/isWalkable/cameraFor/drawDungeon` funcionarem sem tradução.
+- `generateSelosFloor()` em `js/selos.js` devolve objeto com a **mesma forma** do mapa atual (`{W:112,H:88,grid,start:{x:70,y:86},exit:{x:42,y:45},chests,structures,objects,discovered,layoutId:<valor pendente P-PERS-01>,layoutVersion:<valor pendente P-PERS-02>,...}`), para `move/isWalkable/cameraFor/drawDungeon` funcionarem sem tradução.
 - `grid`: array de 88 linhas; cada linha é `Uint8Array(112)` de 0/1. `grid[y][x]` continua válido para todo o código existente. Índice linear `y*112+x` é a chave do bitset e de qualquer array plano auxiliar. **Atenção**: `JSON.stringify` de `Uint8Array` produz objeto, não array — por isso o grid do andar novo **nunca é serializado** (§3.4); quem serializar sem a ramificação quebra o save (teste obrigatório, §7).
 - **Fronteiras e portas — interpretação derivada das coordenadas aprovadas, a confirmar na auditoria deste plano**: as portas ocupam as duas colunas/linhas da fronteira (x=27–28 etc., y=43–44). A leitura coerente é parede dupla de fronteira: colunas x∈{27,28}, {55,56}, {83,84} são parede em todo y, exceto y∈{21,22,23} e y∈{65,66,67} (chão); linhas y∈{43,44} são parede em todo x, exceto x∈{13,14,15}, {41,42,43}, {69,70,71}, {97,98,99} (chão). Perímetro x=0, x=111, y=0, y=87 parede. Interior útil de cada setor: 26×42 (ex.: Arquivo x1–26, y1–42; Pátio x57–82, y45–86 — entrada (70,86) é a última linha interior, junto ao perímetro sul; Quatro Símbolos x29–54, y45–86 — saída (42,45) é a primeira linha interior, sob a porta vertical x41–43). Todas as coordenadas de circuito/obstáculo da especificação caem no interior assim definido (conferido uma a uma em §5.4). Se a auditoria preferir parede simples, mudam só as constantes de fronteira e os testes de planta — nenhuma outra etapa depende da espessura.
 - **Setor é função, não dado gravado**: `sectorAt(x,y)` calcula coluna `min(3,floor(x/28))` e fileira `y<44?0:1` e devolve id/nome. Nada de `regions` por tile no andar novo (mata I9). Zonas protegidas idem: `isProtectedTile(x,y)` = setor ∈ {Espelhos, Pátio, Quatro Símbolos} **ou** tile de porta/passagem de fronteira. Passagem = os tiles de chão das fronteiras listadas acima.
@@ -252,8 +252,8 @@ Princípio diretor: **isolar o andar novo atrás de um `layoutId` explícito, se
 O andar novo é determinístico (layout fixo versionado). Portanto **não se grava o mapa**: grava-se só o delta.
 
 ```jsonc
-// dentro de expedition.floors[] do andar 2 (novo formato, só layoutId selos-112x88)
-{ "floor": 2, "layoutId": "selos-112x88", "layoutVersion": 1,
+// dentro de expedition.floors[] do andar 2 (novo formato; valores de layoutId/layoutVersion pendentes, P-PERS-01/02)
+{ "floor": 2, "layoutId": "<pendente P-PERS-01>", "layoutVersion": "<pendente P-PERS-02>",
   "player": {"x":70,"y":86,"px":70,"py":86},
   "selos": {
     "discovered": {"formato":"bitset-v1","w":112,"h":88,"bits":"<base64 ~1,6 KB>"},
@@ -263,7 +263,7 @@ O andar novo é determinístico (layout fixo versionado). Portanto **não se gra
 ```
 
 - Na carga/adoção, `generateSelosFloor()` reconstrói grid/structures/objects e aplica o delta (baús abertos, espelhos, flags, descoberta). Save do andar grande fica na casa de **2–3 KB**, contra centenas de KB do formato atual (§1.9) — e o passo volta a custar o mesmo que nos andares pequenos.
-- `serializeDungeonRun/restoreDungeonRun` ganham ramificação: andar com `layoutId` selos serializa/restaura por delta; demais andares, caminho atual intacto. `layoutVersion` permite evoluir a planta sem quebrar save: versão desconhecida → não descartar; manter delta e reportar (nunca zerar).
+- `serializeDungeonRun/restoreDungeonRun` ganham ramificação: andar com o identificador de layout dos Selos (valor pendente, P-PERS-01) serializa/restaura por delta; demais andares, caminho atual intacto. A versão de layout (valor e formato pendentes, P-PERS-02) permitirá evoluir a planta sem quebrar save: versão desconhecida → não descartar; manter delta e reportar (nunca zerar).
 - **Save antigo com expedição em andamento no 2º andar 21×15**: a expedição existente **termina no andar antigo** (grandfather: andar sem `layoutId` continua gerado/restaurado pelo caminho atual); o Domínio dos Selos entra só em expedições novas. Nenhum progresso é convertido à força nem apagado. Alternativa (converter posição/símbolos) não tem base na especificação e é rejeitada neste plano; se o proprietário quiser conversão, é decisão nova (§9, D9).
 - Backup antes de qualquer migração: cópia do save bruto numa chave separada `umbra-pals-test-save-v1:backup-pre-selos` gravada e relida (readback) **antes** de escrever o formato novo; só descartar o formato antigo depois de confirmar a escrita nova; migração idempotente (rodar 2× = mesmo resultado); dado corrompido não zera — mantém backup, aborta a migração e segue no formato antigo. Detalhe na Etapa 7.
 - Multi-aba: nenhuma máquina nova — tudo passa pelo `transact` existente; alternância de espelho e ativação são intenções revalidadas dentro do lock, como o passo.
@@ -301,7 +301,7 @@ Convenções de todas as etapas: código novo em módulo puro quando possível; 
 
 **Objetivo:** planta lógica completa e validada por teste automatizado, ainda sem desenho novo nem flag ligada.
 
-1. Criar `js/selos.js` com constantes: `SELOS_W=112`, `SELOS_H=88`, `SELOS_LAYOUT_ID="selos-112x88"`, `SELOS_LAYOUT_VERSION=1`, tabela de setores (id, nome curto e longo, x0,y0,x1,y1), `sectorAt(x,y)`, `isProtectedTile(x,y)`, lista de portas (tiles de chão de fronteira).
+1. Criar `js/selos.js` com constantes: `SELOS_W=112`, `SELOS_H=88`, `SELOS_LAYOUT_ID` e `SELOS_LAYOUT_VERSION` (valores pendentes de aprovação, P-PERS-01/02 — a Etapa 1 não fecha sem eles), tabela de setores (id, nome curto e longo, x0,y0,x1,y1), `sectorAt(x,y)`, `isProtectedTile(x,y)`, lista de portas (tiles de chão de fronteira).
 2. `generateSelosFloor()` monta o grid: perímetro parede; fronteiras parede dupla exceto portas (§3.1); interior chão; aplica paredes internas e objetos de `js/selos-layout.js` (na primeira entrega, layout interno vazio ou só obstáculos dos circuitos — conteúdo completo depende de D1); `start={x:70,y:86}`, `exit={x:42,y:45}`; `rooms`/`corridors`/`regions` **vazios** no andar novo (setor é função; nada de `cells` duplicando o mapa — I2/I9); `structures` a partir dos objetos com base sólida; `chests` a partir do layout (ids estáveis `selos-bau-N`).
 3. Representações: parede/piso = grid 1/0; porta = chão de fronteira (sem entidade; marco visual é Etapa 3); objeto sólido = structure com `collision` na base; objeto decorativo de chão = `objects` sem colisão; espelho/fonte/receptor entram como structures na Etapa 4 (coordenadas já reservadas e validadas aqui como tiles livres e sólidos futuros).
 4. Regras de colisão: as existentes (`isWalkable`), sem alteração. Limites: fora de 0≤x<112, 0≤y<88 nunca caminhável. Diagonal continua sem cortar canto (`resolveDiagonalStep` usa `isWalkable`).
@@ -398,7 +398,7 @@ Trajetos da solução: 1) (10,10)→E→(18,10)→S→(18,18). 2) (10,60)→E→
 
 1. Serialização por deltas do andar novo (§3.4) em `serializeDungeonRun/restoreDungeonRun`, com ramificação por `layoutId`; andares 1/3 e expedição legada no formato atual, intactos.
 2. Migração do descoberto: o andar novo já nasce em bitset (Etapa 2); a migração aqui é do **save como um todo** ao ligar a flag: antes da primeira escrita em formato novo, gravar backup bruto em `umbra-pals-test-save-v1:backup-pre-selos`, reler e conferir (readback com `_rev/_instance`), só então escrever; manter o backup até o proprietário autorizar descartar (não apagar sozinho). Função genérica `migrarDescoberto(listaXY,w,h)` com validação de coordenadas (inválidas ignoradas, contadas no relatório), idempotente, para qualquer lista `"x,y"` que precise virar bitset.
-3. Validação na restauração do delta: `layoutVersion` conhecida, bitset com tamanho/base64 válidos, circuitos com ids conhecidos e orientações ∈ {`/`,`\`}, flags booleanas, baús abertos só ids do layout, posição dentro do mapa e sobre chão (se inválida, volta à entrada (70,86) sem apagar o resto). Campo desconhecido é preservado, não descartado.
+3. Validação na restauração do delta: versão de layout conhecida (conjunto de versões suportadas depende de P-PERS-02), bitset com tamanho/base64 válidos, circuitos com ids conhecidos e orientações ∈ {`/`,`\`}, flags booleanas, baús abertos só ids do layout, posição dentro do mapa e sobre chão (se inválida, volta à entrada (70,86) sem apagar o resto). Campo desconhecido é preservado, não descartado.
 4. Corrupção: bitset inválido → descoberta vazia **só daquele andar**, símbolos/baús/posição preservados, backup mantido, evento registrado no log do jogo; save inteiro corrompido → comportamento atual (`storage-corrupt`, sem zerar). Nenhum caminho apaga progresso por erro de formato.
 5. Falha de gravação: padrão atual (snapshot restaurado + retry idêntico) vale para passo, alternância de espelho, ativação e transição; ativação de símbolo nunca aparece sem escrita confirmada (T06).
 6. Duas abas: intenções novas (alternar espelho, tentar saída) revalidadas dentro do lock sobre o estado vigente; adoção reconstrói o andar a partir do delta sem republicar; timers de batalha existentes inalterados. Teste de duas instâncias no harness atual (`integration-tabs.mjs` como modelo).
@@ -409,22 +409,26 @@ Trajetos da solução: 1) (10,10)→E→(18,10)→S→(18,18). 2) (10,60)→E→
 
 ---
 
+#### 5.7.1 Tabela formal única de persistência do Domínio dos Selos (NC-02)
 
-| layoutId | string, campo a implementar | — | layout selos v1 | criação | gravar na criação | ler antes regenerar | conhecido | versão desconhecida: não descartar |
-| versão save | inteiro, campo a implementar | — | atual | migração | gravar após migração validada | ler primeiro | suportada | preservar original |
-| hash layout | string, campo a implementar | grid regenerado | hash v1 | criação | gravar criação | comparar regenerado | idêntico | incompatível: backup, não zerar |
-| posição X/Y | inteiros | jogador | (70,86) | passo | transação do passo | após layout | tile livre | inválida: entrada |
-| px/py | números se necessário | render | derivada | passo | só se não derivável | derivar de X/Y | coerente | recalcular |
-| orientação jogador | enum | jogador | norte | virar | transação | restaurar | válida | norte |
-| bitset descoberta | 1232 bytes | campo a implementar | zeros | descoberta | transação passo | aplicar layout | tamanho exato | preservar backup |
-| espelhos circuito1-4 | / ou \ cada | campo a implementar | iniciais C.1 | toque | transação toque | restaurar | / ou \ | inicial |
-| símbolo1-4 flags | booleanos individuais | campo a implementar | false | ativação | transação ativação | antes saída | booleanos | false sem apagar outros |
-| baús abertos | IDs estáveis | campo a implementar | vazio | claim | transação claim | marcar | IDs existem | ignorar desconhecido |
-| contador encontros | inteiro | campo a implementar | 0 | passo elegível | transação passo | restaurar | >=0 | 0 |
-Procedimentos: backup versionado antes gravar, gravar, readback, integridade,
-falha recupera backup, versão/hash desconhecido preserva, corrompido não zera,
-duas abas conflito detectado sem sobrescrever mais recente, sem duplicação.
-Meta 2–3 KB não comprovada: medir saves representativos completos.
+Esta é a **única** tabela de persistência do andar neste plano. Ela cobre somente os campos dinâmicos definidos. Três itens **não** são campos definidos e ficam fora da tabela, como pendências bloqueantes explícitas, porque nenhum valor, formato ou algoritmo para eles foi aprovado:
+
+- **P-PERS-01 — Identificador de layout (`layoutId`):** valor e formato pendentes de aprovação do proprietário/auditoria. Bloqueia o fechamento das Etapas 1 e 7 e a execução de T-38/T-43 na parte que compara identificador. Nenhum valor presumido neste documento vale como decisão; exemplos de forma em §3 são ilustração.
+- **P-PERS-02 — Versão de layout:** valor inicial, tipo e regra de incremento pendentes de aprovação. Bloqueia o fechamento da Etapa 7 e a parte de T-43 que distingue versão suportada de não suportada (o valor artificial 999 de T-43 não depende desta pendência: ele é, por construção, não suportado).
+- **P-PERS-03 — Hash da planta:** algoritmo, entrada canônica e valor esperado pendentes de aprovação (ver alternativas em T-38, §7.1). Bloqueia T-38. Enquanto pendente, nenhuma verificação deste plano exige hash; onde o texto antigo dizia "hash igual", vale comparação estrutural da planta regenerada.
+
+| Campo | Tipo | Origem | Valor inicial | Evento de alteração | Regra de gravação | Restauração | Validação | Campo ausente | Valor inválido | Falha de gravação | Preservação |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Posição X/Y do jogador | Dois inteiros (x, y) | Movimento (`move`, §1.3) | (70,86), a entrada | Passo concluído com movimento real | Na mesma transação do passo (`transact`), uma única escrita com readback | Aplicar após regenerar a planta; jogador nasce sobre o tile (x,y) | 0≤x<112, 0≤y<88 e tile caminhável (grid=0 e sem base sólida) | Voltar à entrada (70,86), sem tocar os demais campos | Fora dos limites ou sobre parede/sólido: voltar à entrada (70,86), registrar o ocorrido, preservar os demais campos | Snapshot anterior restaurado; posição não muda; retry idêntico sem duplicar passo | Nunca apagada por migração ou corrupção de outro campo |
+| px/py (posição visual) | Números derivados — **não armazenados** | Derivados de X/Y na renderização | Derivados de (70,86) | Acompanha X/Y e a suavização de câmera (§1.4) | Nenhuma: não entra no save do andar novo | Recalcular de X/Y ao restaurar | Coerência com X/Y por construção (não há valor gravado a validar) | Não se aplica (não é gravado) | Se um save trouxer px/py gravado, ignorar e recalcular de X/Y | Não se aplica | Não se aplica; X/Y é a única verdade de posição |
+| Orientação do jogador | Enum de 4 direções (norte/sul/leste/oeste) | Movimento e `facing` existente (§1.1) | Norte | Passo ou virada que altere `facing` | Na transação do passo/virada que a alterou | Restaurar `facing` antes do primeiro desenho do andar | Um dos 4 valores do enum | Norte | Valor fora do enum: norte, registrando o ocorrido; demais campos intactos | Snapshot anterior restaurado; orientação não muda | Preservada em migração; corrupção dela não afeta posição nem símbolos |
+| Bitset de descoberta | 1.232 bytes (112×88 bits), gravado em base64 (~1,6 KB) com formato `bitset-v1` e dimensões 112×88 (§3.2) | Descoberta por raio de visão (`discover`, §1.5) | Todos os bits zerados, exceto os tiles visíveis a partir da entrada (70,86) na primeira entrada | Passo que revele tile novo | Na transação do passo, junto da posição | Decodificar, conferir tamanho e aplicar sobre a planta regenerada | Base64 válido, exatamente 1.232 bytes decodificados, dimensões 112×88 declaradas | Descoberta vazia só deste andar (bits zerados + visíveis da entrada); símbolos, baús e posição preservados | Tamanho ou base64 inválido: descoberta vazia só deste andar, backup mantido, evento registrado (§5.7 item 4); nada mais é zerado | Snapshot anterior restaurado; nenhum tile novo fica marcado sem escrita confirmada | Migração de lista `"x,y"` é idempotente e valida coordenadas (§5.7 item 2); backup bruto mantido até o proprietário autorizar descartar |
+| Espelhos dos 4 circuitos (10 espelhos) | Um valor por espelho, `/` ou `\`, individual por circuito: Arquivo 1, Relíquia 2, Guardião 3, Vigia 4 (coordenadas em §5.4) | Toque/clique em espelho adjacente (§5.4 item 3) | Oposto da solução em todos: Arquivo (18,10)=`/`; Relíquia (18,60)=`/`, (18,70)=`/`; Guardião (90,60)=`\`, (90,70)=`/`, (98,70)=`/`; Vigia (66,10)=`/`, (66,20)=`/`, (76,20)=`/`, (76,30)=`\` | Alternância de um espelho | Na transação da alternância, junto do recálculo do feixe e de eventual ativação do símbolo, numa única escrita | Aplicar orientações sobre as peças regeneradas e recomputar os 4 feixes antes de desenhar | Cada valor é `/` ou `\`; ids de circuito conhecidos (arquivo, reliquia, guardiao, vigia — nomes provisórios, §5.4) | Circuito ausente volta às orientações iniciais daquele circuito; os outros três não mudam | Valor fora de {`/`,`\`}: aquele espelho volta à orientação inicial, ocorrência registrada; demais espelhos e flags intactos | Nada muda: nem espelho, nem flag de símbolo; retry reaplica a mesma intenção sem duplicar (§5.4 item 3) | Alternar um circuito nunca escreve nos outros; nova expedição descarta a anterior (§1.9) — permanência entre expedições é decisão D8, não presumida aqui |
+| Flags dos 4 símbolos | Quatro booleanos individuais (arquivo, reliquia, guardiao, vigia — nomes provisórios) | Receptor aceitando o feixe pela direção aprovada (§5.4) | `false` nos quatro | Ativação de um circuito, na mesma escrita da alternância que o resolveu | Na transação da ativação, junto dos espelhos; contador de símbolos é derivado dos flags e **não** é gravado | Ler os quatro flags; contador e bloqueio da saída (42,45) derivam deles a cada tentativa (§5.5) | Cada flag é booleano; ativação é idempotente (resolver de novo não repete efeito) | Flag ausente vale `false` só para aquele símbolo | Valor não booleano: aquele flag vale `false`, ocorrência registrada; os outros três preservados | Símbolo nunca aparece ativo sem escrita confirmada; espelho e flag voltam juntos ao estado anterior | Flag `true` persistido nunca volta a `false` por recarga, migração ou corrupção de outro campo |
+| IDs dos baús abertos | Lista de ids estáveis de baú do layout (formato `selos-bau-N`, §5.1) | Abertura de baú ao pisar no tile (`claimChest`, §1.6) | Lista vazia `[]` | Primeiro claim de um baú | Na transação do passo que abriu o baú, junto da recompensa | Marcar como abertos os baús cujos ids constam da lista, sobre o layout regenerado | Só ids existentes no layout; sem duplicatas | Lista vazia (nenhum baú aberto) | Id desconhecido é ignorado e registrado; ids válidos da mesma lista continuam valendo | Baú não consta aberto e recompensa não é concedida; retry do passo reaplica uma única vez | Baú aberto nunca volta a fechar por recarga ou migração; loot não varia por categoria (§1.6) |
+| Contador de encontros (passos desde o último encontro) | Inteiro ≥0 | Passo elegível no andar novo (§5.6) | 0 | Passo elegível incrementa; encontro o zera; zona protegida não incrementa nem zera | Na transação do passo, junto da posição; sorteio único por passo elegível após 60, dentro da transação | Restaurar antes do primeiro passo no andar | Inteiro ≥0 | 0 | Negativo ou não inteiro: 0, ocorrência registrada; posição, símbolos e descoberta intactos | Snapshot anterior restaurado; contador não avança sem escrita confirmada e o sorteio não se repete no retry | Preservado entre sessões da mesma expedição; não é zerado por sair e reentrar no andar |
+
+Notas da tabela: (1) campo desconhecido no delta é preservado, não descartado (§5.7 item 3); (2) a meta de save do andar em 2–3 KB é meta a medir em T-32, não resultado; (3) backup bruto em `umbra-pals-test-save-v1:backup-pre-selos` é gravado e relido antes da primeira escrita em formato novo e mantido até o proprietário autorizar descartar (§3.4, §5.7 item 2).
 
 ## 6. Mapeamento dos assets (Etapa 3)
 
@@ -609,21 +613,332 @@ Cada teste especifica pré-condição, procedimento, resultado esperado e compro
 | T-30 | Compatibilidade com duas abas | Duas instâncias sobre o mesmo save | Alternar mesmo espelho nas duas; ativar símbolo numa e tentar saída na outra; passo simultâneo | Uma escrita vence; outra adota sem republicar; sem ativação/recompensa duplicada | `tests/selos-persistencia.mjs` (modelo `integration-tabs.mjs`) |
 | T-31 | Assets: manifesto e pacote | Pacotes gerados (Etapa 3) | Conferir ids, dimensões, footprint, nenhum dourado/cópia/original no pacote, v2 normalizados | 84 lógicos; tamanhos registrados; ids sem colisão (`disco-`) | `tests/selos-assets.mjs` |
 | T-32 | Tamanho de save e custo do passo | Descoberta cheia, 4 símbolos ativos | Medir JSON do save e tempo de transação do passo | Save do andar em KB (meta 2–3 KB); passo não pior que andares pequenos (números registrados) | `tests/selos-persistencia.mjs` |
-| T-33 | Grid nunca serializado cru | Andar novo em memória | Serializar expedição e reler | Delta sem grid/regions/cells; restauração regenera idêntico (hash da planta igual) | `tests/selos-persistencia.mjs` |
+| T-33 | Grid nunca serializado cru | Andar novo em memória | Serializar expedição e reler | Delta sem grid/regions/cells; restauração regenera planta idêntica à original (comparação estrutural; uso de hash depende de P-PERS-03) | `tests/selos-persistencia.mjs` |
 | T-34 | Offline/cache | Pacotes lazy já baixados e nunca baixados | Recarregar offline nos dois casos | Baixado: joga; nunca baixado: fallback sem travar (limitação registrada) | roteiro manual + SW |
 | T-35 | Flag desligada | `SELOS_FLOOR2_ENABLED=false` | Nova expedição; save com andar novo já criado | 2º andar antigo 21×15; save com Selos continua restaurável | harness integração |
-| T-36 | Dez portas e coordenadas | objetivo conferir V1-V6/H1-H4; pré planta gerada; dados tabela aprovada; passos 1 listar aberturas fronteira 2 comparar cada coordenada 3 medir 3 tiles; esperado exatamente 10 sem extras; critério 10/10 individuais; evidência lista por porta; não executado |
-| T-37 | Conectividade | objetivo grafo 8 setores; pré planta; passos 1 montar grafo 2 BFS de (70,86) 3 contar conexões; esperado 8 alcançáveis 10 conexões sem extras; critério BFS 8/8; evidência grafo+BFS; não executado |
-| T-38 | Regeneração determinística | pré parâmetros/versão fixos; passos 1 gerar 2 hash 3 gerar de novo 4 comparar hash/dimensões; esperado idênticos 112x88; critério hashes iguais; evidência hashes; não executado |
-| T-39 | Restauração estados | dados posição/orientação/bitset/espelhos 4 circuitos/flags 4 símbolos/baús/contador; passos gravar, restaurar, comparar campo a campo; esperado todos preservados; critério 100% campos; evidência tabela comparação; não executado |
-| T-40 | Backup e leitura posterior | passos criar backup versionado, registrar id/conteúdo, gravar principal, reler, comparar integridade; esperado backup anterior recuperável; critério conteúdo idêntico; evidência id+hash; não executado |
-| T-41 | Falha de gravação | pré save válido+backup; passos injetar falha controlada, verificar escrita incompleta não concluída, restaurar íntegro; esperado sem perda; critério progresso preservado; evidência log falha; não executado |
-| T-42 | Duas abas | passos abrir 2 instâncias mesmo save, alterações concorrentes, detectar conflito, adotar mais recente; esperado sem sobrescrita silenciosa/duplicação; critério estado final = mais recente; evidência registros; não executado |
-| T-43 | Versão desconhecida | dados save versão não suportada; passos tentar restaurar, conferir original preservado, sem migração destrutiva; esperado recusa segura; critério conteúdo intacto; evidência motivo; não executado |
-| T-44 | Normalização v2 | dados b-13/c-17/c-18 v2; passos medir dimensões/proporção/escala/âncora/padding, comparar origem/normalizado; esperado sem corte/deformação; critério medições+visual; evidência antes/depois; não executado |
-| T-45 | Portas laterais e arcos | APROVAÇÃO PARCIAL: etapa visual APROVADA no commit 93cd6c2; verificações técnicas PENDENTES. T-45 ainda não integralmente aprovado.; composições a comparar pilastras/frisos/arco em vão 3 tiles; critérios proporção/alinhamento/encaixe/continuidade; sem resultado inventado; evidência prancha aprovada; bloqueado |
+| T-36 | Dez portas V1–V6/H1–H4, coordenadas e setores | Planta gerada (Etapa 1) | Conferir cada porta individualmente e procurar abertura extra | Exatamente as 10 portas aprovadas, largura 3 tiles, resto da fronteira parede | Detalhamento §7.1 T-36; `tests/selos-planta.mjs` (a criar) |
+| T-37 | Conectividade dos 8 setores | Planta gerada | Grafo de setores + BFS da entrada (70,86) + casos negativos | 8/8 setores alcançáveis, 10 arestas, saída (42,45) alcançável como tile e liberada só com 4 circuitos persistidos | Detalhamento §7.1 T-37; `tests/selos-planta.mjs` (a criar) |
+| T-38 | Regeneração determinística da planta | **Bloqueado**: seed/hash sem padrão comprovado (P-PERS-03) | Após decisão do proprietário, gerar duas vezes e comparar | Plantas idênticas 112×88 pelo método aprovado | Detalhamento §7.1 T-38 — não executável antes da decisão |
+| T-39 | Quatro circuitos: ativação e persistência individual | Circuitos no estado inicial (§5.4) | Resolver os 4 em ordem diferente da numeração, recarregando após cada um | Cada flag `false`→`true` só do próprio circuito, persistido, em qualquer ordem | Detalhamento §7.1 T-39; `tests/selos-circuitos.mjs` (a criar) |
+| T-40 | Migração de save antigo e falha de gravação | Fixture de save anterior à flag | Migrar com backup+readback; depois falhar a gravação | Expedição antiga preservada; falha sem perda nem duplicação | Detalhamento §7.1 T-40; `tests/selos-persistencia.mjs` (a criar/planejado) |
+| T-41 | Corrupção parcial e total | Save válido do andar novo + backup | Corromper um campo por vez e depois o JSON inteiro | Parcial não zera o resto; total aborta sem apagar; backup mantido | Detalhamento §7.1 T-41; `tests/selos-persistencia.mjs` (a criar/planejado) |
+| T-42 | Duas abas concorrentes | Duas instâncias sobre o mesmo save | Cronologia intercalada A/B sobre o mesmo espelho e a saída | Sem sobrescrita silenciosa nem duplicação; precedência de intenções pendente de aprovação | Detalhamento §7.1 T-42; harness modelo `integration-tabs.mjs` |
+| T-43 | Compatibilidade e versão desconhecida | Save válido + cópia com versão artificial 999 | Tentar restaurar a cópia 999 e o save válido | Recusa segura da 999 com original intacto; válido abre e joga | Detalhamento §7.1 T-43; `tests/selos-persistencia.mjs` (a criar/planejado) |
+| T-44 | Normalização dos assets v2 (b-13, c-17, c-18) | Arquivos v2 medidos (§1.7, §6.3) | Aplicar destino/escala/padding calculados e medir o resultado | Proporção preservada, sem corte nem deformação, âncora centro-inferior | Detalhamento §7.1 T-44; `tests/selos-assets.mjs` (a criar) |
+| T-45 | Portas laterais e arcos | Prancha visual aprovada no commit `93cd6c208255b83b487239f7f9dfd8b8b51fdbc0` | Comparar composições (pilastras/frisos/arco em vão de 3 tiles) em proporção, alinhamento, encaixe e continuidade | **Aprovação só visual**; dimensões, colisões e integração pendentes de verificações técnicas próprias | Prancha aprovada; registro ao fim deste documento |
 
-Critério geral de aceitação do andar (fim da Etapa 7): matriz T-01 a T-45: todos obrigatórios aprovados; reprovado/não executado/bloqueado impedem concluir; T-45: pendência visual RESOLVIDA/aprovada 93cd6c2; dimensões, colisões e integração NÃO APROVADAS; dependem de verificações técnicas específicas, evidências reproduzíveis e auditoria independente., suíte existente verde, roteiro no Motorola aprovado pelo proprietário, e auditoria independente de cada etapa antes da seguinte. Publicação/promoção continuam fora deste plano e dependem de palavra expressa separada.
+Critério geral de aceitação do andar (fim da Etapa 7): matriz T-01 a T-45: todos obrigatórios aprovados; reprovado/não executado/bloqueado impedem concluir; T-45: pendência visual RESOLVIDA/aprovada 93cd6c2; dimensões, colisões e integração NÃO APROVADAS; dependem de verificações técnicas específicas, evidências reproduzíveis e auditoria independente; suíte existente verde, roteiro no Motorola aprovado pelo proprietário, e auditoria independente de cada etapa antes da seguinte. Publicação/promoção continuam fora deste plano e dependem de palavra expressa separada.
+
+### 7.1 Detalhamento operacional de T-36 a T-44 (NC-01)
+
+NC-01, NC-02 e NC-03 permanecem **abertas** até auditoria independente desta revisão; nada abaixo declara aprovação, execução ou início da Etapa 1. Arquivos de teste citados como "a criar/planejado" ainda não existem; nenhum resultado de execução é afirmado.
+
+#### T-36 — Dez portas individuais: coordenadas, setores e largura
+
+- **Identificador/objetivo:** T-36; provar que a planta gerada tem exatamente as dez portas aprovadas (V1–V6 verticais, H1–H4 horizontais), cada uma com 3 tiles de largura atravessando as duas células da fronteira, ligando os setores certos, e nenhuma abertura a mais.
+- **Pré-condições:** Etapa 1 entregue em branch de trabalho (flag desligada); planta gerável por função pura sem DOM; tabela de portas aprovada (§0 item 5) como referência.
+- **Arquivos/dados/estado inicial exatos:** `js/selos.js` (a criar) com a geração da planta; `tests/selos-planta.mjs` (a criar/planejado, não executado); estado inicial = planta recém-gerada 112×88, sem layout interno de objetos, entrada (70,86), saída (42,45).
+- **Preparação:** gerar a planta uma vez em memória; montar a lista esperada das 10 portas a partir da tabela abaixo, escrita no teste como dado literal (não derivada do código gerador, para o teste não concordar consigo mesmo).
+
+| Porta | Setor origem | Setor destino | Coordenadas das células abertas | Largura | Classe |
+|---|---|---|---|---|---|
+| V1 | Arquivo Real | Galeria das Tapeçarias | x=27–28, y=21–23 (6 células: (27,21),(28,21),(27,22),(28,22),(27,23),(28,23)) | 3 tiles (y21,22,23) | ciclo externo |
+| V2 | Galeria das Tapeçarias | Salão dos Espelhos | x=55–56, y=21–23 | 3 tiles | atalho interno |
+| V3 | Salão dos Espelhos | Salão dos Cristais | x=83–84, y=21–23 | 3 tiles | ciclo externo |
+| V4 | Câmara das Relíquias | Galeria dos Quatro Símbolos | x=27–28, y=65–67 | 3 tiles | ciclo externo |
+| V5 | Galeria dos Quatro Símbolos | Pátio dos Selos | x=55–56, y=65–67 | 3 tiles | atalho interno |
+| V6 | Pátio dos Selos | Ala dos Guardiões | x=83–84, y=65–67 | 3 tiles | ciclo externo |
+| H1 | Arquivo Real | Câmara das Relíquias | y=43–44, x=13–15 (6 células) | 3 tiles (x13,14,15) | ciclo externo |
+| H2 | Galeria das Tapeçarias | Galeria dos Quatro Símbolos | y=43–44, x=41–43 | 3 tiles | ciclo externo |
+| H3 | Salão dos Espelhos | Pátio dos Selos | y=43–44, x=69–71 | 3 tiles | ciclo externo |
+| H4 | Salão dos Cristais | Ala dos Guardiões | y=43–44, x=97–99 | 3 tiles | ciclo externo |
+
+- **Operações numeradas:** 1) gerar a planta; 2) para cada porta da tabela, ler as 6 células e conferir grid=0 em todas; 3) conferir as células imediatamente adjacentes ao vão na mesma fronteira (ex.: V1: (27,20),(28,20),(27,24),(28,24) são parede; H1: (12,43),(12,44),(16,43),(16,44) são parede) e repetir o padrão nas 10; 4) varrer todas as colunas de fronteira x∈{27,28,55,56,83,84} em y=0..87 e todas as linhas y∈{43,44} em x=0..111, listando cada célula de chão encontrada; 5) subtrair da lista varrida as 60 células das 10 portas; 6) conferir, por `sectorAt`, que as células dos dois lados de cada porta pertencem aos setores origem/destino da tabela.
+- **Valores concretos:** 10 portas; 60 células abertas de fronteira; largura 3 em todas; extensão 2 células (parede dupla); perímetro x=0, x=111, y=0, y=87 todo parede.
+- **Resultado esperado por etapa:** passo 2: 60/60 células de chão; passo 3: 40/40 adjacentes de parede (4 por porta); passo 5: lista vazia (nenhuma abertura extra); passo 6: 10/10 pares de setores conferem.
+- **Verificações objetivas:** asserções de igualdade célula a célula no teste; contagem de aberturas de fronteira igual a 60; nenhum valor lido de captura de tela.
+- **Critério aprova/reprova:** aprova somente com 10/10 portas exatas e zero aberturas extras; qualquer porta deslocada, largura diferente de 3, célula de porta em parede ou abertura extra reprova.
+- **Evidência:** saída do comando `node tests/selos-planta.mjs` no relatório da Etapa 1, com a lista das 60 células impressa pelo teste.
+- **Recuperação:** corrigir as constantes de fronteira/porta na geração e rodar o teste de novo; nenhum save é tocado por este teste.
+
+#### T-37 — Conectividade dos 8 setores, BFS e casos negativos
+
+- **Identificador/objetivo:** T-37; provar que os 8 setores formam um grafo conexo pelas 10 portas (anel externo + 2 atalhos verticais internos), que a BFS a partir da entrada alcança todos os setores e o tile da saída, e que a saída só libera após os 4 circuitos persistidos.
+- **Pré-condições:** T-36 aprovado; planta gerada; função `sectorAt(x,y)` disponível.
+- **Arquivos/dados/estado inicial exatos:** mesmos arquivos de T-36; setores (matriz 4×2, cada um 28×44, planta 112×88): Arquivo x0–27/y0–43, Tapeçarias x28–55/y0–43, Espelhos x56–83/y0–43, Cristais x84–111/y0–43, Relíquias x0–27/y44–87, Quatro Símbolos x28–55/y44–87, Pátio x56–83/y44–87, Guardiões x84–111/y44–87. Entrada (70,86) no Pátio; saída (42,45) em Quatro Símbolos.
+- **Preparação:** montar o grafo esperado como dado literal: 8 vértices e 10 arestas (V1 Arquivo–Tapeçarias, V2 Tapeçarias–Espelhos, V3 Espelhos–Cristais, V4 Relíquias–Quatro Símbolos, V5 Quatro Símbolos–Pátio, V6 Pátio–Guardiões, H1 Arquivo–Relíquias, H2 Tapeçarias–Quatro Símbolos, H3 Espelhos–Pátio, H4 Cristais–Guardiões).
+- **Operações numeradas:** 1) derivar as arestas reais da planta (para cada porta de T-36, setores dos dois lados); 2) comparar o conjunto derivado com as 10 arestas esperadas; 3) BFS em tiles caminháveis a partir de (70,86), registrando os setores visitados e se (42,45) foi alcançado; 4) caso negativo A (cópia da planta): fechar V5 (x=55–56, y=65–67 viram parede) e repetir a BFS; 5) caso negativo B (cópia): fechar as três portas do Salão dos Espelhos (V2, V3, H3) e repetir a BFS; 6) caso negativo C (cópia): abrir célula extra em (27,10) e (28,10) e repetir a varredura de fronteira de T-36; 7) com os 4 flags de símbolo em `false`, tentar a transição em (42,45); repetir com 1, 2 e 3 flags `true` persistidos; repetir com os 4 `true` persistidos.
+- **Valores concretos:** 8 setores de 28×44; 10 arestas; entrada (70,86); saída (42,45); flags testados em 0/4, 1/4, 2/4, 3/4 e 4/4.
+- **Resultado esperado por etapa:** passo 2: conjuntos iguais, sem aresta a mais nem a menos; passo 3: 8/8 setores visitados e (42,45) alcançado como tile; passo 4: continua 8/8 (o anel externo sustenta a conexão sem o atalho V5); passo 5: Espelhos não visitado (7/8), provando que a BFS detecta setor isolado; passo 6: varredura acusa 2 células extras e o teste falha como esperado; passo 7: transição recusada com feedback N/4 em 0–3 e liberada somente em 4/4 persistidos.
+- **Verificações objetivas:** igualdade de conjuntos de arestas; conjunto de setores da BFS; contagem de células extras; estado de transição antes/depois de cada tentativa em 42,45.
+- **Critério aprova/reprova:** aprova com 8/8 + 10 arestas exatas + negativos A/B/C se comportando como esperado + saída liberada só em 4/4; qualquer setor inalcançável na planta real, aresta extra/ausente ou liberação com menos de 4 reprova.
+- **Evidência:** saída do teste com grafo derivado, setores da BFS e resultado de cada caso negativo, no relatório da Etapa 1 (passos 1–6) e da Etapa 5 (passo 7).
+- **Recuperação:** casos negativos rodam sobre cópias em memória e são descartados; defeito na planta real corrige-se nas constantes de fronteira e repete-se T-36/T-37.
+
+#### T-38 — Regeneração determinística: BLOQUEADO por decisão do proprietário
+
+- **Identificador/objetivo:** T-38; provar que regenerar a planta a partir dos mesmos parâmetros produz planta idêntica, para que o save guarde só o delta (§3.4).
+- **Pré-condições:** **não atendidas.** Não há, neste documento nem nos documentos-fonte citados, padrão comprovado de seed nem de algoritmo de hash para a planta. Inventar um dos dois aqui fecharia a lacuna com decisão do executor, o que está proibido. T-38 fica **bloqueado** até o proprietário/auditoria aprovar uma das alternativas abaixo (pendência P-PERS-03, §5.7.1).
+- **Arquivos/dados/estado inicial exatos:** planta 112×88 gerada pela Etapa 1; parâmetros já aprovados que a definem: setores 28×44, 10 portas de T-36, entrada (70,86), saída (42,45), coordenadas de circuito de §5.4. Seed: não consta. Hash: não consta.
+- **Preparação (alternativas justificadas para decisão, nenhuma escolhida):** A) **Sem seed e sem hash** — planta fixa definida por constantes versionadas; determinismo provado por comparação estrutural célula a célula de duas gerações e de geração contra fixture gravada. Vantagem: nenhum algoritmo novo; custo: fixture grande no repositório de teste e comparação mais verbosa. B) **Hash criptográfico (ex.: SHA-256) sobre serialização canônica definida** (ordem de células, codificação de parede/chão/objetos fixadas por escrito antes de implementar). Vantagem: um valor curto identifica a planta no save e no relatório; custo: exige aprovar serialização canônica e algoritmo, e qualquer mudança de layout muda o hash (comportamento desejado, mas precisa de regra de versão, P-PERS-02). C) **Checksum curto não criptográfico** sobre a mesma serialização canônica. Vantagem: barato de calcular; custo: colisão possível, inadequado como prova de identidade da planta — só serviria como detector rápido de corrupção.
+- **Operações numeradas (só após a decisão):** 1) registrar a alternativa aprovada e, se B/C, a serialização canônica e o algoritmo; 2) gerar a planta duas vezes em processos separados; 3) comparar pelo método aprovado (estrutural em A; hash em B/C) e também dimensões 112×88 e as 60 células de porta de T-36; 4) alterar uma célula numa cópia (ex.: (27,10) de parede para chão) e repetir a comparação; 5) restaurar um delta gravado sobre a planta regenerada e conferir posição/flags da tabela §5.7.1.
+- **Valores concretos:** 112×88 = 9.856 células; célula de mutação (27,10); demais valores dependem da alternativa aprovada e não são presumidos aqui.
+- **Resultado esperado por etapa:** passo 3: gerações idênticas pelo método aprovado; passo 4: comparação acusa diferença; passo 5: delta aplicado sem deslocamento.
+- **Verificações objetivas:** igualdade/diferença reportada pelo método aprovado, com o valor (fixture ou hash) impresso na evidência.
+- **Critério aprova/reprova:** enquanto a decisão não existir, o estado do teste é **bloqueado** (não aprovado, não reprovado) e impede concluir a Etapa 7; após a decisão, aprova somente com os passos 3–5 como esperado.
+- **Evidência:** registro da decisão do proprietário (alternativa e parâmetros) + saída do teste com os valores comparados.
+- **Recuperação:** divergência entre gerações corrige-se na geração (remover fonte de não determinismo), nunca ajustando o valor esperado para concordar com a saída.
+
+#### T-39 — Quatro circuitos: ativação individual em qualquer ordem, com persistência
+
+- **Identificador/objetivo:** T-39; provar que cada um dos 4 circuitos (Arquivo, Relíquia, Guardião, Vigia — nomes provisórios) ativa só o próprio símbolo, com flag `false`→`true` persistido, em qualquer ordem.
+- **Pré-condições:** Etapas 1 e 4 entregues; circuitos nas coordenadas aprovadas de §5.4; save de teste descartável.
+- **Arquivos/dados/estado inicial exatos:** `tests/selos-circuitos.mjs` (a criar/planejado) e harness de integração existente como modelo; estado inicial: os 10 espelhos no oposto da solução (tabela §5.7.1), 4 flags `false`, jogador na entrada (70,86), contador de símbolos derivado 0/4. Soluções: Arquivo — fonte (10,10) emite E, espelho (18,10) `/`→`\`, receptor (18,18) aceita feixe sentido sul, 1 interação. Relíquia — fonte (10,60) E, (18,60) `/`→`\`, (18,70) `/`→`\`, receptor (26,70) aceita sentido leste, 2 interações. Guardião — fonte (95,60) emite W, (90,60) `\`→`/`, (90,70) `/`→`\`, (98,70) `/`→`\`, receptor (98,78) aceita sentido sul, obstáculos (93,65), (95,73), (88,75), 3 interações. Vigia — fonte (60,10) E, (66,10) `/`→`\`, (66,20) `/`→`\`, (76,20) `/`→`\`, (76,30) `\`→`/`, receptor (66,30) aceita sentido oeste, 4 interações.
+- **Preparação:** ordem de resolução diferente da numeração, fixada no teste: Vigia → Arquivo → Guardião → Relíquia. Antes de começar, gravar o estado inicial e reler, conferindo 4 flags `false`.
+- **Operações numeradas:** 1) resolver o Vigia com as 4 alternâncias da solução; 2) reler o save gravado (recarregar sobre o mesmo save) e conferir os 4 flags; 3) resolver o Arquivo (1 alternância) e recarregar; 4) resolver o Guardião (3 alternâncias) e recarregar; 5) tentar a saída (42,45) com 3/4; 6) resolver a Relíquia (2 alternâncias) e recarregar; 7) tentar a saída com 4/4; 8) resolver de novo um circuito já ativo (alternar um espelho dele para fora da solução e de volta).
+- **Valores concretos:** interações 4+1+3+2 = 10 alternâncias; flags esperados após cada recarga: passo 2 vigia=`true`, demais `false` (1/4); passo 3 arquivo=`true` (2/4); passo 4 guardiao=`true` (3/4); passo 6 reliquia=`true` (4/4).
+- **Resultado esperado por etapa:** cada ativação muda exatamente um flag, na mesma escrita da alternância que resolveu; recarga preserva flags e orientações; passo 5: saída recusada com feedback 3/4; passo 7: saída liberada; passo 8: nenhum efeito ou recompensa duplicado e flag continua `true`.
+- **Verificações objetivas:** leitura dos 4 flags e das 10 orientações após cada recarga, comparadas com os valores concretos acima; contador derivado igual à contagem de flags `true` em cada ponto.
+- **Critério aprova/reprova:** aprova com as 4 ativações individuais persistidas na ordem testada e saída liberada só em 4/4; flag de outro circuito mudando, ativação perdida na recarga, liberação em 3/4 ou duplicação no passo 8 reprova. (Permutações adicionais são T-10 da matriz.)
+- **Evidência:** saída do teste com flags/orientações após cada recarga, no relatório da Etapa 4/5.
+- **Recuperação:** save de teste descartado ao fim; defeito corrige-se na transação de alternância/ativação e o teste roda de novo do estado inicial.
+
+#### T-40 — Migração de save antigo e falha de gravação
+
+- **Identificador/objetivo:** T-40; provar que save anterior à flag migra sem perda (expedição antiga termina no 2º andar 21×15, §3.4) e que falha de gravação durante a migração ou num passo não perde nem duplica progresso.
+- **Pré-condições:** Etapa 7 entregue; fixture de save antigo identificada; backup ainda inexistente na fixture.
+- **Arquivos/dados/estado inicial exatos:** `tests/selos-persistencia.mjs` (a criar/planejado, não executado); fixture = save no formato atual (`v:1`, chave `umbra-pals-test-save-v1`, §1.9) com expedição em andamento no 2º andar antigo 21×15; chave de backup `umbra-pals-test-save-v1:backup-pre-selos` ausente no início.
+- **Preparação:** copiar a fixture para o storage do harness; registrar o conteúdo bruto inicial (bytes) para comparação posterior. **Lacuna registrada:** o mecanismo de injeção de falha de gravação para o formato novo não está comprovado neste documento (o harness atual usa stubs de `localStorage`, §1.11, mas nenhum procedimento aprovado define como a falha será injetada na Etapa 7); os passos 5–7 abaixo só são executáveis depois que esse mecanismo for definido e aprovado — até lá, essa parte do teste está bloqueada e não deve ser simulada por improviso.
+- **Operações numeradas:** 1) abrir o save antigo com a flag ligada; 2) conferir que o backup bruto foi gravado e relido (readback) antes da primeira escrita em formato novo; 3) jogar a expedição antiga até concluir e iniciar expedição nova; 4) conferir que a expedição nova gera o Domínio dos Selos e que roster, pedra e progresso do chefe estão como na fixture; 5) [bloqueado até definir a injeção] injetar falha na escrita de um passo no andar novo; 6) conferir posição, contador e descoberta após a falha; 7) repetir o passo sem falha (retry idêntico).
+- **Valores concretos:** andar antigo 21×15 preservado; entrada do andar novo (70,86); backup idêntico byte a byte ao save bruto inicial; após a falha do passo 5, posição igual à de antes do passo.
+- **Resultado esperado por etapa:** passo 2: backup presente e idêntico ao original antes de qualquer escrita nova; passo 3: expedição antiga jogável até o fim no andar antigo; passo 4: nada da fixture apagado; passo 6: estado anterior íntegro, sem escrita parcial aceita; passo 7: passo aplicado uma única vez.
+- **Verificações objetivas:** comparação byte a byte do backup com a fixture; leitura dos campos da tabela §5.7.1 antes/depois; contagem de aplicações do passo repetido igual a 1.
+- **Critério aprova/reprova:** parte de migração aprova com backup prévio idêntico e progresso preservado; parte de falha só pode aprovar depois de definido o mecanismo de injeção — antes disso o teste fica parcialmente bloqueado, e perda, duplicação ou backup sobrescrito silenciosamente reprova.
+- **Evidência:** saída do teste com tamanhos/comparações do backup e dos campos, no relatório da Etapa 7; registro da definição do mecanismo de injeção quando aprovado.
+- **Recuperação:** restaurar a fixture a partir da cópia inicial; backup de produção nunca é apagado pelo teste.
+
+#### T-41 — Corrupção parcial (campo a campo) e corrupção total
+
+- **Identificador/objetivo:** T-41; provar que corrupção de um campo não zera o restante do progresso e que save totalmente ilegível aborta sem apagar o original nem o backup.
+- **Pré-condições:** Etapa 7 entregue; save válido do andar novo com progresso conhecido; backup presente.
+- **Arquivos/dados/estado inicial exatos:** `tests/selos-persistencia.mjs` (a criar/planejado); estado válido de partida, fixado no teste: posição (42,50), orientação leste, bitset com entrada e Pátio descobertos, Arquivo e Relíquia ativos (`true`), Guardião e Vigia `false`, baús abertos com um id válido do layout, contador de encontros 37.
+- **Preparação:** para cada caso, partir de cópia nova do estado válido e alterar exatamente um campo; guardar os bytes originais para conferir preservação.
+- **Operações numeradas:** 1) caso parcial A: contador de encontros 37 → `"trinta e sete"` (texto no lugar de inteiro) e restaurar; 2) caso parcial B: contador 37 → -5 e restaurar; 3) caso parcial C: bitset substituído por base64 truncado (metade dos caracteres) e restaurar; 4) caso parcial D: flag do Arquivo `true` → `"sim"` e restaurar; 5) caso parcial E: posição (42,50) → (500,50), fora do mapa, e restaurar; 6) caso total: conteúdo da chave principal substituído por JSON truncado (`{"v":1,"dungeonRun":`) e tentar abrir; 7) conferir backup e bytes originais após o caso total.
+- **Valores concretos:** contador original 37, corrompidos `"trinta e sete"` e -5; posição original (42,50), corrompida (500,50), entrada de retorno (70,86); flags originais arquivo=`true`, reliquia=`true`, guardiao=`false`, vigia=`false`.
+- **Resultado esperado por etapa:** casos A/B: contador volta a 0, todo o resto igual ao estado válido; caso C: descoberta vazia só deste andar (bits zerados + visíveis da entrada), posição, flags, baús e contador 37 preservados, backup mantido; caso D: só o flag do Arquivo vale `false` (contador derivado 1/4), Relíquia continua `true`; caso E: jogador volta à entrada (70,86), resto preservado; caso total: abertura aborta no comportamento atual de save corrompido (§1.9), sem zerar; passo 7: backup e bytes originais intactos.
+- **Verificações objetivas:** leitura campo a campo da tabela §5.7.1 após cada restauração, comparada com o estado válido; comparação de bytes do backup antes/depois.
+- **Critério aprova/reprova:** aprova se cada corrupção parcial afetar só o campo corrompido (com o retorno definido na tabela) e a total não apagar nada; qualquer outro campo zerado/alterado, ou backup tocado, reprova.
+- **Evidência:** saída do teste listando, por caso, campo corrompido, valor original, valor corrompido e estado restaurado.
+- **Recuperação:** descartar as cópias corrompidas; o estado válido de partida é recriado da fixture a cada caso.
+
+#### T-42 — Duas abas concorrentes com cronologia intercalada
+
+- **Identificador/objetivo:** T-42; provar que duas instâncias sobre o mesmo save não sobrescrevem silenciosamente nem duplicam ativação/recompensa quando as intenções se intercalam.
+- **Pré-condições:** Etapas 4, 5 e 7 entregues; harness de duas instâncias no modelo de `integration-tabs.mjs` (§1.11); mecanismo existente documentado: transação `transact` com Web Lock `${SAVE_KEY}:write`, relendo o storage dentro do lock e revalidando a intenção sobre o estado vigente (§1.9).
+- **Arquivos/dados/estado inicial exatos:** `tests/selos-persistencia.mjs` (a criar/planejado) sobre o harness de abas existente; estado inicial comum às abas A e B: Arquivo a uma alternância da solução (espelho (18,10)=`/`), flag arquivo=`false`, demais flags `false`, jogador em (17,10) adjacente ao espelho, baú do layout fechado junto ao caminho de B. **Pendência registrada:** a precedência entre intenções concorrentes conflitantes (qual intenção prevalece quando A e B agem sobre o mesmo espelho/símbolo ao mesmo tempo) não está definida nem aprovada neste documento; o mecanismo `transact`/WebLocks serializa as escritas e a adoção segue a tupla existente (geração, revisão, savedAt, instância, §1.9), mas a política de precedência das intenções novas é decisão pendente do proprietário/auditoria. Este teste não inventa essa política: o critério correspondente fica bloqueado até a decisão.
+- **Preparação:** abrir A e B sobre o mesmo storage; conferir que ambas leem o estado inicial idêntico antes de qualquer ação.
+- **Operações numeradas (cronologia):** 1) t0: A e B abertas, estado inicial conferido nas duas; 2) t1: A alterna o espelho (18,10) `/`→`\`, resolvendo o Arquivo; 3) t2: antes de B adotar o estado novo, B tenta alternar o mesmo espelho (18,10) a partir da visão antiga; 4) t3: B dá um passo e abre o baú fechado; 5) t4: A tenta a saída (42,45) com 1/4; 6) t5: fechar e reabrir B sobre o mesmo save e reler todos os campos.
+- **Valores concretos:** espelho (18,10) de `/` para `\` em t1; flag arquivo `false`→`true` uma única vez; baú aberto uma única vez em t3; saída recusada em t4 com 1/4.
+- **Resultado esperado por etapa:** t1: escrita confirmada com flag `true`; t2: intenção de B revalidada dentro do lock sobre o estado vigente — sem sobrescrever a ativação de A e sem segunda ativação (o resultado exato da intenção de B depende da política de precedência pendente e não é presumido); t3: baú consta aberto uma vez, recompensa uma vez; t4: recusa 1/4 sem gravar troca de andar; t5: B relê flag `true`, espelho `\`, baú aberto — mesmo estado final de A.
+- **Verificações objetivas:** leitura do save após cada instante da cronologia; contagem de ativações do Arquivo igual a 1; contagem de claims do baú igual a 1; igualdade do estado final lido por A e por B.
+- **Critério aprova/reprova:** aprova na parte definida se não houver sobrescrita silenciosa, duplicação nem divergência final entre abas; a parte de precedência de intenções fica **bloqueada** até aprovação da política, e o teste não pode ser dado como integralmente aprovado antes disso. Duplicação ou perda da ativação de A reprova de imediato.
+- **Evidência:** saída do harness com o estado lido em t0–t5 pelas duas instâncias, no relatório da Etapa 7; registro da política de precedência quando aprovada.
+- **Recuperação:** descartar o storage do harness; nenhum save real é usado.
+
+#### T-43 — Compatibilidade e versão desconhecida (valor artificial 999)
+
+- **Identificador/objetivo:** T-43; provar que save com versão não suportada é recusado com segurança, sem migração destrutiva e com o original preservado, e que save válido continua abrindo.
+- **Pré-condições:** Etapa 7 entregue; save válido do andar novo e save antigo anterior à flag disponíveis como fixtures.
+- **Arquivos/dados/estado inicial exatos:** `tests/selos-persistencia.mjs` (a criar/planejado); formatos atuais documentados: save `v:1` e expedição `schemaVersion:2` (§1.9). O valor **999** é uma versão artificial, escolhida por ser certamente não suportada, para exercitar a recusa segura sem depender de qual será a próxima versão real; ele não representa versão futura planejada. A distinção entre versões de layout suportadas depende de P-PERS-02 (§5.7.1), mas a recusa do 999 não depende dela.
+- **Preparação:** três cópias isoladas: (i) save válido; (ii) cópia do válido com o campo de versão trocado para 999 e todo o resto idêntico; (iii) save antigo anterior à flag. Registrar os bytes de cada cópia antes do teste.
+- **Operações numeradas:** 1) abrir a cópia (ii) versão 999; 2) conferir os bytes da cópia (ii) e do backup após a tentativa; 3) abrir a cópia (i) válida e dar um passo no andar; 4) abrir a cópia (iii) antiga e conferir a expedição no andar 21×15; 5) abrir save com andar novo em código com a flag desligada.
+- **Valores concretos:** versão artificial 999; save válido `v:1`/`schemaVersion:2`; entrada (70,86) na cópia válida.
+- **Resultado esperado por etapa:** passo 1: recusa segura com motivo registrado, sem converter, apagar ou reescrever a cópia; passo 2: bytes idênticos aos de antes; passo 3: abre, passo aplicado e gravado normalmente; passo 4: expedição antiga jogável (grandfather, §3.4); passo 5: andar novo continua restaurável com flag desligada (§3.5).
+- **Verificações objetivas:** comparação de bytes antes/depois da cópia 999; leitura dos campos da tabela §5.7.1 nas cópias válidas; ausência de escrita nova na cópia recusada.
+- **Critério aprova/reprova:** aprova com recusa sem tocar bytes e compatibilidade dos saves válidos; qualquer reescrita, migração parcial ou apagamento da cópia 999 reprova.
+- **Evidência:** saída do teste com o motivo da recusa e as comparações de bytes, no relatório da Etapa 7.
+- **Recuperação:** descartar as cópias; fixtures originais intactas.
+
+#### T-44 — Normalização dos três assets v2 com destino calculado
+
+- **Identificador/objetivo:** T-44; provar que b-13-v2, c-17-v2 e c-18-v2 são normalizados para o canvas do inventário (múltiplo da grade de 128 px) com proporção preservada, sem corte nem deformação, âncora centro-inferior.
+- **Pré-condições:** Etapa 3; arquivos v2 medidos (§1.7, §6.3 linhas 85–87); canvas de destino do `inventario.json` registrado neste documento: b-13 1664×256, c-17/c-18 384×128 (§1.7, §5.3 item 1). Conteúdo encosta nas 4 bordas nos três v2 e o alpha é duro (§1.7) — por isso o ajuste é por contenção (caber inteiro), nunca por corte.
+- **Arquivos/dados/estado inicial exatos:** `auditoria-selos-assets/corrigidos/b-13-v2.png` 834×135; `c-17-v2.png` 650×284; `c-18-v2.png` 652×284. Destinos: 1664×256 = 13×2 tiles de 128; 384×128 = 3×1 tiles de 128. Referência de conteúdo dos originais dourados substituídos: b-13 conteúdo 1598×256 em canvas 1664×256; c-17 conteúdo 292×128 e c-18 conteúdo 289×128 em canvas 384×128 (§6.3 linhas 31, 48, 49).
+- **Preparação (cálculo demonstrado):** escala uniforme = min(larguraDestino/larguraOrigem, alturaDestino/alturaOrigem), para caber inteiro preservando a proporção; tamanho escalado arredondado ao pixel inteiro mais próximo; padding transparente distribui a sobra com o conteúdo encostado na base (âncora centro-inferior: sobra vertical toda no topo, sobra horizontal dividida entre esquerda e direita, diferença de no máximo 1 px entre os lados).
+
+| Asset | Origem | Destino (grade 128) | Escala = min(Ld/Lo, Ad/Ao) | Tamanho escalado | Padding (esq./dir./topo/base) | Âncora |
+|---|---|---|---|---|---|---|
+| b-13-v2 | 834×135 | 1664×256 (13×2) | min(1664/834=1,9952; 256/135=1,8963) = **1,8963** | 834×1,8963=1581,5→**1582** × 135×1,8963=**256** | (1664−1582)=82 → 41/41; topo 0; base 0 | centro-inferior: centro do conteúdo em x=832 (centro do canvas), base em y=256 |
+| c-17-v2 | 650×284 | 384×128 (3×1) | min(384/650=0,5908; 128/284=0,4507) = **0,4507** | 650×0,4507=293,0→**293** × 284×0,4507=**128** | (384−293)=91 → 45/46; topo 0; base 0 | centro-inferior: centro em x=192, base em y=128 |
+| c-18-v2 | 652×284 | 384×128 (3×1) | min(384/652=0,5890; 128/284=0,4507) = **0,4507** | 652×0,4507=293,9→**294** × **128** | (384−294)=90 → 45/45; topo 0; base 0 | centro-inferior: centro em x=192, base em y=128 |
+
+  Conferência de coerência: os conteúdos escalados (1582, 293, 294 px de largura) ficam próximos dos conteúdos dos originais substituídos (1598, 292, 289 px), o que sustenta o destino pelo canvas do inventário; a diferença restante é do desenho v2, não do cálculo. **Pendências que o cálculo não resolve:** margem visual desejada além do padding calculado (conteúdo encosta nas bordas do arquivo de origem), método de reamostragem na ampliação de 1,8963× do b-13-v2 e encaixe do tampo de pedestal c-17/c-18, truncado embaixo e sem encaixe documentado (§1.7) — esses três pontos dependem de validação em prancha na Etapa 3 e não são decididos aqui.
+- **Operações numeradas:** 1) medir origem e destino de cada arquivo; 2) aplicar escala e padding da tabela gerando o arquivo normalizado em área de trabalho, sem tocar o original; 3) medir o normalizado (canvas, caixa do conteúdo não transparente, centro e base); 4) sobrepor origem escalada e normalizado e conferir pixel a pixel a região do conteúdo; 5) montar prancha antes/depois dos três, na grade de 128, para validação visual.
+- **Valores concretos:** os da tabela acima; tolerância de medição de 1 px por arredondamento; proporção origem/destino do conteúdo: b-13 834/135=6,178 contra 1582/256=6,180; c-17 650/284=2,289 contra 293/128=2,289; c-18 652/284=2,296 contra 294/128=2,297 — diferenças só de arredondamento ao pixel.
+- **Resultado esperado por etapa:** passo 3: canvas exatamente o destino, conteúdo com o tamanho escalado da tabela, base encostada na base do canvas e centro horizontal no centro do canvas (tolerância 1 px); passo 4: nenhum pixel de conteúdo cortado nas bordas; passo 5: prancha pronta para aprovação visual.
+- **Verificações objetivas:** medições de dimensão e caixa de conteúdo por script (`tests/selos-assets.mjs`, a criar), não por olho; proporção conferida pelos quocientes acima.
+- **Critério aprova/reprova:** aprova na parte mensurável com canvas, escala, padding e âncora dentro da tolerância de 1 px e zero corte; deformação (escalas diferentes em x e y), corte de conteúdo ou base fora do canvas reprova. A parte visual (margem, reamostragem, encaixe do tampo) só aprova com a prancha validada — sem ela, T-44 fica parcialmente pendente.
+- **Evidência:** saída das medições + prancha antes/depois, no relatório da Etapa 3.
+- **Recuperação:** descartar os normalizados gerados e recalcular; originais v2 nunca são sobrescritos.
+
+
+### 7.2 Roteiros completos de persistência e progressão (NC-03)
+
+Nove roteiros distintos, que substituem integralmente os procedimentos genéricos anteriores. Ambiente comum, salvo indicação contrária no roteiro: branch de trabalho da etapa correspondente, flag do andar ligada apenas onde o roteiro exige, harness de integração existente com stubs de DOM/`localStorage`/Web Locks (§1.11) e `tests/selos-persistencia.mjs` **a criar/planejado** — nenhum roteiro abaixo foi executado, e nenhum resultado é afirmado. Save de teste sempre descartável; save real do proprietário nunca é usado.
+
+#### Roteiro 1 — Inicialização e migração de save antigo
+
+- **Identificação:** NC-03 roteiro 1 de 9.
+- **Objetivo:** abrir save anterior à flag, migrar com backup prévio confirmado e chegar a uma expedição nova no Domínio dos Selos sem perder progresso.
+- **Ambiente/versão:** Etapa 7; código com flag ligável; save no formato atual `v:1`, expedição `schemaVersion:2` (§1.9).
+- **Arquivos/fixtures:** fixture de save antigo com expedição em andamento no 2º andar 21×15, roster e pedra presentes; chave principal `umbra-pals-test-save-v1`; chave de backup `umbra-pals-test-save-v1:backup-pre-selos` inicialmente ausente.
+- **Estado inicial concreto:** backup ausente; expedição antiga no 2º andar 21×15; nenhum campo do andar novo no save.
+- **Preparação:** registrar os bytes brutos da fixture e os valores de roster/pedra/progresso do chefe para comparação final.
+- **Passos numerados:** 1) abrir o save com a flag ligada; 2) conferir a criação do backup e seu readback antes da primeira escrita em formato novo; 3) concluir a expedição antiga no andar 21×15; 4) iniciar expedição nova e descer ao 2º andar; 5) conferir posição de chegada e campos iniciais do delta; 6) fechar e reabrir sobre o mesmo save.
+- **Dados/valores:** backup byte a byte igual à fixture; chegada em (70,86), orientação norte, 4 flags `false`, baús `[]`, contador 0, bitset só com visíveis da entrada.
+- **Resultado esperado por passo:** passo 2: backup presente e idêntico antes de qualquer escrita nova; passo 3: andar antigo jogável até o fim; passo 5: delta inicial exatamente como nos valores; passo 6: mesmo estado relido, sem segunda migração nem backup sobrescrito.
+- **Verificações:** comparação de bytes do backup; leitura campo a campo da tabela §5.7.1; roster/pedra/chefe iguais aos registrados na preparação.
+- **Aprova:** migração completa sem perda e idempotente na reabertura.
+- **Reprova:** backup ausente, diferente ou criado depois da escrita nova; qualquer progresso da fixture apagado; migração repetida alterando o save.
+- **Evidências:** saída do teste com comparações de bytes e campos, no relatório da Etapa 7.
+- **Recuperação/limpeza:** descartar o storage do harness; fixture original intacta.
+
+#### Roteiro 2 — Ativação e persistência de um circuito
+
+- **Identificação:** NC-03 roteiro 2 de 9.
+- **Objetivo:** resolver um único circuito (Arquivo) e provar que só o flag dele muda e persiste após recarga.
+- **Ambiente/versão:** Etapas 4 e 7; flag ligada; save de teste novo no andar.
+- **Arquivos/fixtures:** save de teste com os 4 circuitos no estado inicial (§5.4); `tests/selos-circuitos.mjs` e `tests/selos-persistencia.mjs`, ambos a criar/planejados.
+- **Estado inicial concreto:** jogador em (17,10), adjacente ao espelho do Arquivo (18,10)=`/`; fonte (10,10) emite E; receptor (18,18); 4 flags `false`; contador derivado 0/4.
+- **Preparação:** reler o save e confirmar o estado inicial antes de tocar o espelho.
+- **Passos numerados:** 1) alternar o espelho (18,10) `/`→`\`; 2) observar o feixe (10,10)→E→(18,10)→S→(18,18) e a ativação; 3) ler o save gravado sem recarregar a tela; 4) recarregar sobre o mesmo save e reentrar no andar; 5) conferir flags, orientações e contador derivado.
+- **Dados/valores:** 1 interação; flag arquivo `false`→`true`; reliquia/guardiao/vigia permanecem `false`; contador 1/4.
+- **Resultado esperado por passo:** passo 2: receptor aceita feixe sentido sul e símbolo ativa na mesma escrita da alternância; passo 3: save já contém espelho `\` e flag `true`; passo 5: estado idêntico ao do passo 3.
+- **Verificações:** leitura dos 4 flags e das 10 orientações antes/depois; feixe recomputado na reentrada igual ao trajeto esperado.
+- **Aprova:** ativação única, isolada e persistida.
+- **Reprova:** outro flag alterado, ativação só em memória, ou estado diferente após recarga.
+- **Evidências:** saída do teste com flags/orientações nos três momentos (inicial, gravado, recarregado).
+- **Recuperação/limpeza:** descartar o save de teste.
+
+#### Roteiro 3 — Quatro circuitos em ordem diferente da numeração
+
+- **Identificação:** NC-03 roteiro 3 de 9.
+- **Objetivo:** provar que a ordem de resolução não importa: resolver Relíquia → Vigia → Arquivo → Guardião, recarregando entre circuitos.
+- **Ambiente/versão:** Etapas 4, 5 e 7; flag ligada.
+- **Arquivos/fixtures:** save de teste novo; coordenadas e soluções de §5.4.
+- **Estado inicial concreto:** 10 espelhos no oposto da solução; 4 flags `false`; jogador na entrada (70,86).
+- **Preparação:** fixar a ordem Relíquia (2 alternâncias), Vigia (4), Arquivo (1), Guardião (3) como dado do teste; total 10 alternâncias.
+- **Passos numerados:** 1) resolver a Relíquia: (18,60) `/`→`\`, (18,70) `/`→`\`, receptor (26,70); recarregar e ler flags; 2) resolver o Vigia: (66,10), (66,20), (76,20) `/`→`\` e (76,30) `\`→`/`, receptor (66,30); recarregar e ler; 3) resolver o Arquivo: (18,10) `/`→`\`, receptor (18,18); recarregar e ler; 4) resolver o Guardião: (90,60) `\`→`/`, (90,70) `/`→`\`, (98,70) `/`→`\`, receptor (98,78); recarregar e ler; 5) conferir contador derivado e tentar a saída (42,45).
+- **Dados/valores:** flags após cada recarga: 1/4 (reliquia), 2/4 (+vigia), 3/4 (+arquivo), 4/4 (+guardiao).
+- **Resultado esperado por passo:** cada recarga preserva os flags já ativos e as orientações já resolvidas; nenhum circuito resolvido volta a `false`; passo 5: contador 4/4 e saída liberada.
+- **Verificações:** leitura dos 4 flags após cada recarga contra os valores acima; orientações dos circuitos ainda não resolvidos intactas em cada etapa.
+- **Aprova:** 4/4 persistidos na ordem testada, saída liberada ao final.
+- **Reprova:** dependência de ordem, flag perdido em recarga ou circuito vizinho alterado.
+- **Evidências:** saída do teste com a sequência de flags por recarga.
+- **Recuperação/limpeza:** descartar o save de teste; repetir do estado inicial se um passo falhar.
+
+#### Roteiro 4 — Saída bloqueada com circuito incompleto
+
+- **Identificação:** NC-03 roteiro 4 de 9.
+- **Objetivo:** provar que a saída (42,45) recusa a transição com 0, 1, 2 e 3 símbolos, sem gravar troca de andar nem consumir encontro.
+- **Ambiente/versão:** Etapas 4, 5 e 6; flag ligada.
+- **Arquivos/fixtures:** quatro saves de teste, um para cada contagem 0/4, 1/4, 2/4, 3/4, com os flags correspondentes persistidos.
+- **Estado inicial concreto:** em cada save, jogador em (42,46), adjacente à saída (42,45); contador de encontros 61 (acima do mínimo de 60, para provar que a tentativa não sorteia).
+- **Preparação:** registrar, por save, andar atual, posição, contador de encontros e bytes do save antes da tentativa.
+- **Passos numerados:** 1) no save 0/4, pisar/tentar a saída (42,45); 2) ler o feedback exibido e o save; 3) repetir nos saves 1/4, 2/4 e 3/4; 4) em cada um, sair do tile e tentar de novo; 5) recarregar o save 3/4 e tentar outra vez.
+- **Dados/valores:** feedback esperado com a contagem exata (0/4, 1/4, 2/4, 3/4); contador de encontros permanece 61; andar continua 2.
+- **Resultado esperado por passo:** nenhuma transição, nenhuma escrita de troca de andar, nenhum sorteio de encontro; repetição imediata suprimida até sair do tile (§5.5); após recarga, 3/4 continua bloqueado.
+- **Verificações:** andar/posição/contador lidos do save após cada tentativa; texto do feedback registrado por contagem.
+- **Aprova:** bloqueio correto nas quatro contagens, antes e depois da recarga.
+- **Reprova:** transição com menos de 4, contador alterado pela tentativa, ou feedback com contagem errada.
+- **Evidências:** saída do teste com feedback e estado do save por contagem.
+- **Recuperação/limpeza:** descartar os quatro saves de teste.
+
+#### Roteiro 5 — Saída liberada após os 4 circuitos persistidos
+
+- **Identificação:** NC-03 roteiro 5 de 9.
+- **Objetivo:** provar que, com os 4 flags `true` persistidos, a saída (42,45) libera pela confirmação de descida existente e o retorno pela entrada (70,86) continua funcionando.
+- **Ambiente/versão:** Etapas 4 e 5; flag ligada; destino mecânico = 3º andar existente (§5.5), sem presumir nome/texto final (D10).
+- **Arquivos/fixtures:** save de teste com 4/4 persistidos e jogador em (42,46).
+- **Estado inicial concreto:** arquivo=reliquia=guardiao=vigia=`true`; contador derivado 4/4; jogador adjacente à saída.
+- **Preparação:** reler o save e confirmar os 4 flags antes da tentativa; registrar posição salva do 3º andar, se existir.
+- **Passos numerados:** 1) tentar a saída e responder "Não" à confirmação; 2) conferir posição e save; 3) tentar de novo e confirmar a descida; 4) conferir chegada ao 3º andar e estado do chefe/trono intocado; 5) voltar ao 2º andar e sair pela entrada (70,86) com confirmação; 6) reentrar no 2º andar e conferir flags e posição.
+- **Dados/valores:** após o passo 1, jogador continua em (42,46) e nada foi gravado; após o passo 3, andar atual 3; após o passo 6, flags 4/4 e chegada pela entrada.
+- **Resultado esperado por passo:** "Não" não move nem grava; confirmação desce uma única vez; retorno coloca o jogador sobre o exit do 1º andar pelo fluxo existente; reentrada preserva o progresso do andar.
+- **Verificações:** andar/posição lidos após cada passo; estado do chefe comparado ao de antes; flags relidos na reentrada.
+- **Aprova:** liberação só com 4/4 persistidos, fluxos de confirmação e retorno íntegros.
+- **Reprova:** descida sem confirmação, duplicação de transição, chefe/trono alterado ou flags perdidos.
+- **Evidências:** saída do teste com andar/posição por passo; roteiro curto no Motorola como aceitação complementar (§5.5), registrado à parte.
+- **Recuperação/limpeza:** descartar o save de teste.
+
+#### Roteiro 6 — Falha de gravação e recuperação
+
+- **Identificação:** NC-03 roteiro 6 de 9.
+- **Objetivo:** provar que falha de gravação numa alternância que resolveria um circuito não muda espelho nem flag, e que o retry idêntico aplica uma única vez.
+- **Ambiente/versão:** Etapas 4 e 7. **Bloqueio parcial:** o mecanismo de injeção de falha para o formato novo não está comprovado neste documento (ver T-40); este roteiro só é executável depois que o mecanismo for definido e aprovado. Nenhuma simulação improvisada substitui essa definição.
+- **Arquivos/fixtures:** save de teste com Arquivo a uma alternância da solução; `tests/selos-persistencia.mjs` a criar/planejado.
+- **Estado inicial concreto:** espelho (18,10)=`/`, flag arquivo=`false`, jogador em (17,10), demais flags `false`.
+- **Preparação:** registrar bytes do save e estado completo antes da tentativa; definir e registrar o mecanismo de injeção aprovado (pré-requisito).
+- **Passos numerados:** 1) armar a falha de gravação pelo mecanismo aprovado; 2) alternar o espelho (18,10) `/`→`\`; 3) ler tela, memória e save; 4) desarmar a falha e repetir a mesma alternância (retry idêntico); 5) recarregar e reler flags/orientações.
+- **Dados/valores:** após o passo 3, espelho continua `/` e flag `false` em memória e no save; após o passo 4, espelho `\`, flag `true`, uma única ativação; contador 1/4 após recarga.
+- **Resultado esperado por passo:** falha não deixa escrita parcial aceita nem símbolo ativo sem escrita confirmada; retry aplica exatamente uma vez, sem re-sortear encontro nem duplicar efeito.
+- **Verificações:** comparação de bytes do save antes/depois da falha; contagem de ativações igual a 1 ao final.
+- **Aprova:** somente após o mecanismo de injeção estar definido e os passos se comportarem como esperado; antes disso, estado do roteiro é bloqueado.
+- **Reprova:** espelho ou flag mudando sem escrita confirmada, escrita parcial aceita ou ativação duplicada no retry.
+- **Evidências:** registro do mecanismo aprovado + saída do teste com bytes e flags por passo.
+- **Recuperação/limpeza:** desarmar a injeção, descartar o save de teste.
+
+#### Roteiro 7 — Corrupção parcial e total com recuperação pelo backup
+
+- **Identificação:** NC-03 roteiro 7 de 9.
+- **Objetivo:** exercitar, em sequência de uso real, a corrupção de um campo e depois a do save inteiro, confirmando preservação do restante e do backup (detalhe campo a campo em T-41).
+- **Ambiente/versão:** Etapa 7; backup presente.
+- **Arquivos/fixtures:** save válido com Arquivo e Relíquia ativos, posição (42,50), contador 37, um baú aberto; backup íntegro correspondente.
+- **Estado inicial concreto:** flags arquivo=`true`, reliquia=`true`, guardiao=`false`, vigia=`false`; contador derivado 2/4.
+- **Preparação:** guardar cópias dos bytes do save e do backup.
+- **Passos numerados:** 1) corromper só o bitset (base64 truncado à metade) e reabrir; 2) conferir descoberta, posição, flags, baú e contador; 3) jogar um passo e conferir a nova gravação; 4) restaurar a cópia válida, corromper o JSON inteiro (truncar no meio) e tentar abrir; 5) conferir backup e bytes originais; 6) restaurar a partir do backup pelo caminho que vier a ser aprovado e reabrir.
+- **Dados/valores:** após o passo 2: descoberta vazia só deste andar, posição (42,50), flags 2/4, baú aberto, contador 37; após o passo 4: abertura abortada sem zerar; passo 6 depende de caminho de restauração aprovado — se não houver caminho definido, registrar como pendência em vez de improvisar.
+- **Resultado esperado por passo:** corrupção parcial isolada no campo; passo seguinte grava normalmente sobre o estado recuperado; corrupção total não apaga original nem backup.
+- **Verificações:** leitura campo a campo após cada reabertura; bytes do backup inalterados até o passo 6.
+- **Aprova:** isolamento da corrupção parcial e preservação total no caso extremo; restauração só aprova com caminho aprovado.
+- **Reprova:** qualquer campo além do corrompido zerado, ou backup tocado pela abertura que falhou.
+- **Evidências:** saída do teste com estado por passo e comparações de bytes.
+- **Recuperação/limpeza:** descartar cópias corrompidas; fixture válida recriada.
+
+#### Roteiro 8 — Duas abas concorrentes intercaladas
+
+- **Identificação:** NC-03 roteiro 8 de 9.
+- **Objetivo:** intercalar ações de duas instâncias sobre o mesmo save e provar ausência de sobrescrita silenciosa e de duplicação (cronologia detalhada em T-42).
+- **Ambiente/versão:** Etapas 4, 5 e 7; harness de duas instâncias no modelo de `integration-tabs.mjs`; mecanismo `transact`/WebLocks existente (§1.9). Precedência entre intenções conflitantes: pendente de aprovação, não presumida neste roteiro.
+- **Arquivos/fixtures:** storage compartilhado do harness; estado inicial comum: Arquivo a uma alternância da solução, 4 flags `false`, um baú fechado no caminho de B.
+- **Estado inicial concreto:** abas A e B lendo o mesmo estado; espelho (18,10)=`/`.
+- **Preparação:** conferir igualdade do estado lido por A e B antes de agir.
+- **Passos numerados:** 1) A resolve o Arquivo alternando (18,10) `/`→`\`; 2) B, ainda com a visão antiga, tenta alternar o mesmo espelho; 3) B dá um passo e abre o baú; 4) A tenta a saída (42,45); 5) fechar e reabrir B e reler tudo; 6) fechar e reabrir A e reler tudo.
+- **Dados/valores:** ativação do Arquivo uma única vez; claim do baú uma única vez; saída recusada com 1/4 no passo 4; estado final idêntico lido por A e B.
+- **Resultado esperado por passo:** intenção de B no passo 2 revalidada dentro do lock sobre o estado vigente, sem apagar a ativação de A (resultado exato da intenção depende da política de precedência pendente); nenhum passo duplica recompensa ou ativação.
+- **Verificações:** estado do save após cada passo; contagens de ativação e de claim iguais a 1; igualdade final entre abas.
+- **Aprova:** na parte definida, sem sobrescrita nem duplicação; precedência de intenções permanece bloqueada até decisão, impedindo aprovação integral do roteiro.
+- **Reprova:** ativação de A perdida, baú recompensado duas vezes ou estados finais divergentes.
+- **Evidências:** saída do harness com o estado por passo nas duas instâncias.
+- **Recuperação/limpeza:** descartar o storage do harness.
+
+#### Roteiro 9 — Compatibilidade, preservação e validação final
+
+- **Identificação:** NC-03 roteiro 9 de 9.
+- **Objetivo:** fechar a matriz de compatibilidade: save antigo, save novo, versão artificial 999, flag desligada e regressão dos andares 1 e 3, com validação final campo a campo.
+- **Ambiente/versão:** Etapa 7 concluída; suíte existente completa disponível.
+- **Arquivos/fixtures:** fixtures dos roteiros 1 e 5; cópia com versão 999 (T-43); os 23 testes atuais (§1.11).
+- **Estado inicial concreto:** save novo com 4/4 persistidos; save antigo com expedição no andar 21×15; cópia 999 byte a byte registrada.
+- **Preparação:** registrar bytes e campos de cada fixture antes de abrir qualquer uma.
+- **Passos numerados:** 1) abrir a cópia 999 e conferir recusa e bytes; 2) abrir o save antigo e jogar a expedição antiga; 3) abrir o save novo com flag ligada, conferir os campos da tabela §5.7.1 um a um; 4) abrir o mesmo save novo com flag desligada e conferir restauração; 5) rodar a suíte existente completa; 6) medir tamanho do save com descoberta cheia e registrar o número (meta 2–3 KB é meta, não resultado — T-32).
+- **Dados/valores:** 999 recusado sem reescrita; campos do save novo iguais aos registrados; suíte existente verde; tamanho medido registrado em bytes.
+- **Resultado esperado por passo:** nenhuma fixture alterada pela abertura, exceto gravações normais de jogo nos saves válidos; andares 1 e 3 sem regressão (layouts, chefe, trono, baús selados).
+- **Verificações:** comparações de bytes/campos por fixture; saída completa da suíte; número de tamanho do save no relatório.
+- **Aprova:** compatibilidade integral e regressão verde; tamanho registrado, qualquer que seja, sem maquiar a meta.
+- **Reprova:** cópia 999 reescrita, save válido que não abre, regressão em andar 1/3 ou tamanho não medido.
+- **Evidências:** saída do teste de compatibilidade + saída da suíte + medição, no relatório da Etapa 7.
+- **Recuperação/limpeza:** descartar cópias de trabalho; fixtures originais preservadas.
+
 
 ---
 
@@ -666,6 +981,9 @@ Só o que **não** foi aprovado. Nenhum item abaixo bloqueia aprovar este plano;
 | D10 | Santuário Real é o 3º andar atual (salão do Draughen) ou área nova? Nome definitivo dos símbolos e dos setores (curto × longo) | Textos da Etapa 5 | Destino mecânico = 3º andar atual; texto neutro até confirmar |
 | D11 | Reset manual dos espelhos (existia em proposta antiga, sumiu da especificação aprovada) | Etapa 4 (opcional) | Não implementar; alternar de volta já desfaz |
 | D12 | Quando ligar `SELOS_FLOOR2_ENABLED` (fim da Etapa 5 ou 6) e em qual branch cada etapa trabalha | Etapas 5/6 | Ligar só com progressão+encontros prontos, commit separado |
+| D13 | Identificador de layout, versão de layout e hash/seed da planta: valores, formato e algoritmo (P-PERS-01/02/03, §5.7.1; alternativas em T-38) | Fechamento das Etapas 1 e 7; T-38 e parte de T-43 | Decidir antes da Etapa 7; sem decisão, T-38 fica bloqueado e nenhum valor de exemplo vale como aprovado |
+| D14 | Precedência entre intenções concorrentes de duas abas sobre o mesmo espelho/símbolo (T-42, roteiro 8) | Aprovação integral de T-42/roteiro 8 | Definir a política sobre o mecanismo `transact`/WebLocks existente; até lá, só se exige ausência de sobrescrita e duplicação |
+| D15 | Mecanismo de injeção de falha de gravação para o formato novo (T-40, roteiro 6) | Parte de falha de T-40/roteiro 6 | Definir e aprovar o mecanismo no harness antes de executar; não simular por improviso |
 
 
 ---
@@ -685,6 +1003,8 @@ Só o que **não** foi aprovado. Nenhum item abaixo bloqueia aprovar este plano;
 
 
 ## Fase D.1 — correções aplicadas sobre o documento integral restaurado de bc90d31
+
+*Registro histórico. Onde este resumo divergir do corpo principal — em especial identificador/versão/hash de layout, hoje pendências bloqueantes P-PERS-01/02/03 (§5.7.1) — vale o corpo principal (§5.7.1, §7.1, §7.2).*
 Geometria: parede dupla, 10 portas (6 verticais + 4 horizontais), abertura 3 tiles
 atravessando as duas células da fronteira, demais células parede. Grafo: 8 setores,
 10 conexões, ciclo externo, 2 atalhos verticais internos. T-03 = 10 portas.
@@ -709,6 +1029,8 @@ deformação, composição portas laterais/arcos em prancha.
 
 
 ## Testes adicionais D.3 (T-01 a T-45 preservados)
+
+*Registro histórico preservado. Atualizações posteriores valem no corpo principal: prancha T-45 aprovada visualmente (registro ao fim), T-36 a T-44 detalhados em §7.1 e procedimentos substituídos por §7.2.*
 T-36 dez portas/coordenadas; T-37 conectividade 8 setores sem aberturas extras;
 T-38 regeneração hash idêntico; T-39 restauração estados dinâmicos; T-40 backup
 leitura posterior; T-41 falha gravação; T-42 conflito duas abas; T-43 versão
@@ -717,34 +1039,8 @@ portas laterais/arcos (prancha pendente = pendência visual registrada).
 Assets: 87 arquivos físicos, 84 lógicos 2º andar (81+3 v2), 3 dourados 3º andar.
 Canal luminoso A-03/A-04/A-16/A-17/A-18 ≠ canal água D-01..D-07. Minimapa e
 indicador de espelho desenhados em código. Identidade por composição/nome.
-Procedimentos persistência: 1 backup 2 gravação 3 readback 4 integridade 5 falha gravação 6 versão desconhecida 7 hash desconhecido 8 corrompidos 9 conflito abas — cada um pré-condição/estado inicial/operações em ordem/dados/esperado/sucesso/falha/recuperação/evidência; preservar recuperáveis, nunca zerar silenciosamente; planejado ≠ implementado.
+Os procedimentos de persistência deste histórico foram substituídos pelos nove roteiros completos e distintos de §7.2 (NC-03), sem manter a lista resumida antiga.
 Critério geral T-01 a T-45: aprovado/reprovado/não executado/bloqueado; T-45: pendência visual RESOLVIDA/aprovada 93cd6c2; dimensões/colisões/integração NÃO APROVADAS; fase não concluída com obrigatório pendente.
-### Procedimento 1 — Backup anterior à gravação
-Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar backup anterior à gravação na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
-
-### Procedimento 2 — Gravação
-Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar gravação na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
-
-### Procedimento 3 — Readback
-Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar readback na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
-
-### Procedimento 4 — Integridade
-Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar integridade na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
-
-### Procedimento 5 — Falha de gravação
-Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar falha de gravação na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
-
-### Procedimento 6 — Versão desconhecida
-Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar versão desconhecida na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
-
-### Procedimento 7 — Hash desconhecido
-Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar hash desconhecido na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
-
-### Procedimento 8 — Dados corrompidos
-Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar dados corrompidos na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
-
-### Procedimento 9 — Conflito entre duas abas
-Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar conflito entre duas abas na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
 
 ## Registro aprovação visual T-45
 Prancha visual T-45 aprovada, commit 93cd6c208255b83b487239f7f9dfd8b8b51fdbc0,
@@ -756,36 +1052,5 @@ T-01 a T-45, não autoriza Etapa 1/integrar/merge/publicar. NC-01/02/03 seguem p
 
 Status T-45: Visual APROVADO 93cd6c208255b83b487239f7f9dfd8b8b51fdbc0; dimensões/colisões pendentes; integração não autorizada; T-45 integral NÃO; Etapa 7 NÃO autorizada.
 
-## D.4.4 NC-01/02/03
-### T-36 portas: V1 x27-28 y21-23 Arquivo-Tapeçarias; V2 x55-56 y21-23 Tapeçarias-Espelhos; V3 x83-84 y21-23 Espelhos-Cristais; V4 x27-28 y65-67 Relíquias-QuatroSímbolos; V5 x55-56 y65-67 Quatro-Pátio; V6 x83-84 y65-67 Pátio-Guardiões; H1 y43-44 x13-15 Arquivo-Relíquias; H2 x41-43 Tapeçarias-Quatro; H3 x69-71 Espelhos-Pátio; H4 x97-99 Cristais-Guardiões. Largura3, extensão2, resto parede. Procedimento: gerar planta, contar conexões, conferir cada coordenada, procurar extras. Aprova exatamente10; reprova extra/deslocamento/largura. Evidência lista coordenadas. Recuperação corrigir planta. Estado planejado.
-### T-37 conectividade: vértices S1..S8 setores, arestas V1-V6/H1-H4, entrada(70,86) saída(42,45), BFS desde entrada, registrar 8 alcançáveis. Aprova 8+10 sem extras. Planejado.
-### T-38 determinística: parâmetros 112x88 setores/portas/circuitos, layout versão a definir, seed lacuna bloqueante, hash algoritmo a definir lacuna. Comparar duas gerações byte a byte quando definido. Bloqueado por lacuna.
-### T-39 restauração: posição(70,86) orientação norte, bitset só entrada, espelhos iniciais, flags false, baús [], contador0; gravar, recarregar, comparar campo a campo, fronteiras/ausentes. Planejado.
-### T-40 backup: origem save válido, backup versionado, hash, gravar+readback, comparação estrutural justificada JSON, backup recuperável. Planejado.
-### T-41 falha: injetar falha na escrita, estado anterior íntegro, detectar incompleto por readback/hash, recuperar anterior. Planejado, sem declarar implementado.
-### T-42 duas abas A/B mesmo save, A abre baú, B move, ordem A depois B, detectar conflito revisão, precedência a definir lacuna, final sem sobrescrita/duplicação. Planejado.
-### T-43 versão desconhecida: válida atual, artificial 999, recusar seguro, preservar original, sem migração destrutiva. Planejado.
-### T-44 v2: b-13 834x135, c-17 650x284, c-18 652x284 origem; destino normalização grade128 sem deformação, âncora centro-inferior, nearest-neighbor, padding, medir corte/transparência/alinhamento tolerância1px. Planejado.
-### NC-02 tabela única persistência
-| campo | tipo | origem | inicial | altera | grava | restaura | validação | ausente | inválido | versão desconhecida | garantia |
-| layoutId | string a implementar | planta | selos-v1 proposto lacuna | nunca | transact | ler | conhecido | recusar | preservar | preservar | sem descarte |
-| versão layout | int lacuna | planta | lacuna | migração | transact | ler | suportada | recusar | preservar | preservar | idem |
-| hash planta | string lacuna algoritmo | planta | lacuna | regeneração | transact | comparar | igual | recusar | preservar | preservar | idem |
-| X/Y | int | movimento | 70/86 | passo | transact | posição | 0-111/0-87 livre | entrada | preservar | preservar | idem |
-| px/py | derivado não armazenado salvo prova | X/Y | - | - | não | reconstruir tile*128 | - | - | - | - | derivado |
-| orientação | enum | movimento | norte | passo | transact | ler | 4 direções | norte | preservar | preservar | idem |
-| bitset | base64 1232B | descoberta | entrada | passo | transact | decodificar | tamanho | vazio+entrada | preservar | preservar | idem |
-| espelhos 4 circuitos | bool[ ] individual | toque | iniciais spec | toque | transact | aplicar | bool | inicial | preservar | preservar | idem |
-| símbolos 4 flags | bool individual | receptor | false | circuito completo | transact | contador derivado | bool | false | preservar | preservar | idem |
-| baús IDs | string[] | abertura | [] | abrir | transact | selar abertos | IDs conhecidos | [] | preservar | preservar | idem |
-| contador encontros | int | passo elegível | 0 | passo/encontro reset | transact | ler | >=0 | 0 | preservar | preservar | idem |
-### NC-03 procedimentos 1-9 distintos
-1 Backup: copiar save válido para backup versionado antes gravar, verificar hash igual. 2 Gravação: transact novo estado, readback. 3 Readback: reler e comparar estrutural. 4 Integridade: hash/version/layout conferir. 5 Falha injetada: interromper escrita, anterior íntegro. 6 Versão desconhecida 999 recusar preservar. 7 Hash desconhecido distinguir corrupção: hash válido formato mas planta desconhecida recusar sem apagar. 8 Corrupção parcial campo inválido recuperar backup; integral JSON ilegível restaurar backup. 9 Duas abas A/B cronologia, conflito revisão, precedência lacuna bloqueante, comparar final.
-Cada um: objetivo/precondições/ambiente/estado/dados/sequência/esperado/verificação/aprova/reprova/evidência/recuperação/classificação planejado salvo lacunas indicadas.
-NC-01/02/03 abertas até auditoria independente.
+Status NC-01/NC-02/NC-03: **abertas** até auditoria independente desta revisão (D.4.5 corrigida no corpo principal: §5.7.1, §7.1 e §7.2). Nenhuma aprovação é declarada aqui, e a Etapa 1 continua dependendo de aprovação expressa do proprietário.
 
-## D.4.5 consolidação
-NC-01 T36 portas V1-V6/H1-H4 coordenadas/setores/largura3 listados D44; T37 grafo 8 setores limites 28x44, 10 arestas, BFS entrada(70,86), saída(42,45) só após 4 circuitos, negativos remoção/isolado/inválida; T38 seed/hash sem padrão comprovado, alternativas determinísticas, decisão proprietário bloqueante; T39 circuitos Arquivo/Relíquia/Guardião/Vigia bool false→true evento receptor, persistência individual qualquer ordem; T40 migração/falha save antigo, falha mecanismo lacuna; T41 corrupção parcial campo/contador e total JSON; T42 duas abas A/B mecanismo transact/WebLocks existente, precedência lacuna; T43 compatibilidade 999 versão artificial finalidade recusa segura; T44 b13 834x135 c17 650x284 c18 652x284 escala destino grade128 calculada proporção preservada âncora centro-inferior.
-NC-02 tabela única D44 é oficial, expressões lacuna = pendência bloqueante fora definidos.
-NC-03 nove roteiros: migração, um circuito, quatro ordem diferente, saída bloqueada, saída liberada, falha gravação, corrupção, duas abas, compatibilidade final. Cada um objetivo/ambiente/fixture/estado/passos/valores/esperado/verificação/aprova/reprova/evidência/recuperação.
-Preservado T01-35, T45 visual 93cd6c2 técnico pendente, D6 fora, 112x88, entrada/saída, 8 setores/10 conexões, 87/84/3 assets.
