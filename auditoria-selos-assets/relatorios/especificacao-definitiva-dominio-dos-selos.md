@@ -60,3 +60,17 @@ solucao em pelo menos 1 espelho por circuito. Falha: feixe em parede, sem punica
 Feedback: linha azul, receptor acende, som, simbolo persiste na transacao.
 Assets: espelhos/cristais/discos E existentes; lacuna nenhuma funcional.
 Testes: solucao, parede, direcao errada, reload, ordens, 3+1, duplicacao, falha gravacao.
+
+## Complementacao C.1 - estados iniciais e trajetos
+Aprovado: 4 circuitos independentes (pendencia A/B removida). Nomes provisorios.
+1 Arquivo: espelho (18,10) inicial / solucao \; 1 interacao. Trajeto (10,10)->E
+(18,10)->S (18,18) receptor aceita entrada vinda do norte (feixe sul).
+2 Reliquia: (18,60) inicial / sol \; (18,70) inicial / sol \; 2 interacoes.
+(10,60)->E (18,60)->S (18,70)->E (26,70) aceita feixe leste.
+3 Guardiao: (90,60) inicial \ sol /; (90,70) inicial / sol \; (98,70) inicial /
+sol \; 3 interacoes. (95,60)->W (90,60)->S (90,70)->E (98,70)->S (98,78)
+aceita feixe sul. Obstaculos (93,65),(95,73),(88,75) fora dos segmentos da solucao.
+4 Vigia: (66,10) /->\; (66,20) /->\; (76,20) /->\; (76,30) \->/; 4 interacoes.
+(60,10)->E (66,10)->S (66,20)->E (76,20)->S (76,30)->W (66,30) aceita feixe oeste.
+Testes: solucao ativa 1x; erro parede sem ativar; persistencia reload mantem;
+duplicacao nao repete recompensa; 3 ativos saida fechada, 4o abre.
