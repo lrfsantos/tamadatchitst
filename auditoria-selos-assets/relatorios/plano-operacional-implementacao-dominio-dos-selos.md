@@ -992,7 +992,9 @@ Só o que **não** foi aprovado. Nenhum item abaixo bloqueia aprovar este plano;
 | D10 | Santuário Real é o 3º andar atual (salão do Draughen) ou área nova? Nome definitivo dos símbolos e dos setores (curto × longo) | Textos da Etapa 5 | Destino mecânico = 3º andar atual; texto neutro até confirmar |
 | D11 | Reset manual dos espelhos (existia em proposta antiga, sumiu da especificação aprovada) | Etapa 4 (opcional) | Não implementar; alternar de volta já desfaz |
 | D12 | Quando ligar `SELOS_FLOOR2_ENABLED` (fim da Etapa 5 ou 6) e em qual branch cada etapa trabalha | Etapas 5/6 | Ligar só com progressão+encontros prontos, commit separado |
-| D13 | Identificador de layout, versão de layout e hash/seed da planta: valores, formato e algoritmo (P-PERS-01/02/03, §5.7.1; alternativas em T-38) | Fechamento das Etapas 1 e 7; T-38 e parte de T-43 | Decidir antes da Etapa 7; sem decisão, T-38 fica bloqueado e nenhum valor de exemplo vale como aprovado |
+| D13 | Identificação planta | A id templo-esquecido-selos-v1 versão1 estrutural sem seed/hash; B hash canônico; C seed PRNG; vantagens/riscos comparados | Recomenda A. O proprietário aprova D13-A? |
+| D14 | Concorrência abas | A revisão otimista atômica; B last-write; C bloqueio segunda aba | Recomenda A. O proprietário aprova D14-A? |
+| D15 | Failpoints | A adaptador; B monkey-patch; C edição bytes | Recomenda A. O proprietário aprova D15-A? |
 | D14 | Precedência entre intenções concorrentes de duas abas sobre o mesmo espelho/símbolo (T-42, roteiro 8) | Aprovação integral de T-42/roteiro 8 | Definir a política sobre o mecanismo `transact`/WebLocks existente; até lá, só se exige ausência de sobrescrita e duplicação |
 | D15 | Mecanismo de injeção de falha de gravação para o formato novo (T-40, roteiro 6) | Parte de falha de T-40/roteiro 6 | Definir e aprovar o mecanismo no harness antes de executar; não simular por improviso |
 
@@ -1000,17 +1002,14 @@ Só o que **não** foi aprovado. Nenhum item abaixo bloqueia aprovar este plano;
 ---
 
 ## 10. Ordem recomendada de execução
-
-1. **Aprovação deste plano** pelo proprietário (e auditoria da auditora sobre §3.1 fronteiras, §3.4 deltas e §6.4 lacunas).
-2. **Etapa 1** — planta lógica + validador (flag desligada). Relatório + planta ASCII para auditoria.
-3. **Etapa 2** — render/bitset/minimapa regional + medição + roteiro curto no Motorola.
-5. **Etapa 4** — circuitos T01–T09 verdes.
-6. **Etapa 5** — progressão/saída; decisão D12 sobre ligar a flag.
-7. **Etapa 6** — encontros por distância (guardiões menores só com D2).
-8. **Etapa 7** — persistência/migração/duas abas; matriz §7 completa; roteiro final no Motorola.
-9. Só depois, com palavra expressa separada: merge/publicação no teste e qualquer promoção. O repositório principal não é tocado por este plano.
-
-**Aguardar aprovação expressa do proprietário antes de iniciar a Etapa 1.**
+1. Etapa 1 — Estrutura do mapa.
+2. Etapa 2 — Renderização e exploração.
+3. Etapa 3 — Integração artística.
+4. Etapa 4 — Circuitos e puzzles.
+5. Etapa 5 — Progressão e saída.
+6. Etapa 6 — Encontros.
+7. Etapa 7 — Persistência e compatibilidade.
+Aguardar aprovação expressa do proprietário antes de iniciar a Etapa 1.
 
 
 ## Fase D.1 — correções aplicadas sobre o documento integral restaurado de bc90d31
@@ -1087,14 +1086,3 @@ Campo, estrutural, principal inválido backup íntegro, ambos inválidos, sem ba
 r, A/B leem r, A r+1, B obsoleta rejeita relê informa não reaplica; espelho/flag/saída/baú sem perda/duplicação.
 #### D13 D14 D15 completos
 D13 A/B/C, D14 bloqueio/otimista/last-write, D15 mecanismos harness; problema alternativas vantagens riscos recomendação consequências pergunta bloqueios.
-
-## D.4.5.6
-Aprovação documental ≠ decisões D13-15 ≠ Etapa1 ≠ etapas ≠ merge/publicação.
-| ID | Decisão pendente | Alternativas e análise técnica | Recomendação e pergunta ao proprietário |
-| D13 | identificação planta | A id templo-esquecido-selos-v1 versão1 estrutural sem seed/hash; B hash canônico; C seed PRNG | Recomenda A. O proprietário aprova D13-A? |
-| D14 | concorrência abas | A revisão otimista atômica; B last-write; C bloqueio segunda aba | Recomenda A fluxo revisão10→11 rejeita obsoleta. O proprietário aprova D14-A? |
-| D15 | failpoints | A adaptador failpoints; B monkey-patch; C edição bytes | Recomenda A write/read/validate/backup/novo. O proprietário aprova D15-A? |
-T-40A backup falha, T-40B readback/validação, T-40C novo formato; harness contrato failpoint único desarmável, bloqueado sem harness.
-T-41 cinco casos principal/backup válido/inválido/ausente, nunca sobrescrever antes validar.
-T-42 cenários espelho/símbolo/saída/baú, storage só notifica, Web Locks/IndexedDB atomicidade a verificar arquitetura real.
-T-44 b13 834x135→1664x256 c17 650x284→384x128 c18 652x284→384x128 contain âncora inferior, matemática vs visual prancha pendente.
