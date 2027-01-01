@@ -232,7 +232,6 @@ Princípio diretor: **isolar o andar novo atrás de um identificador de layout e
 - **Layout interno dos setores não consta** na especificação (só fronteiras, portas e elementos dos circuitos). O formato de dados (`js/selos-layout.js`: listas de retângulos de parede, objetos `{asset,x,y}`, baús `{id,x,y,category,orientation}`) e o validador são da Etapa 1; o **conteúdo** interno (onde ficam paredes/objetos/baús de cada setor) é decisão de desenho pendente (§9, D1) e bloqueia o fechamento da Etapa 1, não o seu início: a planta de fronteiras/portas/circuitos valida e testa sem layout interno.
 
 ### 3.2 Renderização e exploração (Etapa 2)
-4. Etapa 3 — Integração artística.
 
 - Reusar `cameraFor/smoothCamera` e o culling existente. `drawDungeon` ganha ramificação do andar novo apenas em: desenho de chão/parede por asset dos Selos, desenho de objetos colocados ordenados por Y da base (empate: objeto antes do personagem), desenho de espelhos/feixe/receptores (Etapa 4) e consulta de descoberta por bitset O(1) no lugar de `includes` (I7).
 - **Descoberta por bitset desde a Etapa 2** (não esperar a Etapa 7): `discovered` do andar novo é `{formato:"bitset-v1", w:112, h:88, bits:"<base64>"}` no save e `Uint8Array(1232)` em memória; `discover` marca o raio de visão, `tileVisibility` consulta bit. Andares 1/3 mantêm array `"x,y"` intacto. A Etapa 7 cuida de migração/backup/corrupção, não da troca de formato em si.
@@ -706,47 +705,35 @@ NC-01, NC-02 e NC-03 permanecem **abertas** até auditoria independente desta re
 - **Evidência:** saída do teste com flags/orientações após cada recarga, no relatório da Etapa 4/5.
 - **Recuperação:** save de teste descartado ao fim; defeito corrige-se na transação de alternância/ativação e o teste roda de novo do estado inicial.
 
-#### T-40 — Migração de save antigo e falha de gravação
+#### T-40 — Três falhas independentes de backup/gravação
 
-- **Identificador/objetivo:** T-40; provar que save anterior à flag migra sem perda (expedição antiga termina no 2º andar 21×15, §3.4) e que falha de gravação durante a migração ou num passo não perde nem duplica progresso.
-- **Pré-condições:** Etapa 7 entregue; fixture de save antigo identificada; backup ainda inexistente na fixture.
-- **Arquivos/dados/estado inicial exatos:** `tests/selos-persistencia.mjs` (a criar/planejado, não executado); fixture = save no formato atual (`v:1`, chave `umbra-pals-test-save-v1`, §1.9) com expedição em andamento no 2º andar antigo 21×15; chave de backup `umbra-pals-test-save-v1:backup-pre-selos` ausente no início.
-- **Preparação:** copiar a fixture para o storage do harness; registrar o conteúdo bruto inicial (bytes) para comparação posterior. **Lacuna registrada:** o mecanismo de injeção de falha de gravação para o formato novo não está comprovado neste documento (o harness atual usa stubs de `localStorage`, §1.11, mas nenhum procedimento aprovado define como a falha será injetada na Etapa 7); os passos 5–7 abaixo só são executáveis depois que esse mecanismo for definido e aprovado — até lá, essa parte do teste está bloqueada e não deve ser simulada por improviso.
-- **Operações numeradas:** 1) abrir o save antigo com a flag ligada; 2) conferir que o backup bruto foi gravado e relido (readback) antes da primeira escrita em formato novo; 3) jogar a expedição antiga até concluir e iniciar expedição nova; 4) conferir que a expedição nova gera o Domínio dos Selos e que roster, pedra e progresso do chefe estão como na fixture; 5) [bloqueado até definir a injeção] injetar falha na escrita de um passo no andar novo; 6) conferir posição, contador e descoberta após a falha; 7) repetir o passo sem falha (retry idêntico).
-- **Valores concretos:** andar antigo 21×15 preservado; entrada do andar novo (70,86); backup idêntico byte a byte ao save bruto inicial; após a falha do passo 5, posição igual à de antes do passo.
-- **Resultado esperado por etapa:** passo 2: backup presente e idêntico ao original antes de qualquer escrita nova; passo 3: expedição antiga jogável até o fim no andar antigo; passo 4: nada da fixture apagado; passo 6: estado anterior íntegro, sem escrita parcial aceita; passo 7: passo aplicado uma única vez.
-- **Verificações objetivas:** comparação byte a byte do backup com a fixture; leitura dos campos da tabela §5.7.1 antes/depois; contagem de aplicações do passo repetido igual a 1.
-- **Critério aprova/reprova:** parte de migração aprova com backup prévio idêntico e progresso preservado; parte de falha só pode aprovar depois de definido o mecanismo de injeção — antes disso o teste fica parcialmente bloqueado, e perda, duplicação ou backup sobrescrito silenciosamente reprova.
-- **Evidência:** saída do teste com tamanhos/comparações do backup e dos campos, no relatório da Etapa 7; registro da definição do mecanismo de injeção quando aprovado.
-- **Recuperação:** restaurar a fixture a partir da cópia inicial; backup de produção nunca é apagado pelo teste.
+Contrato do harness: adaptador injetável write/read/validate, failpoint one-shot por operação e chave, erro identificável, desarme e log. Sem interface real, os casos ficam BLOQUEADOS; não improvisar monkey-patch.
 
-#### T-41 — Corrupção parcial (campo a campo) e corrupção total
+- **T-40A — backup write:** fixture principal válida B0, backup ausente. Falhar escrita da chave backup-pre-selos e iniciar migração. Esperado: abortar antes de escrever formato novo; principal permanece byte a byte B0; nenhum progresso muda.
+- **T-40B — backup read/validate:** permitir backup write e falhar readback; em fixture separada permitir readback e falhar validação de bytes. Esperado: não gravar formato novo; preservar principal B0 e backup para diagnóstico; registrar ponto de falha.
+- **T-40C — formato novo write:** permitir backup, readback e validação; falhar gravação do novo formato. Esperado: backup íntegro; principal B0 ou restaurado exatamente; nenhum estado parcial aceito. Desarmar failpoint e repetir em fixture limpa; migração única.
+- **Aprovação/evidência:** três casos independentes demonstrados pelo harness; registrar bytes, campos, operação falha e logs. Até então, bloqueado.
 
-- **Identificador/objetivo:** T-41; provar que corrupção de um campo não zera o restante do progresso e que save totalmente ilegível aborta sem apagar o original nem o backup.
-- **Pré-condições:** Etapa 7 entregue; save válido do andar novo com progresso conhecido; backup presente.
-- **Arquivos/dados/estado inicial exatos:** `tests/selos-persistencia.mjs` (a criar/planejado); estado válido de partida, fixado no teste: posição (42,50), orientação leste, bitset com entrada e Pátio descobertos, Arquivo e Relíquia ativos (`true`), Guardião e Vigia `false`, baús abertos com um id válido do layout, contador de encontros 37.
-- **Preparação:** para cada caso, partir de cópia nova do estado válido e alterar exatamente um campo; guardar os bytes originais para conferir preservação.
-- **Operações numeradas:** 1) caso parcial A: contador de encontros 37 → `"trinta e sete"` (texto no lugar de inteiro) e restaurar; 2) caso parcial B: contador 37 → -5 e restaurar; 3) caso parcial C: bitset substituído por base64 truncado (metade dos caracteres) e restaurar; 4) caso parcial D: flag do Arquivo `true` → `"sim"` e restaurar; 5) caso parcial E: posição (42,50) → (500,50), fora do mapa, e restaurar; 6) caso total: conteúdo da chave principal substituído por JSON truncado (`{"v":1,"dungeonRun":`) e tentar abrir; 7) conferir backup e bytes originais após o caso total.
-- **Valores concretos:** contador original 37, corrompidos `"trinta e sete"` e -5; posição original (42,50), corrompida (500,50), entrada de retorno (70,86); flags originais arquivo=`true`, reliquia=`true`, guardiao=`false`, vigia=`false`.
-- **Resultado esperado por etapa:** casos A/B: contador volta a 0, todo o resto igual ao estado válido; caso C: descoberta vazia só deste andar (bits zerados + visíveis da entrada), posição, flags, baús e contador 37 preservados, backup mantido; caso D: só o flag do Arquivo vale `false` (contador derivado 1/4), Relíquia continua `true`; caso E: jogador volta à entrada (70,86), resto preservado; caso total: abertura aborta no comportamento atual de save corrompido (§1.9), sem zerar; passo 7: backup e bytes originais intactos.
-- **Verificações objetivas:** leitura campo a campo da tabela §5.7.1 após cada restauração, comparada com o estado válido; comparação de bytes do backup antes/depois.
-- **Critério aprova/reprova:** aprova se cada corrupção parcial afetar só o campo corrompido (com o retorno definido na tabela) e a total não apagar nada; qualquer outro campo zerado/alterado, ou backup tocado, reprova.
-- **Evidência:** saída do teste listando, por caso, campo corrompido, valor original, valor corrompido e estado restaurado.
-- **Recuperação:** descartar as cópias corrompidas; o estado válido de partida é recriado da fixture a cada caso.
+#### T-41 — Cinco cenários de integridade e recuperação
 
-#### T-42 — Duas abas concorrentes com cronologia intercalada
+Fixture-base P: arquivo/reliquia=true, guardiao/vigia=false, posição (42,50), contador 37, baú selos-bau-1 aberto; B é backup correspondente. Criar cópias independentes.
 
-- **Identificador/objetivo:** T-42; provar que duas instâncias sobre o mesmo save não sobrescrevem silenciosamente nem duplicam ativação/recompensa quando as intenções se intercalam.
-- **Pré-condições:** Etapas 4, 5 e 7 entregues; harness de duas instâncias no modelo de `integration-tabs.mjs` (§1.11); mecanismo existente documentado: transação `transact` com Web Lock `${SAVE_KEY}:write`, relendo o storage dentro do lock e revalidando a intenção sobre o estado vigente (§1.9).
-- **Arquivos/dados/estado inicial exatos:** `tests/selos-persistencia.mjs` (a criar/planejado) sobre o harness de abas existente; estado inicial comum às abas A e B: Arquivo a uma alternância da solução (espelho (18,10)=`/`), flag arquivo=`false`, demais flags `false`, jogador em (17,10) adjacente ao espelho, baú do layout fechado junto ao caminho de B. **Pendência registrada:** a precedência entre intenções concorrentes conflitantes (qual intenção prevalece quando A e B agem sobre o mesmo espelho/símbolo ao mesmo tempo) não está definida nem aprovada neste documento; o mecanismo `transact`/WebLocks serializa as escritas e a adoção segue a tupla existente (geração, revisão, savedAt, instância, §1.9), mas a política de precedência das intenções novas é decisão pendente do proprietário/auditoria. Este teste não inventa essa política: o critério correspondente fica bloqueado até a decisão.
-- **Preparação:** abrir A e B sobre o mesmo storage; conferir que ambas leem o estado inicial idêntico antes de qualquer ação.
-- **Operações numeradas (cronologia):** 1) t0: A e B abertas, estado inicial conferido nas duas; 2) t1: A alterna o espelho (18,10) `/`→`\`, resolvendo o Arquivo; 3) t2: antes de B adotar o estado novo, B tenta alternar o mesmo espelho (18,10) a partir da visão antiga; 4) t3: B dá um passo e abre o baú fechado; 5) t4: A tenta a saída (42,45) com 1/4; 6) t5: fechar e reabrir B sobre o mesmo save e reler todos os campos.
-- **Valores concretos:** espelho (18,10) de `/` para `\` em t1; flag arquivo `false`→`true` uma única vez; baú aberto uma única vez em t3; saída recusada em t4 com 1/4.
-- **Resultado esperado por etapa:** t1: escrita confirmada com flag `true`; t2: intenção de B revalidada dentro do lock sobre o estado vigente — sem sobrescrever a ativação de A e sem segunda ativação (o resultado exato da intenção de B depende da política de precedência pendente e não é presumido); t3: baú consta aberto uma vez, recompensa uma vez; t4: recusa 1/4 sem gravar troca de andar; t5: B relê flag `true`, espelho `\`, baú aberto — mesmo estado final de A.
-- **Verificações objetivas:** leitura do save após cada instante da cronologia; contagem de ativações do Arquivo igual a 1; contagem de claims do baú igual a 1; igualdade do estado final lido por A e por B.
-- **Critério aprova/reprova:** aprova na parte definida se não houver sobrescrita silenciosa, duplicação nem divergência final entre abas; a parte de precedência de intenções fica **bloqueada** até aprovação da política, e o teste não pode ser dado como integralmente aprovado antes disso. Duplicação ou perda da ativação de A reprova de imediato.
-- **Evidência:** saída do harness com o estado lido em t0–t5 pelas duas instâncias, no relatório da Etapa 7; registro da política de precedência quando aprovada.
-- **Recuperação:** descartar o storage do harness; nenhum save real é usado.
+1. **P íntegro:** abrir P sem fallback; conferir campos e bytes; nenhuma escrita de recuperação.
+2. **P inválido/B válido:** truncar P; validar B; restaurar em destino temporário; reler integralmente; só então adotar. Nunca sobrescrever P antes da validação.
+3. **P válido/B inválido:** abrir P normalmente; preservar B inválido para diagnóstico; não usar fallback.
+4. **Ambos inválidos:** abortar; preservar P e B byte a byte; não criar save vazio, não sobrescrever nem zerar progresso.
+5. **P ausente/incompatível:** usar B somente se íntegro; sem B, abortar sem criar save. layoutId/versão desconhecidos são recusados sem migração automática.
+
+Aprovação: somente fonte integralmente validada pode restaurar; nenhum original inválido é destruído. Evidência: bytes antes/depois, campos e logs de cada caso.
+
+#### T-42 — Concorrência por revisão otimista
+
+Política recomendada D14: cada intenção captura revision na leitura. Antes da escrita, sob lock, compara revision capturada com a atual. Se divergir, rejeita a intenção, relê o estado, informa conflito e NÃO reaplica automaticamente. Nova intenção exige nova leitura.
+
+- **Sem conflito:** A e B leem r=10; A grava r=11; B relê r=11, cria nova intenção e grava r=12. Ambas as alterações permanecem.
+- **Com conflito:** A e B leem r=10; A altera espelho e grava r=11; B tenta gravar intenção capturada em r=10. A escrita de B é rejeitada; B relê r=11, informa conflito e não alterna automaticamente.
+- Repetir com A ativando Arquivo e B tentando saída: B deve reler 1/4 e a saída permanece bloqueada. Repetir com claim de baú: recompensa uma única vez.
+- **Aprovação/evidência:** logs mostram revision capturada/atual, rejeição, reread e ausência de reaplicação. D14 depende de aprovação do proprietário.
 
 #### T-43 — Compatibilidade e versão desconhecida (valor artificial 999)
 
@@ -874,59 +861,17 @@ Nove roteiros distintos, que substituem integralmente os procedimentos genérico
 - **Evidências:** saída do teste com andar/posição por passo; roteiro curto no Motorola como aceitação complementar (§5.5), registrado à parte.
 - **Recuperação/limpeza:** descartar o save de teste.
 
-#### Roteiro 6
- — Falha de gravação e recuperação
+#### Roteiro 6 — Falhas T-40A/B/C
 
-- **Identificação:** NC-03 roteiro 6 de 9.
-- **Objetivo:** provar que falha de gravação numa alternância que resolveria um circuito não muda espelho nem flag, e que o retry idêntico aplica uma única vez.
-- **Ambiente/versão:** Etapas 4 e 7. **Bloqueio parcial:** o mecanismo de injeção de falha para o formato novo não está comprovado neste documento (ver T-40); este roteiro só é executável depois que o mecanismo for definido e aprovado. Nenhuma simulação improvisada substitui essa definição.
-- **Arquivos/fixtures:** save de teste com Arquivo a uma alternância da solução; `tests/selos-persistencia.mjs` a criar/planejado.
-- **Estado inicial concreto:** espelho (18,10)=`/`, flag arquivo=`false`, jogador em (17,10), demais flags `false`.
-- **Preparação:** registrar bytes do save e estado completo antes da tentativa; definir e registrar o mecanismo de injeção aprovado (pré-requisito).
-- **Passos numerados:** 1) armar a falha de gravação pelo mecanismo aprovado; 2) alternar o espelho (18,10) `/`→`\`; 3) ler tela, memória e save; 4) desarmar a falha e repetir a mesma alternância (retry idêntico); 5) recarregar e reler flags/orientações.
-- **Dados/valores:** após o passo 3, espelho continua `/` e flag `false` em memória e no save; após o passo 4, espelho `\`, flag `true`, uma única ativação; contador 1/4 após recarga.
-- **Resultado esperado por passo:** falha não deixa escrita parcial aceita nem símbolo ativo sem escrita confirmada; retry aplica exatamente uma vez, sem re-sortear encontro nem duplicar efeito.
-- **Verificações:** comparação de bytes do save antes/depois da falha; contagem de ativações igual a 1 ao final.
-- **Aprova:** somente após o mecanismo de injeção estar definido e os passos se comportarem como esperado; antes disso, estado do roteiro é bloqueado.
-- **Reprova:** espelho ou flag mudando sem escrita confirmada, escrita parcial aceita ou ativação duplicada no retry.
-- **Evidências:** registro do mecanismo aprovado + saída do teste com bytes e flags por passo.
-- **Recuperação/limpeza:** desarmar a injeção, descartar o save de teste.
+Três fixtures B0 independentes. A: falhar backup write; provar abort antes do formato novo e principal byte a byte igual. B: permitir backup e falhar readback; em cópia separada falhar validate; provar que formato novo não foi gravado. C: permitir backup/read/validate e falhar new-format write; provar backup íntegro e principal recuperável. Desarmar failpoint e repetir em fixture limpa. Sem harness failpoint real, BLOQUEADO. Registrar logs e bytes de cada operação.
 
-#### Roteiro 7
- — Corrupção parcial e total com recuperação pelo backup
+#### Roteiro 7 — Cinco cenários T-41
 
-- **Identificação:** NC-03 roteiro 7 de 9.
-- **Objetivo:** exercitar, em sequência de uso real, a corrupção de um campo e depois a do save inteiro, confirmando preservação do restante e do backup (detalhe campo a campo em T-41).
-- **Ambiente/versão:** Etapa 7; backup presente.
-- **Arquivos/fixtures:** save válido com Arquivo e Relíquia ativos, posição (42,50), contador 37, um baú aberto; backup íntegro correspondente.
-- **Estado inicial concreto:** flags arquivo=`true`, reliquia=`true`, guardiao=`false`, vigia=`false`; contador derivado 2/4.
-- **Preparação:** guardar cópias dos bytes do save e do backup.
-- **Passos numerados:** 1) corromper só o bitset (base64 truncado à metade) e reabrir; 2) conferir descoberta, posição, flags, baú e contador; 3) jogar um passo e conferir a nova gravação; 4) restaurar a cópia válida, corromper o JSON inteiro (truncar no meio) e tentar abrir; 5) conferir backup e bytes originais; 6) restaurar a partir do backup pelo caminho que vier a ser aprovado e reabrir.
-- **Dados/valores:** após o passo 2: descoberta vazia só deste andar, posição (42,50), flags 2/4, baú aberto, contador 37; após o passo 4: abertura abortada sem zerar; passo 6 depende de caminho de restauração aprovado — se não houver caminho definido, registrar como pendência em vez de improvisar.
-- **Resultado esperado por passo:** corrupção parcial isolada no campo; passo seguinte grava normalmente sobre o estado recuperado; corrupção total não apaga original nem backup.
-- **Verificações:** leitura campo a campo após cada reabertura; bytes do backup inalterados até o passo 6.
-- **Aprova:** isolamento da corrupção parcial e preservação total no caso extremo; restauração só aprova com caminho aprovado.
-- **Reprova:** qualquer campo além do corrompido zerado, ou backup tocado pela abertura que falhou.
-- **Evidências:** saída do teste com estado por passo e comparações de bytes.
-- **Recuperação/limpeza:** descartar cópias corrompidas; fixture válida recriada.
+Usar cinco pares de fixtures: ambos íntegros; principal inválido/backup válido; principal válido/backup inválido; ambos inválidos; principal ausente/incompatível. Validar fontes; restaurar backup apenas em destino temporário após validação e readback. Ambos inválidos: abortar e preservar ambos byte a byte, sem save vazio. Ausente sem backup: abortar. Incompatível: recusar sem reescrever. Registrar bytes e campos por cenário.
 
-#### Roteiro 8
- — Duas abas concorrentes intercaladas
+#### Roteiro 8 — Duas abas T-42
 
-- **Identificação:** NC-03 roteiro 8 de 9.
-- **Objetivo:** intercalar ações de duas instâncias sobre o mesmo save e provar ausência de sobrescrita silenciosa e de duplicação (cronologia detalhada em T-42).
-- **Ambiente/versão:** Etapas 4, 5 e 7; harness de duas instâncias no modelo de `integration-tabs.mjs`; mecanismo `transact`/WebLocks existente (§1.9). Precedência entre intenções conflitantes: pendente de aprovação, não presumida neste roteiro.
-- **Arquivos/fixtures:** storage compartilhado do harness; estado inicial comum: Arquivo a uma alternância da solução, 4 flags `false`, um baú fechado no caminho de B.
-- **Estado inicial concreto:** abas A e B lendo o mesmo estado; espelho (18,10)=`/`.
-- **Preparação:** conferir igualdade do estado lido por A e B antes de agir.
-- **Passos numerados:** 1) A resolve o Arquivo alternando (18,10) `/`→`\`; 2) B, ainda com a visão antiga, tenta alternar o mesmo espelho; 3) B dá um passo e abre o baú; 4) A tenta a saída (42,45); 5) fechar e reabrir B e reler tudo; 6) fechar e reabrir A e reler tudo.
-- **Dados/valores:** ativação do Arquivo uma única vez; claim do baú uma única vez; saída recusada com 1/4 no passo 4; estado final idêntico lido por A e B.
-- **Resultado esperado por passo:** intenção de B no passo 2 revalidada dentro do lock sobre o estado vigente, sem apagar a ativação de A (resultado exato da intenção depende da política de precedência pendente); nenhum passo duplica recompensa ou ativação.
-- **Verificações:** estado do save após cada passo; contagens de ativação e de claim iguais a 1; igualdade final entre abas.
-- **Aprova:** na parte definida, sem sobrescrita nem duplicação; precedência de intenções permanece bloqueada até decisão, impedindo aprovação integral do roteiro.
-- **Reprova:** ativação de A perdida, baú recompensado duas vezes ou estados finais divergentes.
-- **Evidências:** saída do harness com o estado por passo nas duas instâncias.
-- **Recuperação/limpeza:** descartar o storage do harness.
+Harness compartilhado. Sem conflito: A/B leem revision 10; A grava 11; B relê 11 e cria nova intenção. Com conflito: ambas leem 10; A grava 11; B tenta intenção antiga 10; exigir rejeição, reread 11, mensagem de conflito e nenhuma reaplicação automática. Repetir com saída e claim de baú. Aprova se stale write não grava, abas convergem e recompensa ocorre uma vez. D14 aguarda aprovação.
 
 #### Roteiro 9 — Compatibilidade, preservação e validação final
 
@@ -987,9 +932,9 @@ Só o que **não** foi aprovado. Nenhum item abaixo bloqueia aprovar este plano;
 | D10 | Santuário Real é o 3º andar atual (salão do Draughen) ou área nova? Nome definitivo dos símbolos e dos setores (curto × longo) | Textos da Etapa 5 | Destino mecânico = 3º andar atual; texto neutro até confirmar |
 | D11 | Reset manual dos espelhos (existia em proposta antiga, sumiu da especificação aprovada) | Etapa 4 (opcional) | Não implementar; alternar de volta já desfaz |
 | D12 | Quando ligar `SELOS_FLOOR2_ENABLED` (fim da Etapa 5 ou 6) e em qual branch cada etapa trabalha | Etapas 5/6 | Ligar só com progressão+encontros prontos, commit separado |
-| D13 | Identificador de layout, versão de layout e hash/seed da planta: valores, formato e algoritmo (P-PERS-01/02/03, §5.7.1; alternativas em T-38) | Fechamento das Etapas 1 e 7; T-38 e parte de T-43 | Decidir antes da Etapa 7; sem decisão, T-38 fica bloqueado e nenhum valor de exemplo vale como aprovado |
-| D14 | Precedência entre intenções concorrentes de duas abas sobre o mesmo espelho/símbolo (T-42, roteiro 8) | Aprovação integral de T-42/roteiro 8 | Definir a política sobre o mecanismo `transact`/WebLocks existente; até lá, só se exige ausência de sobrescrita e duplicação |
-| D15 | Mecanismo de injeção de falha de gravação para o formato novo (T-40, roteiro 6) | Parte de falha de T-40/roteiro 6 | Definir e aprovar o mecanismo no harness antes de executar; não simular por improviso |
+| D13 | Identificador, versão e seed/hash | A: layoutId descritivo + versão inteira + comparação estrutural; B: hash canônico; C: seed/PRNG versionado | A simples e auditável; B compacto; C permite geração procedural | A compara 9.856 células; B exige canonização estável; C acopla save ao PRNG e versões do gerador | **Recomendação A:** layoutId estável (exemplo templo-esquecido-selos-v1), versão inteira desde 1; sem seed/hash para planta fixa | Delta identifica layout/versão; save antigo grandfather; mudança incompatível exige migração explícita | Aprova D13-A? |
+| D14 | Intenções concorrentes entre abas | A: revisão otimista; B: last-write-wins; C: bloquear segunda aba | A evita perda silenciosa; B simples; C serializa | A exige compare atômico; B perde intenção; C prejudica UX | **Recomendação A:** capturar revision, comparar sob lock; mismatch rejeita, relê e informa; nunca reaplica automaticamente | Revision monotônica; nova intenção exige nova leitura; sem mudança de progresso no conflito | Aprova D14-A? |
+| D15 | Injeção de falha de persistência | A: adaptador failpoint; B: monkey-patch localStorage; C: edição manual de bytes | A reproduzível; B próxima da API; C simples | A exige harness; B pode contaminar outros testes; C não prova ponto real | **Recomendação A:** adaptador write/read/validate com failpoint one-shot por operação/chave | Só harness; T-40/roteiro 6 bloqueados até interface real | Aprova D15-A? |
 
 
 ---
