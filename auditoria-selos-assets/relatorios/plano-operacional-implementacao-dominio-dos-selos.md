@@ -27,7 +27,6 @@ Estes pontos são requisitos aprovados e este plano os trata como dados, sem rei
 5. **Portas de 3 tiles** nas fronteiras: verticais entre setores em x=27–28, 55–56, 83–84 com y=21–23 (fileira superior) e y=65–67 (inferior); horizontais em y=43–44 com x=13–15, 41–43, 69–71, 97–99. Paredes de fronteira contínuas exceto nessas portas. Percurso circular, nenhum setor isolado (anel de 8 setores + 2 atalhos verticais internos).
 6. **Zonas protegidas** (sem encontro): Espelhos, Pátio, Quatro Símbolos e passagens.
 7. **Quatro circuitos independentes, qualquer ordem** (decisão A), espelhos só `/` e `\`, toque alterna, estado persistente individual por circuito, contador derivado dos flags. Coordenadas/orientações/trajetos exatos em §5.4 (Etapa 3 — Integração artística
-Etapa 3 — Integração artística
 Etapa 4) — copiados da especificação, sem alteração.
 8. **Draughen permanece chefe final do 3º andar** (Santuário Real). Nada neste plano altera o chefe, suas recompensas (260 XP/210 ouro na 1ª vitória, 78/63 nas repetições, pedra 10% pós-Rage) ou o salão do trono.
 9. **Arquitetura híbrida**: mapa lógico integral em memória, renderização limitada à câmera 9×7, descoberta persistida por **bitset** (1.232 bytes).
@@ -234,6 +233,7 @@ Princípio diretor: **isolar o andar novo atrás de um identificador de layout e
 - **Layout interno dos setores não consta** na especificação (só fronteiras, portas e elementos dos circuitos). O formato de dados (`js/selos-layout.js`: listas de retângulos de parede, objetos `{asset,x,y}`, baús `{id,x,y,category,orientation}`) e o validador são da Etapa 1; o **conteúdo** interno (onde ficam paredes/objetos/baús de cada setor) é decisão de desenho pendente (§9, D1) e bloqueia o fechamento da Etapa 1, não o seu início: a planta de fronteiras/portas/circuitos valida e testa sem layout interno.
 
 ### 3.2 Renderização e exploração (Etapa 2)
+4. Etapa 3 — Integração artística.
 
 - Reusar `cameraFor/smoothCamera` e o culling existente. `drawDungeon` ganha ramificação do andar novo apenas em: desenho de chão/parede por asset dos Selos, desenho de objetos colocados ordenados por Y da base (empate: objeto antes do personagem), desenho de espelhos/feixe/receptores (Etapa 4) e consulta de descoberta por bitset O(1) no lugar de `includes` (I7).
 - **Descoberta por bitset desde a Etapa 2** (não esperar a Etapa 7): `discovered` do andar novo é `{formato:"bitset-v1", w:112, h:88, bits:"<base64>"}` no save e `Uint8Array(1232)` em memória; `discover` marca o raio de visão, `tileVisibility` consulta bit. Andares 1/3 mantêm array `"x,y"` intacto. A Etapa 7 cuida de migração/backup/corrupção, não da troca de formato em si.
@@ -1078,3 +1078,12 @@ T-44 medidas/cálculos/escala/margens/pedestais/futuro.
 6 três falhas; 7 cenários corrupção bloqueio; 8 cronologia duas abas bloqueio D14. Cada um objetivo ambiente fixtures estado passos valores esperado verificações critérios evidências recuperação.
 ### D13 D14 D15
 Problema alternativas vantagens riscos recomendação consequências pergunta objetiva, nenhuma aprovada.
+
+#### T-40A/B/C
+A gravar backup, B ler/validar, C novo formato; fixture válida, interceptação, momento, estado, preservação, retry, critérios, bloqueio harness.
+#### T-41 cinco casos
+Campo, estrutural, principal inválido backup íntegro, ambos inválidos, sem backup; suportada/manual/não implementada.
+#### T-42 cronologia
+r, A/B leem r, A r+1, B obsoleta rejeita relê informa não reaplica; espelho/flag/saída/baú sem perda/duplicação.
+#### D13 D14 D15 completos
+D13 A/B/C, D14 bloqueio/otimista/last-write, D15 mecanismos harness; problema alternativas vantagens riscos recomendação consequências pergunta bloqueios.
