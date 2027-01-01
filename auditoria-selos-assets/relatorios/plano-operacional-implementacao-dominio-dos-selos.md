@@ -745,3 +745,11 @@ Pré-condição: save/backup identificados. Estado inicial registrado. Operaçõ
 
 ### Procedimento 9 — Conflito entre duas abas
 Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar conflito entre duas abas na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
+
+## Registro aprovação visual T-45
+Prancha visual T-45 aprovada, commit 93cd6c208255b83b487239f7f9dfd8b8b51fdbc0,
+arquivo auditoria-selos-assets/pranchas/media-generation-use-the-first-image-as-exact-a-0-bfaf00d5-418a-4cd3-8322-96bcaed26c91.webp.
+Demonstra portas abertas/fechadas, arcos abertos/bloqueados, corredores,
+profundidade e encaixes; direção compatível com perspectiva/identidade Selos.
+Pendência visual resolvida. Não aprova integração/colisões/dimensões, não aprova
+T-01 a T-45, não autoriza Etapa 1/integrar/merge/publicar. NC-01/02/03 seguem próprias.
