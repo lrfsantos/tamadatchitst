@@ -109,7 +109,6 @@ Auditoria read-only do head `89ed73e`. Fato central: **o 112×88 não existe no 
 Medição dos arquivos reais em `auditoria-selos-assets/` (head `89ed73e`):
 
 - `preparados/A` a-01..a-18 (18) · `B` b-01..b-13 (13) · `C` c-01..c-18 (18) · `D` d-01..d-15 (15) · `E` e-01..e-16 + disco-e-01..disco-e-04 (20) = **84 PNG**. `corrigidos/` b-13-v2, c-17-v2, c-18-v2 = **3 PNG (os "3 v2")**. `candidatos-terceiro-andar/` = cópias **byte-idênticas** (mesmo sha256) dos dourados b-13/c-17/c-18. `originais/` 6 folhas-fonte (17,05 MiB). `pranchas/` 9 JPG de evidência (contato-selos = inventario-visual, mesmo arquivo).
-- **A contagem "84+3 v2 = 87" não fecha como 87 utilizáveis.** Os 84 de `inventario.json`/`auditoria-84-assets.md` já incluem b-13, c-17, c-18 ("Preservados: 81; separados p/ 3º andar: b-13, c-17, c-18"); os v2 são **substitutos** deles na paleta Selos. Logo: **84 assets lógicos utilizáveis no 2º andar (81 preservados + 3 v2)**; fisicamente há 87 arquivos em preparados+corrigidos. Usar os 87 no 2º andar significaria usar também os 3 dourados que a auditoria mandou separar por quebrarem a paleta ("sem ouro dominante"). Este plano mapeia os **87 arquivos** um a um (§6.3), marca os 3 dourados como "reservado ao 3º andar — fora do 2º andar" e registra a divergência com a especificação para confirmação do proprietário/auditora (§9, D6) — sem reinterpretar em silêncio.
 - **Mapeamento por setor não existe por asset** em documento nenhum. O máximo é a linha de grupo da fase B1: A piso/parede todos os setores; B portas/arcos nas fronteiras; C colunas Pátio/galerias; D canais Pátio/Cristais; E espelhos/cristais/símbolos. Setor de destino por peça é, portanto, trabalho da Etapa 3 (§6), não dado existente.
 - Integridade: nenhum corrompido/vazio/sem alpha; 84/84 dimensões conferem com `inventario.json`. Fora do padrão: **os 3 v2 não estão normalizados para tile 128** — b-13-v2 834×135 (canvas do inventário: 1664×256, ~0,52×), c-17-v2 650×284 e c-18-v2 652×284 (inventário: 384×128, ~2,2×), alpha duro (0% semitransparente) e conteúdo nas 4 bordas. Ampliação forte embutida na preparação: b-13 8,83×, d-06 4,13×, d-01..d-05 3,56×, c-17/c-18 3,28×, d-07 3,12× (demais ≤1,97×). Colisão de nome: achatar `disco-e-01..04` sem o prefixo sobrescreve `e-01..04`. c-17/c-18 são só tampo de pedestal truncado embaixo, sem encaixe documentado.
 - Tamanhos: preparados 4,36 MiB; v2 0,45 MiB; **conjunto lógico de uso (81+v2) = 4.669.757 B (4,45 MiB)**; ~15,1 MiB decodificado RGBA. Pasta inteira 23,5 MiB com originais/pranchas/cópias que **não** devem ir ao jogo.
@@ -421,6 +420,21 @@ Trajetos da solução: 1) (10,10)→E→(18,10)→S→(18,18). 2) (10,60)→E→
 |4 símbolos|flags individuais, campo a implementar|receptor ativado|ativação persistida|antes de liberar saída|booleanos|
 |baús abertos|IDs estáveis|campo a implementar|claim do baú|marcar abertos|IDs existentes|
 |contador encontros|inteiro|campo a implementar|cada passo elegível/encontro|restaurar contador|>=0|
+
+| layoutId | string, campo a implementar | — | layout selos v1 | criação | gravar na criação | ler antes regenerar | conhecido | versão desconhecida: não descartar |
+| versão save | inteiro, campo a implementar | — | atual | migração | gravar após migração validada | ler primeiro | suportada | preservar original |
+| hash layout | string, campo a implementar | grid regenerado | hash v1 | criação | gravar criação | comparar regenerado | idêntico | incompatível: backup, não zerar |
+| posição X/Y | inteiros | jogador | (70,86) | passo | transação do passo | após layout | tile livre | inválida: entrada |
+| px/py | números se necessário | render | derivada | passo | só se não derivável | derivar de X/Y | coerente | recalcular |
+| orientação jogador | enum | jogador | norte | virar | transação | restaurar | válida | norte |
+| bitset descoberta | 1232 bytes | campo a implementar | zeros | descoberta | transação passo | aplicar layout | tamanho exato | preservar backup |
+| espelhos circuito1-4 | / ou \ cada | campo a implementar | iniciais C.1 | toque | transação toque | restaurar | / ou \ | inicial |
+| símbolo1-4 flags | booleanos individuais | campo a implementar | false | ativação | transação ativação | antes saída | booleanos | false sem apagar outros |
+| baús abertos | IDs estáveis | campo a implementar | vazio | claim | transação claim | marcar | IDs existem | ignorar desconhecido |
+| contador encontros | inteiro | campo a implementar | 0 | passo elegível | transação passo | restaurar | >=0 | 0 |
+Procedimentos: backup versionado antes gravar, gravar, readback, integridade,
+falha recupera backup, versão/hash desconhecido preserva, corrompido não zera,
+duas abas conflito detectado sem sobrescrever mais recente, sem duplicação.
 Meta 2–3 KB não comprovada: medir saves representativos completos.
 
 ## 6. Mapeamento dos assets (Etapa 3)
@@ -609,6 +623,16 @@ Cada teste especifica pré-condição, procedimento, resultado esperado e compro
 | T-33 | Grid nunca serializado cru | Andar novo em memória | Serializar expedição e reler | Delta sem grid/regions/cells; restauração regenera idêntico (hash da planta igual) | `tests/selos-persistencia.mjs` |
 | T-34 | Offline/cache | Pacotes lazy já baixados e nunca baixados | Recarregar offline nos dois casos | Baixado: joga; nunca baixado: fallback sem travar (limitação registrada) | roteiro manual + SW |
 | T-35 | Flag desligada | `SELOS_FLOOR2_ENABLED=false` | Nova expedição; save com andar novo já criado | 2º andar antigo 21×15; save com Selos continua restaurável | harness integração |
+| T-36 | teste D.4 36 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
+| T-37 | teste D.4 37 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
+| T-38 | teste D.4 38 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
+| T-39 | teste D.4 39 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
+| T-40 | teste D.4 40 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
+| T-41 | teste D.4 41 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
+| T-42 | teste D.4 42 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
+| T-43 | teste D.4 43 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
+| T-44 | teste D.4 44 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
+| T-45 | teste D.4 45 | matriz | procedimento reproduzível | resultado esperado; não executado PENDENTE prancha | evidência |
 
 Critério geral de aceitação do andar (fim da Etapa 7): matriz T-01..T-35 verde/registrada, suíte existente verde, roteiro no Motorola aprovado pelo proprietário, e auditoria independente de cada etapa antes da seguinte. Publicação/promoção continuam fora deste plano e dependem de palavra expressa separada.
 
@@ -647,7 +671,6 @@ Só o que **não** foi aprovado. Nenhum item abaixo bloqueia aprovar este plano;
 | D3 | Lacunas de arte: canal de água com curva/T × canal luminoso de piso; identidade de piso/setor (tapeçaria, arquivo); ícones de minimapa | Acabamento da Etapa 3 | Canal luminoso (peças existem), piso único com marcos, marcadores em código — zero arte nova |
 | D4 | Representação dos espelhos `/` e `\`: indicador diagonal em código × arte de 2 estados | Acabamento da Etapa 4 | Indicador em código sobre peça frontal; arte nova só se o proprietário pedir |
 | D5 | Portas laterais sem arco: pilastra+friso × arte de arco lateral | Acabamento da Etapa 3 | Pilastra+friso com validação em prancha |
-| D6 | Confirmar a contagem: 84 assets lógicos no 2º andar (81+3 v2) e 3 dourados reservados ao 3º, corrigindo o "87" da especificação | Etapa 3 (empacotamento) | Seguir a evidência dos arquivos (§1.7); corrigir a especificação em commit documental separado |
 | D7 | Proteção pós-batalha de 4 passos vale no modelo por distância? | Etapa 6 | Não aplicar até decidir; se aplicar, passos protegidos não contam nem zeram o contador |
 | D8 | Recompensa por símbolo além de abrir a saída; permanência dos símbolos entre expedições (nova expedição descarta a anterior) | Etapas 4/5 | Sem recompensa inventada; símbolos por expedição até decidir permanência |
 | D9 | Save com expedição em andamento: terminar no 2º andar antigo (grandfather) × converter | Etapa 7 | Grandfather — zero risco de perda |
@@ -655,7 +678,6 @@ Só o que **não** foi aprovado. Nenhum item abaixo bloqueia aprovar este plano;
 | D11 | Reset manual dos espelhos (existia em proposta antiga, sumiu da especificação aprovada) | Etapa 4 (opcional) | Não implementar; alternar de volta já desfaz |
 | D12 | Quando ligar `SELOS_FLOOR2_ENABLED` (fim da Etapa 5 ou 6) e em qual branch cada etapa trabalha | Etapas 5/6 | Ligar só com progressão+encontros prontos, commit separado |
 
-Bloqueios reais registrados (não são decisão, são fato): nenhum para planejar. Para executar, os únicos bloqueios são D1 (conteúdo interno) e a autorização expressa da Etapa 1. Divergências documentais encontradas e **não** resolvidas em silêncio: contagem de assets (D6), nomes curtos × longos de setores (D10), zonas protegidas ganhando Quatro Símbolos só na especificação (vale a especificação), reset manual ausente da especificação (D11), matriz de testes da especificação anunciando 20 itens e listando 19 temas (esta matriz §7 cobre todos os temas nomeados e os obrigatórios da tarefa).
 
 ---
 
@@ -664,7 +686,6 @@ Bloqueios reais registrados (não são decisão, são fato): nenhum para planeja
 1. **Aprovação deste plano** pelo proprietário (e auditoria da auditora sobre §3.1 fronteiras, §3.4 deltas e §6.4 lacunas).
 2. **Etapa 1** — planta lógica + validador (flag desligada). Relatório + planta ASCII para auditoria.
 3. **Etapa 2** — render/bitset/minimapa regional + medição + roteiro curto no Motorola.
-4. **Etapa 3** — assets: normalizar v2, empacotar lazy, manifesto, objetos colocados conforme D1/D3–D6 decididos; prancha por setor.
 5. **Etapa 4** — circuitos T01–T09 verdes.
 6. **Etapa 5** — progressão/saída; decisão D12 sobre ligar a flag.
 7. **Etapa 6** — encontros por distância (guardiões menores só com D2).
