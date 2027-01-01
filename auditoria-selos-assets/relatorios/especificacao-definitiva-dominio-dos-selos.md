@@ -73,10 +73,20 @@ duplicacao nao repete recompensa; 3 ativos saida fechada, 4o abre.
 
 
 ## Casos de teste individuais
-T01 orientacao incorreta | pre: circuito inicial | acao: nao tocar | esperado: nao ativa.
+T01 — Orientação incorreta
+- Pré-condição: circuito ainda não resolvido, com todos os espelhos na orientação inicial especificada no documento.
+- Ação: emitir o feixe sem tocar nos espelhos, mantendo a orientação inicial incorreta.
+- Resultado esperado: o feixe segue a direção determinada pelas orientações atuais, não percorre o trajeto correto, não alcança validamente o receptor e não ativa o símbolo. Nenhuma recompensa ou progresso é registrado.
 T02 feixe bloqueado | pre: obstaculo no caminho | acao: emitir | esperado: para na parede.
 T03 receptor direcao errada | pre: feixe chega lado invalido | acao: emitir | esperado: nao ativa.
-T04 solucao | pre: inicial | acao: interacoes da solucao | esperado: ativa 1x e persiste.
+T04 — Solução individual dos quatro circuitos
+- Pré-condição: quatro circuitos independentes ainda não resolvidos, cada um em seu estado inicial especificado.
+- Ação: testar separadamente cada circuito, realizando exatamente o número de interações previsto:
+  - Arquivo: 1 interação.
+  - Relíquia: 2 interações.
+  - Guardião: 3 interações.
+  - Vigia: 4 interações.
+- Resultado esperado: cada circuito, quando resolvido corretamente, ativa exclusivamente seu próprio símbolo uma única vez. O estado ativo é persistido. Resolver um circuito não ativa os outros três. Ao final dos quatro testes, os quatro símbolos devem estar ativos.
 T05 persistencia recarga | pre: ativo salvo | acao: recarregar | esperado: continua ativo.
 T06 falha gravacao | pre: gravar falha | acao: resolver | esperado: nao marca ativo, sem perda.
 T07 tres simbolos | pre: 3 ativos | acao: tentar saida | esperado: bloqueada.
