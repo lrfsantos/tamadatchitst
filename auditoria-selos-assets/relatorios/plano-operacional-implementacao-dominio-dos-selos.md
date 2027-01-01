@@ -623,16 +623,16 @@ Cada teste especifica pré-condição, procedimento, resultado esperado e compro
 | T-33 | Grid nunca serializado cru | Andar novo em memória | Serializar expedição e reler | Delta sem grid/regions/cells; restauração regenera idêntico (hash da planta igual) | `tests/selos-persistencia.mjs` |
 | T-34 | Offline/cache | Pacotes lazy já baixados e nunca baixados | Recarregar offline nos dois casos | Baixado: joga; nunca baixado: fallback sem travar (limitação registrada) | roteiro manual + SW |
 | T-35 | Flag desligada | `SELOS_FLOOR2_ENABLED=false` | Nova expedição; save com andar novo já criado | 2º andar antigo 21×15; save com Selos continua restaurável | harness integração |
-| T-36 | teste D.4 36 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
-| T-37 | teste D.4 37 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
-| T-38 | teste D.4 38 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
-| T-39 | teste D.4 39 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
-| T-40 | teste D.4 40 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
-| T-41 | teste D.4 41 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
-| T-42 | teste D.4 42 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
-| T-43 | teste D.4 43 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
-| T-44 | teste D.4 44 | matriz | procedimento reproduzível | resultado esperado; não executado | evidência |
-| T-45 | teste D.4 45 | matriz | procedimento reproduzível | resultado esperado; não executado PENDENTE prancha | evidência |
+| T-36 | dez portas/coordenadas | objetivo validar; pré: planta/save inicial; procedimento: 1 preparar estado 2 executar verificação 3 registrar evidência | esperado conforme especificação; critério objetivo aprovado/reprovado; estado: não executado | evidência registrada |
+| T-37 | conectividade 8 setores sem aberturas extras | objetivo validar; pré: planta/save inicial; procedimento: 1 preparar estado 2 executar verificação 3 registrar evidência | esperado conforme especificação; critério objetivo aprovado/reprovado; estado: não executado | evidência registrada |
+| T-38 | regeneração hash idêntico | objetivo validar; pré: planta/save inicial; procedimento: 1 preparar estado 2 executar verificação 3 registrar evidência | esperado conforme especificação; critério objetivo aprovado/reprovado; estado: não executado | evidência registrada |
+| T-39 | restauração estados dinâmicos | objetivo validar; pré: planta/save inicial; procedimento: 1 preparar estado 2 executar verificação 3 registrar evidência | esperado conforme especificação; critério objetivo aprovado/reprovado; estado: não executado | evidência registrada |
+| T-40 | backup e leitura posterior | objetivo validar; pré: planta/save inicial; procedimento: 1 preparar estado 2 executar verificação 3 registrar evidência | esperado conforme especificação; critério objetivo aprovado/reprovado; estado: não executado | evidência registrada |
+| T-41 | falha durante gravação | objetivo validar; pré: planta/save inicial; procedimento: 1 preparar estado 2 executar verificação 3 registrar evidência | esperado conforme especificação; critério objetivo aprovado/reprovado; estado: não executado | evidência registrada |
+| T-42 | conflito duas abas | objetivo validar; pré: planta/save inicial; procedimento: 1 preparar estado 2 executar verificação 3 registrar evidência | esperado conforme especificação; critério objetivo aprovado/reprovado; estado: não executado | evidência registrada |
+| T-43 | versão desconhecida | objetivo validar; pré: planta/save inicial; procedimento: 1 preparar estado 2 executar verificação 3 registrar evidência | esperado conforme especificação; critério objetivo aprovado/reprovado; estado: não executado | evidência registrada |
+| T-44 | normalização v2 sem deformação/corte | objetivo validar; pré: planta/save inicial; procedimento: 1 preparar estado 2 executar verificação 3 registrar evidência | esperado conforme especificação; critério objetivo aprovado/reprovado; estado: não executado | evidência registrada |
+| T-45 | validação visual portas laterais/arcos PENDENTE prancha | objetivo validar; pré: planta/save inicial; procedimento: 1 preparar estado 2 executar verificação 3 registrar evidência | esperado conforme especificação; critério objetivo aprovado/reprovado; estado: não executado PENDENTE | evidência registrada |
 
 Critério geral de aceitação do andar (fim da Etapa 7): matriz T-01..T-35 verde/registrada, suíte existente verde, roteiro no Motorola aprovado pelo proprietário, e auditoria independente de cada etapa antes da seguinte. Publicação/promoção continuam fora deste plano e dependem de palavra expressa separada.
 
@@ -719,7 +719,7 @@ de cada estado, backup validado, falha de escrita, versão desconhecida, v2 sem
 deformação, composição portas laterais/arcos em prancha.
 
 
-## Testes adicionais D.3 (T-01 a T-35 preservados)
+## Testes adicionais D.3 (T-01 a T-45 preservados)
 T-36 dez portas/coordenadas; T-37 conectividade 8 setores sem aberturas extras;
 T-38 regeneração hash idêntico; T-39 restauração estados dinâmicos; T-40 backup
 leitura posterior; T-41 falha gravação; T-42 conflito duas abas; T-43 versão
