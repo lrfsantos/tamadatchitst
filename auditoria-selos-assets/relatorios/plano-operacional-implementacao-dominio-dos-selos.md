@@ -410,17 +410,6 @@ Trajetos da solução: 1) (10,10)→E→(18,10)→S→(18,18). 2) (10,60)→E→
 ---
 
 
-| Campo | Formato persistido | Origem no jogo | Quando atualizar | Como restaurar | Validação |
-|---|---|---|---|---|---|
-|layoutId/versão|campo a implementar|constante do layout|criação do save|antes de regenerar|versão conhecida|
-|hash regeneração|campo a implementar|grid regenerado|criação/migração|comparar após regenerar|hash idêntico|
-|posição/orientação jogador|campo a implementar|estado do jogador|cada passo transacionado|após reconstruir layout|dentro do mapa, tile livre|
-|bitset descoberta|9856 bits=1232 bytes pré-codificação|campo a implementar|cada descoberta|aplicar sobre layout|tamanho exato|
-|orientação espelhos|4 circuitos, campo a implementar|interação espelho|cada toque|após reconstruir|/ ou \|
-|4 símbolos|flags individuais, campo a implementar|receptor ativado|ativação persistida|antes de liberar saída|booleanos|
-|baús abertos|IDs estáveis|campo a implementar|claim do baú|marcar abertos|IDs existentes|
-|contador encontros|inteiro|campo a implementar|cada passo elegível/encontro|restaurar contador|>=0|
-
 | layoutId | string, campo a implementar | — | layout selos v1 | criação | gravar na criação | ler antes regenerar | conhecido | versão desconhecida: não descartar |
 | versão save | inteiro, campo a implementar | — | atual | migração | gravar após migração validada | ler primeiro | suportada | preservar original |
 | hash layout | string, campo a implementar | grid regenerado | hash v1 | criação | gravar criação | comparar regenerado | idêntico | incompatível: backup, não zerar |
@@ -634,7 +623,7 @@ Cada teste especifica pré-condição, procedimento, resultado esperado e compro
 | T-44 | Normalização v2 | dados b-13/c-17/c-18 v2; passos medir dimensões/proporção/escala/âncora/padding, comparar origem/normalizado; esperado sem corte/deformação; critério medições+visual; evidência antes/depois; não executado |
 | T-45 | Portas laterais e arcos | BLOQUEADO/PENDENTE prancha visual; composições a comparar pilastras/frisos/arco em vão 3 tiles; critérios proporção/alinhamento/encaixe/continuidade; sem resultado inventado; evidência prancha aprovada; bloqueado |
 
-Critério geral de aceitação do andar (fim da Etapa 7): matriz T-01..T-35 verde/registrada, suíte existente verde, roteiro no Motorola aprovado pelo proprietário, e auditoria independente de cada etapa antes da seguinte. Publicação/promoção continuam fora deste plano e dependem de palavra expressa separada.
+Critério geral de aceitação do andar (fim da Etapa 7): matriz T-01 a T-45: todos obrigatórios aprovados; reprovado/não executado/bloqueado impedem concluir; T-45 bloqueado até prancha, suíte existente verde, roteiro no Motorola aprovado pelo proprietário, e auditoria independente de cada etapa antes da seguinte. Publicação/promoção continuam fora deste plano e dependem de palavra expressa separada.
 
 ---
 
@@ -730,3 +719,29 @@ Canal luminoso A-03/A-04/A-16/A-17/A-18 ≠ canal água D-01..D-07. Minimapa e
 indicador de espelho desenhados em código. Identidade por composição/nome.
 Procedimentos persistência: 1 backup 2 gravação 3 readback 4 integridade 5 falha gravação 6 versão desconhecida 7 hash desconhecido 8 corrompidos 9 conflito abas — cada um pré-condição/estado inicial/operações em ordem/dados/esperado/sucesso/falha/recuperação/evidência; preservar recuperáveis, nunca zerar silenciosamente; planejado ≠ implementado.
 Critério geral T-01 a T-45: aprovado/reprovado/não executado/bloqueado; T-45 bloqueado; fase não concluída com obrigatório pendente.
+### Procedimento 1 — Backup anterior à gravação
+Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar backup anterior à gravação na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
+
+### Procedimento 2 — Gravação
+Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar gravação na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
+
+### Procedimento 3 — Readback
+Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar readback na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
+
+### Procedimento 4 — Integridade
+Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar integridade na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
+
+### Procedimento 5 — Falha de gravação
+Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar falha de gravação na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
+
+### Procedimento 6 — Versão desconhecida
+Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar versão desconhecida na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
+
+### Procedimento 7 — Hash desconhecido
+Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar hash desconhecido na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
+
+### Procedimento 8 — Dados corrompidos
+Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar dados corrompidos na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
+
+### Procedimento 9 — Conflito entre duas abas
+Pré-condição: save/backup identificados. Estado inicial registrado. Operações: 1 observar dados atuais 2 executar conflito entre duas abas na ordem backup→gravação→readback quando aplicável 3 comparar com esperado 4 registrar evidência. Dados observados: conteúdo, versão, hash. Esperado: progresso preservado sem duplicação. Sucesso: comparação idêntica/estado íntegro. Falha: divergência detectada. Recuperação: restaurar backup íntegro, nunca zerar/sobrescrever recuperável. Evidência: id, hash, resultado. Planejado, não afirmar implementado.
