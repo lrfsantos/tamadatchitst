@@ -802,7 +802,7 @@ Nove roteiros distintos, que substituem integralmente os procedimentos genérico
 | R15 | Escopo escorregando (guardiões, loot, arte nova inventados) | §9 separa decisão do proprietário; executor não inventa espécie/atributo/recompensa/arte |
 ---
 ## 9. Pontos que realmente dependem de decisão do proprietário
-Só o que **não** foi aprovado. Nenhum item abaixo bloqueia aprovar este plano; cada um bloqueia só a etapa indicada. Decisões já aprovadas (§0) não estão aqui e não devem ser reabertas.
+Só o que **não** foi aprovado. Aprovação documental não aprova decisões pendentes, não autoriza iniciar etapas nem implementação/integração; decisões pendentes bloqueiam respectivas etapas. Decisões já aprovadas (§0) não estão aqui e não devem ser reabertas.
 | # | Decisão pendente | Bloqueia | Recomendação técnica (sem decidir pelo proprietário) |
 |---|---|---|---|
 | D1 | Layout interno de cada setor: paredes internas, objetos, baús (quantidade/posição/categoria), marcos | Fechamento das Etapas 1 e 3 | Executor propõe layout por setor em `selos-layout.js` + prancha por setor para aprovação visual antes de integrar |
