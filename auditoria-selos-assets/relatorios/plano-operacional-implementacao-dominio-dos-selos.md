@@ -755,3 +755,31 @@ Pendência visual resolvida. Não aprova integração/colisões/dimensões, não
 T-01 a T-45, não autoriza Etapa 1/integrar/merge/publicar. NC-01/02/03 seguem próprias.
 
 Status T-45: Visual APROVADO 93cd6c208255b83b487239f7f9dfd8b8b51fdbc0; dimensões/colisões pendentes; integração não autorizada; T-45 integral NÃO; Etapa 7 NÃO autorizada.
+
+## D.4.4 NC-01/02/03
+### T-36 portas: V1 x27-28 y21-23 Arquivo-Tapeçarias; V2 x55-56 y21-23 Tapeçarias-Espelhos; V3 x83-84 y21-23 Espelhos-Cristais; V4 x27-28 y65-67 Relíquias-QuatroSímbolos; V5 x55-56 y65-67 Quatro-Pátio; V6 x83-84 y65-67 Pátio-Guardiões; H1 y43-44 x13-15 Arquivo-Relíquias; H2 x41-43 Tapeçarias-Quatro; H3 x69-71 Espelhos-Pátio; H4 x97-99 Cristais-Guardiões. Largura3, extensão2, resto parede. Procedimento: gerar planta, contar conexões, conferir cada coordenada, procurar extras. Aprova exatamente10; reprova extra/deslocamento/largura. Evidência lista coordenadas. Recuperação corrigir planta. Estado planejado.
+### T-37 conectividade: vértices S1..S8 setores, arestas V1-V6/H1-H4, entrada(70,86) saída(42,45), BFS desde entrada, registrar 8 alcançáveis. Aprova 8+10 sem extras. Planejado.
+### T-38 determinística: parâmetros 112x88 setores/portas/circuitos, layout versão a definir, seed lacuna bloqueante, hash algoritmo a definir lacuna. Comparar duas gerações byte a byte quando definido. Bloqueado por lacuna.
+### T-39 restauração: posição(70,86) orientação norte, bitset só entrada, espelhos iniciais, flags false, baús [], contador0; gravar, recarregar, comparar campo a campo, fronteiras/ausentes. Planejado.
+### T-40 backup: origem save válido, backup versionado, hash, gravar+readback, comparação estrutural justificada JSON, backup recuperável. Planejado.
+### T-41 falha: injetar falha na escrita, estado anterior íntegro, detectar incompleto por readback/hash, recuperar anterior. Planejado, sem declarar implementado.
+### T-42 duas abas A/B mesmo save, A abre baú, B move, ordem A depois B, detectar conflito revisão, precedência a definir lacuna, final sem sobrescrita/duplicação. Planejado.
+### T-43 versão desconhecida: válida atual, artificial 999, recusar seguro, preservar original, sem migração destrutiva. Planejado.
+### T-44 v2: b-13 834x135, c-17 650x284, c-18 652x284 origem; destino normalização grade128 sem deformação, âncora centro-inferior, nearest-neighbor, padding, medir corte/transparência/alinhamento tolerância1px. Planejado.
+### NC-02 tabela única persistência
+| campo | tipo | origem | inicial | altera | grava | restaura | validação | ausente | inválido | versão desconhecida | garantia |
+| layoutId | string a implementar | planta | selos-v1 proposto lacuna | nunca | transact | ler | conhecido | recusar | preservar | preservar | sem descarte |
+| versão layout | int lacuna | planta | lacuna | migração | transact | ler | suportada | recusar | preservar | preservar | idem |
+| hash planta | string lacuna algoritmo | planta | lacuna | regeneração | transact | comparar | igual | recusar | preservar | preservar | idem |
+| X/Y | int | movimento | 70/86 | passo | transact | posição | 0-111/0-87 livre | entrada | preservar | preservar | idem |
+| px/py | derivado não armazenado salvo prova | X/Y | - | - | não | reconstruir tile*128 | - | - | - | - | derivado |
+| orientação | enum | movimento | norte | passo | transact | ler | 4 direções | norte | preservar | preservar | idem |
+| bitset | base64 1232B | descoberta | entrada | passo | transact | decodificar | tamanho | vazio+entrada | preservar | preservar | idem |
+| espelhos 4 circuitos | bool[ ] individual | toque | iniciais spec | toque | transact | aplicar | bool | inicial | preservar | preservar | idem |
+| símbolos 4 flags | bool individual | receptor | false | circuito completo | transact | contador derivado | bool | false | preservar | preservar | idem |
+| baús IDs | string[] | abertura | [] | abrir | transact | selar abertos | IDs conhecidos | [] | preservar | preservar | idem |
+| contador encontros | int | passo elegível | 0 | passo/encontro reset | transact | ler | >=0 | 0 | preservar | preservar | idem |
+### NC-03 procedimentos 1-9 distintos
+1 Backup: copiar save válido para backup versionado antes gravar, verificar hash igual. 2 Gravação: transact novo estado, readback. 3 Readback: reler e comparar estrutural. 4 Integridade: hash/version/layout conferir. 5 Falha injetada: interromper escrita, anterior íntegro. 6 Versão desconhecida 999 recusar preservar. 7 Hash desconhecido distinguir corrupção: hash válido formato mas planta desconhecida recusar sem apagar. 8 Corrupção parcial campo inválido recuperar backup; integral JSON ilegível restaurar backup. 9 Duas abas A/B cronologia, conflito revisão, precedência lacuna bloqueante, comparar final.
+Cada um: objetivo/precondições/ambiente/estado/dados/sequência/esperado/verificação/aprova/reprova/evidência/recuperação/classificação planejado salvo lacunas indicadas.
+NC-01/02/03 abertas até auditoria independente.
