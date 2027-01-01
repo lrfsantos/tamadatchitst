@@ -24,7 +24,7 @@ Estes pontos são requisitos aprovados e este plano os trata como dados, sem rei
 2. **Oito setores em matriz 4×2, cada um 28×44**: superior (y0–43) Arquivo x0–27, Tapeçarias x28–55, Espelhos x56–83, Cristais x84–111; inferior (y44–87) Relíquias x0–27, Quatro Símbolos x28–55, Pátio x56–83, Guardiões x84–111.
 3. **Entrada em (70,86)**, no Pátio; retorno ao 1º andar pelo mesmo portal.
 4. **Saída em (42,45)**, na Galeria dos Quatro Símbolos, bloqueada até os quatro símbolos estarem ativos **e persistidos**.
-5. **Portas de 3 tiles** nas fronteiras: verticais entre setores em x=27–28, 55–56, 83–84 com y=21–23 (fileira superior) e y=65–67 (inferior); horizontais em y=43–44 com x=13–15, 41–43, 69–71, 97–99. Paredes de fronteira contínuas exceto nessas portas. Percurso circular, nenhum setor isolado (anel de 8 setores + 4 atalhos verticais).
+5. **Portas de 3 tiles** nas fronteiras: verticais entre setores em x=27–28, 55–56, 83–84 com y=21–23 (fileira superior) e y=65–67 (inferior); horizontais em y=43–44 com x=13–15, 41–43, 69–71, 97–99. Paredes de fronteira contínuas exceto nessas portas. Percurso circular, nenhum setor isolado (anel de 8 setores + 2 atalhos verticais internos).
 6. **Zonas protegidas** (sem encontro): Espelhos, Pátio, Quatro Símbolos e passagens.
 7. **Quatro circuitos independentes, qualquer ordem** (decisão A), espelhos só `/` e `\`, toque alterna, estado persistente individual por circuito, contador derivado dos flags. Coordenadas/orientações/trajetos exatos em §5.4 (Etapa 4) — copiados da especificação, sem alteração.
 8. **Draughen permanece chefe final do 3º andar** (Santuário Real). Nada neste plano altera o chefe, suas recompensas (260 XP/210 ouro na 1ª vitória, 78/63 nas repetições, pedra 10% pós-Rage) ou o salão do trono.
@@ -36,6 +36,20 @@ Estes pontos são requisitos aprovados e este plano os trata como dados, sem rei
 14. Tile lógico de arte **128 px**, âncora **centro-inferior**, extensão visual acima da base **sem colisão**, paleta Selos sem ouro dominante, profundidade por Y com **objeto antes do personagem no empate**, minimapa com zoom regional em retrato sem esconder o jogo, teste em Motorola real como aceitação.
 
 ---
+
+
+| ID | Origem | Destino | Orientação | Coordenadas | Células abertas | Adjacentes fechadas | Classe |
+|---|---|---|---|---|---|---|---|
+|V1|Arquivo Real|Galeria das Tapeçarias|vertical|x=27–28,y=21–23|27,21-28,23|y20,y24|ciclo externo|
+|V2|Galeria das Tapeçarias|Salão dos Espelhos|vertical|x=55–56,y=21–23|55,21-56,23|y20,y24|atalho interno|
+|V3|Salão dos Espelhos|Salão dos Cristais|vertical|x=83–84,y=21–23|83,21-84,23|y20,y24|ciclo externo|
+|V4|Câmara das Relíquias|Galeria dos Quatro Símbolos|vertical|x=27–28,y=65–67|27,65-28,67|y64,y68|ciclo externo|
+|V5|Galeria dos Quatro Símbolos|Pátio dos Selos|vertical|x=55–56,y=65–67|55,65-56,67|y64,y68|atalho interno|
+|V6|Pátio dos Selos|Ala dos Guardiões|vertical|x=83–84,y=65–67|83,65-84,67|y64,y68|ciclo externo|
+|H1|Arquivo Real|Câmara das Relíquias|horizontal|y=43–44,x=13–15|13,43-15,44|x12,x16|ciclo externo|
+|H2|Galeria das Tapeçarias|Galeria dos Quatro Símbolos|horizontal|y=43–44,x=41–43|41,43-43,44|x40,x44|ciclo externo|
+|H3|Salão dos Espelhos|Pátio dos Selos|horizontal|y=43–44,x=69–71|69,43-71,44|x68,x72|ciclo externo|
+|H4|Salão dos Cristais|Ala dos Guardiões|horizontal|y=43–44,x=97–99|97,43-99,44|x96,x100|ciclo externo|
 
 ## 1. Diagnóstico técnico do código existente
 
@@ -292,7 +306,7 @@ Convenções de todas as etapas: código novo em módulo puro quando possível; 
 2. `generateSelosFloor()` monta o grid: perímetro parede; fronteiras parede dupla exceto portas (§3.1); interior chão; aplica paredes internas e objetos de `js/selos-layout.js` (na primeira entrega, layout interno vazio ou só obstáculos dos circuitos — conteúdo completo depende de D1); `start={x:70,y:86}`, `exit={x:42,y:45}`; `rooms`/`corridors`/`regions` **vazios** no andar novo (setor é função; nada de `cells` duplicando o mapa — I2/I9); `structures` a partir dos objetos com base sólida; `chests` a partir do layout (ids estáveis `selos-bau-N`).
 3. Representações: parede/piso = grid 1/0; porta = chão de fronteira (sem entidade; marco visual é Etapa 3); objeto sólido = structure com `collision` na base; objeto decorativo de chão = `objects` sem colisão; espelho/fonte/receptor entram como structures na Etapa 4 (coordenadas já reservadas e validadas aqui como tiles livres e sólidos futuros).
 4. Regras de colisão: as existentes (`isWalkable`), sem alteração. Limites: fora de 0≤x<112, 0≤y<88 nunca caminhável. Diagonal continua sem cortar canto (`resolveDiagonalStep` usa `isWalkable`).
-5. Conexões: grafo de setores derivado das portas (anel + 4 atalhos verticais); validador confere que cada porta liga os dois setores vizinhos e que não há outra abertura de fronteira.
+5. Conexões: grafo de setores derivado das portas (anel + 2 atalhos verticais internos); validador confere que cada porta liga os dois setores vizinhos e que não há outra abertura de fronteira.
 6. **Validação automatizada da planta** (`tests/selos-planta.mjs`), antes de qualquer integração no jogo:
    - dimensões, índice `y*112+x` sem colisão, perímetro fechado;
    - exatamente as portas aprovadas abertas, todo o resto da fronteira parede;
@@ -395,6 +409,19 @@ Trajetos da solução: 1) (10,10)→E→(18,10)→S→(18,18). 2) (10,60)→E→
 **Aceitação:** `tests/selos-persistencia.mjs` (migração ida/volta, idempotência, corrupção parcial e total, falha de gravação injetada, duas abas alternando o mesmo espelho, save antigo fixture, tamanho do save com descoberta cheia registrado).
 
 ---
+
+
+| Campo | Formato persistido | Origem no jogo | Quando atualizar | Como restaurar | Validação |
+|---|---|---|---|---|---|
+|layoutId/versão|campo a implementar|constante do layout|criação do save|antes de regenerar|versão conhecida|
+|hash regeneração|campo a implementar|grid regenerado|criação/migração|comparar após regenerar|hash idêntico|
+|posição/orientação jogador|campo a implementar|estado do jogador|cada passo transacionado|após reconstruir layout|dentro do mapa, tile livre|
+|bitset descoberta|9856 bits=1232 bytes pré-codificação|campo a implementar|cada descoberta|aplicar sobre layout|tamanho exato|
+|orientação espelhos|4 circuitos, campo a implementar|interação espelho|cada toque|após reconstruir|/ ou \|
+|4 símbolos|flags individuais, campo a implementar|receptor ativado|ativação persistida|antes de liberar saída|booleanos|
+|baús abertos|IDs estáveis|campo a implementar|claim do baú|marcar abertos|IDs existentes|
+|contador encontros|inteiro|campo a implementar|cada passo elegível/encontro|restaurar contador|>=0|
+Meta 2–3 KB não comprovada: medir saves representativos completos.
 
 ## 6. Mapeamento dos assets (Etapa 3)
 
@@ -548,8 +575,8 @@ Cada teste especifica pré-condição, procedimento, resultado esperado e compro
 | # | Teste | Pré-condição | Procedimento | Resultado esperado | Comprovação |
 |---|---|---|---|---|---|
 | T-01 | Mapa 112×88 e limites | Planta gerada (Etapa 1) | Conferir W/H, índice `y*112+x` único, perímetro, `isWalkable` fora dos limites | 9.856 células; perímetro parede; fora do mapa nunca caminhável | `tests/selos-planta.mjs` |
-| T-02 | Oito setores conectados | Planta gerada | BFS da entrada (70,86); grafo de setores pelas portas | 8/8 setores alcançáveis; anel + 4 atalhos; nenhum isolado | `tests/selos-planta.mjs` |
-| T-03 | Portas exatas | Planta gerada | Listar aberturas de fronteira e comparar com as aprovadas | Só as 12 aberturas aprovadas (6 verticais ×2 colunas, 4 horizontais ×2 linhas, 3 tiles cada); resto parede | `tests/selos-planta.mjs` |
+| T-02 | Oito setores conectados | Planta gerada | BFS da entrada (70,86); grafo de setores pelas portas | 8/8 setores alcançáveis; anel + 2 atalhos verticais internos (10 portas); nenhum isolado | `tests/selos-planta.mjs` |
+| T-03 | Portas exatas | Planta gerada | Listar aberturas de fronteira e comparar com as aprovadas | Só as 10 aberturas aprovadas (6 verticais ×2 colunas, 4 horizontais ×2 linhas, 3 tiles cada); resto parede | `tests/selos-planta.mjs` |
 | T-04 | Colisões | Planta + objetos colocados | Tentar pisar parede, fronteira fora de porta, base sólida, espelho/fonte/receptor; diagonal em canto | Bloqueado sem gravar; diagonal não corta canto; deslize pelo eixo livre | `tests/selos-planta.mjs`, `tests/joystick.mjs` |
 | T-05 | Entrada e retorno | Expedição nova, flag ligada (Etapa 5) | Descer 1º→2º, voltar pelo portal (70,86) com confirmação; recusar confirmação | Chega em (70,86) desarmado; retorno coloca sobre o exit do 1º; "Não" não move nem grava | harness integração + Motorola |
 | T-06 | Saída bloqueada (0–3 símbolos) | N<4 símbolos ativos | Tentar sair por (42,45) com N=0,1,2,3 | Feedback N/4; sem transição; save sem troca de andar; sem sorteio de encontro | `tests/selos-circuitos.mjs` (T07 da spec) |
@@ -669,3 +696,14 @@ composição, portas laterais e arcos 2 em vão 3 após prancha de validação.
 Testes adicionais: dez portas/coordenadas, grafo 8/10, hash regeneração, restauração
 de cada estado, backup validado, falha de escrita, versão desconhecida, v2 sem
 deformação, composição portas laterais/arcos em prancha.
+
+
+## Testes adicionais D.3 (T-01 a T-35 preservados)
+T-36 dez portas/coordenadas; T-37 conectividade 8 setores sem aberturas extras;
+T-38 regeneração hash idêntico; T-39 restauração estados dinâmicos; T-40 backup
+leitura posterior; T-41 falha gravação; T-42 conflito duas abas; T-43 versão
+desconhecida; T-44 normalização v2 sem deformação/corte; T-45 validação visual
+portas laterais/arcos (prancha pendente = pendência visual registrada).
+Assets: 87 arquivos físicos, 84 lógicos 2º andar (81+3 v2), 3 dourados 3º andar.
+Canal luminoso A-03/A-04/A-16/A-17/A-18 ≠ canal água D-01..D-07. Minimapa e
+indicador de espelho desenhados em código. Identidade por composição/nome.
