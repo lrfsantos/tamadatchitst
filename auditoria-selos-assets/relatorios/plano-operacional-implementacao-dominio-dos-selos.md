@@ -818,8 +818,8 @@ Só o que **não** foi aprovado. Nenhum item abaixo bloqueia aprovar este plano;
 | D11 | Reset manual dos espelhos (existia em proposta antiga, sumiu da especificação aprovada) | Etapa 4 (opcional) | Não implementar; alternar de volta já desfaz |
 | D12 | Quando ligar `SELOS_FLOOR2_ENABLED` (fim da Etapa 5 ou 6) e em qual branch cada etapa trabalha | Etapas 5/6 | Ligar só com progressão+encontros prontos, commit separado |
 | D13 | Identificação planta | A id estável versão1 estrutural sem seed/hash vantagens simples determinístico risco migração; B hash canônico vantagem integridade risco serialização; C seed PRNG vantagem geração risco compatibilidade | Recomenda A por planta fixa menor complexidade. O proprietário aprova D13-A? |
-| D14 | Concorrência abas precedência | A revisão otimista atômica vantagem sem perda risco rejeição; B last-write simples risco sobrescrita; C bloqueio segunda aba vantagem exclusão risco UX | Recomenda A. O proprietário aprova D14-A? |
-| D15 | Failpoints injeção falha | A adaptador vantagem isolado reproduzível risco desenvolver; B monkey-patch rápido risco frágil; C edição bytes simples não prova falha escrita | Recomenda A. O proprietário aprova D15-A? |
+| D14 | Concorrência abas precedência | A revisão otimista atômica vantagem sem perda risco rejeição; B last-write simples risco sobrescrita; C bloqueio segunda aba vantagem exclusão risco UX | Consequência sem decisão T-42 bloqueado. Recomenda A. O proprietário aprova D14-A? |
+| D15 | Failpoints injeção falha | A adaptador vantagem isolado reproduzível risco desenvolver; B monkey-patch rápido risco frágil; C edição bytes simples não prova falha escrita | Consequência sem decisão T-40 bloqueado. Recomenda A. O proprietário aprova D15-A? |
 ---
 ## 10. Ordem recomendada de execução
 1. Etapa 1 — Estrutura do mapa.
