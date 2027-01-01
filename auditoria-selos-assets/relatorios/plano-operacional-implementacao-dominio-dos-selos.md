@@ -26,8 +26,7 @@ Estes pontos são requisitos aprovados e este plano os trata como dados, sem rei
 4. **Saída em (42,45)**, na Galeria dos Quatro Símbolos, bloqueada até os quatro símbolos estarem ativos **e persistidos**.
 5. **Portas de 3 tiles** nas fronteiras: verticais entre setores em x=27–28, 55–56, 83–84 com y=21–23 (fileira superior) e y=65–67 (inferior); horizontais em y=43–44 com x=13–15, 41–43, 69–71, 97–99. Paredes de fronteira contínuas exceto nessas portas. Percurso circular, nenhum setor isolado (anel de 8 setores + 2 atalhos verticais internos).
 6. **Zonas protegidas** (sem encontro): Espelhos, Pátio, Quatro Símbolos e passagens.
-7. **Quatro circuitos independentes, qualquer ordem** (decisão A), espelhos só `/` e `\`, toque alterna, estado persistente individual por circuito, contador derivado dos flags. Coordenadas/orientações/trajetos exatos em §5.4 (Etapa 3 — Integração artística
-Etapa 4) — copiados da especificação, sem alteração.
+7. **Quatro circuitos independentes, qualquer ordem** (decisão A), espelhos só `/` e `\`, toque alterna, estado persistente individual por circuito, contador derivado dos flags. Coordenadas, orientações e trajetos exatos em §5.4 (Etapa 4), copiados da especificação aprovada.
 8. **Draughen permanece chefe final do 3º andar** (Santuário Real). Nada neste plano altera o chefe, suas recompensas (260 XP/210 ouro na 1ª vitória, 78/63 nas repetições, pedra 10% pós-Rage) ou o salão do trono.
 9. **Arquitetura híbrida**: mapa lógico integral em memória, renderização limitada à câmera 9×7, descoberta persistida por **bitset** (1.232 bytes).
 10. **Encontros por distância**: 0,4% por passo elegível depois de 60 passos mínimos; reinicia após encontro; zona protegida não conta nem sorteia; parado/transição/teleporte não contam; sorteio único por passo dentro da transação.
@@ -624,15 +623,11 @@ Cada teste especifica pré-condição, procedimento, resultado esperado e compro
 | T-37 | Conectividade dos 8 setores | Planta gerada | Grafo de setores + BFS da entrada (70,86) + casos negativos | 8/8 setores alcançáveis, 10 arestas, saída (42,45) alcançável como tile e liberada só com 4 circuitos persistidos | Detalhamento §7.1 T-37; `tests/selos-planta.mjs` (a criar) |
 | T-38 | Regeneração determinística da planta | **Bloqueado**: seed/hash sem padrão comprovado (P-PERS-03) | Após decisão do proprietário, gerar duas vezes e comparar | Plantas idênticas 112×88 pelo método aprovado | Detalhamento §7.1 T-38 — não executável antes da decisão |
 | T-39 | Quatro circuitos: ativação e persistência individual | Circuitos no estado inicial (§5.4) | Resolver os 4 em ordem diferente da numeração, recarregando após cada um | Cada flag `false`→`true` só do próprio circuito, persistido, em qualquer ordem | Detalhamento §7.1 T-39; `tests/selos-circuitos.mjs` (a criar) |
-| T-40
- | Migração de save antigo e falha de gravação | Fixture de save anterior à flag | Migrar com backup+readback; depois falhar a gravação | Expedição antiga preservada; falha sem perda nem duplicação | Detalhamento §7.1 T-40; `tests/selos-persistencia.mjs` (a criar/planejado) |
-| T-41
- | Corrupção parcial e total | Save válido do andar novo + backup | Corromper um campo por vez e depois o JSON inteiro | Parcial não zera o resto; total aborta sem apagar; backup mantido | Detalhamento §7.1 T-41; `tests/selos-persistencia.mjs` (a criar/planejado) |
-| T-42
- | Duas abas concorrentes | Duas instâncias sobre o mesmo save | Cronologia intercalada A/B sobre o mesmo espelho e a saída | Sem sobrescrita silenciosa nem duplicação; precedência de intenções pendente de aprovação | Detalhamento §7.1 T-42; harness modelo `integration-tabs.mjs` |
+| T-40 | Falhas T-40A/B/C | Fixtures e failpoint harness | Falhar backup write, readback/validação e gravação nova separadamente | Abortos atômicos; original/backup preservados | §7.1 T-40A/B/C; roteiro 6 |
+| T-41 | Recuperação em cinco cenários | Fixtures principal/backup válidos, inválidos e ausentes | Executar cinco combinações | Só fonte validada restaura; ambos inválidos abortam | §7.1 T-41; roteiro 7 |
+| T-42 | Concorrência otimista | Duas instâncias e revision monotônica | Intercalar leituras/escritas; rejeitar intenção obsoleta | Sem stale write, perda ou duplicação | §7.1 T-42; roteiro 8 |
 | T-43 | Compatibilidade e versão desconhecida | Save válido + cópia com versão artificial 999 | Tentar restaurar a cópia 999 e o save válido | Recusa segura da 999 com original intacto; válido abre e joga | Detalhamento §7.1 T-43; `tests/selos-persistencia.mjs` (a criar/planejado) |
-| T-44
- | Normalização dos assets v2 (b-13, c-17, c-18) | Arquivos v2 medidos (§1.7, §6.3) | Aplicar destino/escala/padding calculados e medir o resultado | Proporção preservada, sem corte nem deformação, âncora centro-inferior | Detalhamento §7.1 T-44; `tests/selos-assets.mjs` (a criar) |
+| T-44 | Normalização assets v2 | b-13-v2, c-17-v2, c-18-v2 | Contain proporcional; medir canvas, bbox e âncora | 1664×256 e 384×128; sem corte/deformação; prancha separada | §7.1 T-44 |
 | T-45 | Portas laterais e arcos | Prancha visual aprovada no commit `93cd6c208255b83b487239f7f9dfd8b8b51fdbc0` | Comparar composições (pilastras/frisos/arco em vão de 3 tiles) em proporção, alinhamento, encaixe e continuidade | **Aprovação só visual**; dimensões, colisões e integração pendentes de verificações técnicas próprias | Prancha aprovada; registro ao fim deste documento |
 
 Critério geral de aceitação do andar (fim da Etapa 7): matriz T-01 a T-45: todos obrigatórios aprovados; reprovado/não executado/bloqueado impedem concluir; T-45: pendência visual RESOLVIDA/aprovada 93cd6c2; dimensões, colisões e integração NÃO APROVADAS; dependem de verificações técnicas específicas, evidências reproduzíveis e auditoria independente; suíte existente verde, roteiro no Motorola aprovado pelo proprietário, e auditoria independente de cada etapa antes da seguinte. Publicação/promoção continuam fora deste plano e dependem de palavra expressa separada.
@@ -1001,17 +996,18 @@ Só o que **não** foi aprovado. Nenhum item abaixo bloqueia aprovar este plano;
 
 ## 10. Ordem recomendada de execução
 
-1. **Aprovação deste plano** pelo proprietário (e auditoria da auditora sobre §3.1 fronteiras, §3.4 deltas e §6.4 lacunas).
-2. **Etapa 1** — planta lógica + validador (flag desligada). Relatório + planta ASCII para auditoria.
-3. **Etapa 2** — render/bitset/minimapa regional + medição + roteiro curto no Motorola.
-5. **Etapa 4** — circuitos T01–T09 verdes.
-6. **Etapa 5** — progressão/saída; decisão D12 sobre ligar a flag.
-7. **Etapa 6** — encontros por distância (guardiões menores só com D2).
-8. **Etapa 7** — persistência/migração/duas abas; matriz §7 completa; roteiro final no Motorola.
-9. Só depois, com palavra expressa separada: merge/publicação no teste e qualquer promoção. O repositório principal não é tocado por este plano.
+1. Aprovação do plano e auditoria independente de §3.1, §3.4 e §6.4. Aprovar documento não inicia implementação.
+2. **Etapa 1 — Estrutura lógica:** planta, setores, portas, entrada/saída, BFS e T-36/T-37; fechar D13.
+3. **Etapa 2 — Renderização/exploração:** câmera, culling, bitset, minimapa regional, desempenho e Motorola.
+4. **Etapa 3 — Integração artística:** manifesto, normalização dos três v2, pacotes lazy, layout por setor e pranchas; T-44 dimensional e visual.
+5. **Etapa 4 — Circuitos:** fontes, espelhos, receptores, feixes, idempotência e persistência; T-39/T-01–T-09.
+6. **Etapa 5 — Progressão:** contador derivado, saída bloqueada 0–3, liberada 4/4, confirmação e retorno.
+7. **Etapa 6 — Encontros:** regra 0,4% após 60 passos, zonas protegidas e pool atual.
+8. **Etapa 7 — Persistência:** deltas, backup, migração, corrupção, concorrência e compatibilidade; T-40A/B/C, T-41, T-42, T-43 e roteiros 1–9. D14/D15 dependem de aprovação.
+9. Auditoria independente após cada etapa; bloqueado/não executado nunca é aprovado.
+10. Merge/publicação só com autorização expressa separada. Principal não autorizado.
 
-**Aguardar aprovação expressa do proprietário antes de iniciar a Etapa 1.**
-
+**Estado atual:** documentação; Etapa 1 não iniciada; flag desligada. T-45 aprovado somente visualmente; dimensões, colisões e integração pendentes. Aguardar autorização expressa para Etapa 1.
 
 ## Fase D.1 — correções aplicadas sobre o documento integral restaurado de bc90d31
 
