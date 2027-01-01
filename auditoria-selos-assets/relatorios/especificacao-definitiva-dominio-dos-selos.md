@@ -43,3 +43,20 @@ multi-aba, regressao Templo.
 Pendente: escolha circuitos A/B e coordenadas, guardioes menores, lacunas arte.
 Implementacao futura em etapas pequenas auditaveis apos autorizacao expressa.
 Nenhum codigo/mapa/asset/save alterado nesta fase.
+
+## Fase C.1 - Quatro circuitos independentes (nomes provisorios)
+Regras comuns / e \; toque alterna; qualquer ordem; persistencia individual;
+contador derivado; saida (42,45) so com 4 ativos persistidos.
+1. Simbolo do Arquivo (introdutorio, Arquivo Real): fonte (10,10) E, espelho
+(18,10) \ -> S, receptor (18,18). 1 reflexao.
+2. Simbolo da Reliquia (desvios, Camara Reliquias): fonte (10,60) E,
+(18,60) \ S, (18,70) \ E, receptor (26,70). 2 reflexoes.
+3. Simbolo do Guardiao (obstaculos, Ala Guardioes): fonte (95,60) W,
+(90,60) / S, (90,70) \ E, (98,70) \ S, receptor (98,78). 3 reflexoes.
+4. Simbolo do Vigia (complexo, Salao Espelhos): fonte (60,10) E,
+(66,10) \ S, (66,20) \ E, (76,20) \ S, (76,30) / W, receptor (66,30). 4 reflexoes.
+Todas validadas por simulacao independente. Orientacoes iniciais = opostas da
+solucao em pelo menos 1 espelho por circuito. Falha: feixe em parede, sem punicao.
+Feedback: linha azul, receptor acende, som, simbolo persiste na transacao.
+Assets: espelhos/cristais/discos E existentes; lacuna nenhuma funcional.
+Testes: solucao, parede, direcao errada, reload, ordens, 3+1, duplicacao, falha gravacao.
