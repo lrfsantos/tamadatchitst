@@ -1,0 +1,590 @@
+[
+ {
+  "file": "A-piso-parede/a-01.png",
+  "orig": "124x131",
+  "final": "128x256",
+  "content": "128x135",
+  "scale": 1.032
+ },
+ {
+  "file": "A-piso-parede/a-02.png",
+  "orig": "124x131",
+  "final": "128x256",
+  "content": "128x135",
+  "scale": 1.032
+ },
+ {
+  "file": "A-piso-parede/a-03.png",
+  "orig": "124x131",
+  "final": "128x256",
+  "content": "128x135",
+  "scale": 1.032
+ },
+ {
+  "file": "A-piso-parede/a-04.png",
+  "orig": "125x131",
+  "final": "128x256",
+  "content": "128x134",
+  "scale": 1.024
+ },
+ {
+  "file": "A-piso-parede/a-05.png",
+  "orig": "123x288",
+  "final": "128x384",
+  "content": "128x300",
+  "scale": 1.041
+ },
+ {
+  "file": "A-piso-parede/a-06.png",
+  "orig": "124x288",
+  "final": "128x384",
+  "content": "128x297",
+  "scale": 1.032
+ },
+ {
+  "file": "A-piso-parede/a-07.png",
+  "orig": "123x288",
+  "final": "128x384",
+  "content": "128x300",
+  "scale": 1.041
+ },
+ {
+  "file": "A-piso-parede/a-08.png",
+  "orig": "124x288",
+  "final": "128x384",
+  "content": "128x297",
+  "scale": 1.032
+ },
+ {
+  "file": "A-piso-parede/a-09.png",
+  "orig": "123x287",
+  "final": "128x384",
+  "content": "128x299",
+  "scale": 1.041
+ },
+ {
+  "file": "A-piso-parede/a-10.png",
+  "orig": "121x285",
+  "final": "128x384",
+  "content": "128x301",
+  "scale": 1.058
+ },
+ {
+  "file": "A-piso-parede/a-11.png",
+  "orig": "30x288",
+  "final": "128x256",
+  "content": "27x256",
+  "scale": 0.889
+ },
+ {
+  "file": "A-piso-parede/a-12.png",
+  "orig": "61x288",
+  "final": "128x256",
+  "content": "54x256",
+  "scale": 0.889
+ },
+ {
+  "file": "A-piso-parede/a-13.png",
+  "orig": "124x69",
+  "final": "128x128",
+  "content": "128x71",
+  "scale": 1.032
+ },
+ {
+  "file": "A-piso-parede/a-14.png",
+  "orig": "123x35",
+  "final": "128x128",
+  "content": "128x36",
+  "scale": 1.041
+ },
+ {
+  "file": "A-piso-parede/a-15.png",
+  "orig": "125x131",
+  "final": "128x256",
+  "content": "128x134",
+  "scale": 1.024
+ },
+ {
+  "file": "A-piso-parede/a-16.png",
+  "orig": "124x131",
+  "final": "128x256",
+  "content": "128x135",
+  "scale": 1.032
+ },
+ {
+  "file": "A-piso-parede/a-17.png",
+  "orig": "124x131",
+  "final": "128x256",
+  "content": "128x135",
+  "scale": 1.032
+ },
+ {
+  "file": "A-piso-parede/a-18.png",
+  "orig": "124x131",
+  "final": "128x256",
+  "content": "128x135",
+  "scale": 1.032
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-01.png",
+  "orig": "195x195",
+  "final": "256x256",
+  "content": "256x256",
+  "scale": 1.313
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-02.png",
+  "orig": "152x167",
+  "final": "256x256",
+  "content": "233x256",
+  "scale": 1.533
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-03.png",
+  "orig": "126x186",
+  "final": "256x256",
+  "content": "173x256",
+  "scale": 1.376
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-04.png",
+  "orig": "129x163",
+  "final": "256x256",
+  "content": "203x256",
+  "scale": 1.571
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-05.png",
+  "orig": "110x154",
+  "final": "256x256",
+  "content": "183x256",
+  "scale": 1.662
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-06.png",
+  "orig": "123x155",
+  "final": "256x256",
+  "content": "203x256",
+  "scale": 1.652
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-07.png",
+  "orig": "111x130",
+  "final": "256x256",
+  "content": "219x256",
+  "scale": 1.969
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-08.png",
+  "orig": "207x213",
+  "final": "256x256",
+  "content": "249x256",
+  "scale": 1.202
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-09.png",
+  "orig": "226x193",
+  "final": "384x256",
+  "content": "300x256",
+  "scale": 1.326
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-10.png",
+  "orig": "117x192",
+  "final": "256x256",
+  "content": "156x256",
+  "scale": 1.333
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-11.png",
+  "orig": "191x166",
+  "final": "384x256",
+  "content": "295x256",
+  "scale": 1.542
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-12.png",
+  "orig": "103x166",
+  "final": "256x256",
+  "content": "159x256",
+  "scale": 1.542
+ },
+ {
+  "file": "B-arcos-portas-escadas/b-13.png",
+  "orig": "181x29",
+  "final": "1664x256",
+  "content": "1598x256",
+  "scale": 8.828
+ },
+ {
+  "file": "C-colunas-estatuas/c-01.png",
+  "orig": "85x202",
+  "final": "128x256",
+  "content": "108x256",
+  "scale": 1.267
+ },
+ {
+  "file": "C-colunas-estatuas/c-02.png",
+  "orig": "87x202",
+  "final": "128x256",
+  "content": "110x256",
+  "scale": 1.267
+ },
+ {
+  "file": "C-colunas-estatuas/c-03.png",
+  "orig": "82x160",
+  "final": "256x256",
+  "content": "131x256",
+  "scale": 1.6
+ },
+ {
+  "file": "C-colunas-estatuas/c-04.png",
+  "orig": "125x120",
+  "final": "256x128",
+  "content": "133x128",
+  "scale": 1.067
+ },
+ {
+  "file": "C-colunas-estatuas/c-05.png",
+  "orig": "89x125",
+  "final": "128x128",
+  "content": "91x128",
+  "scale": 1.024
+ },
+ {
+  "file": "C-colunas-estatuas/c-06.png",
+  "orig": "108x112",
+  "final": "128x128",
+  "content": "123x128",
+  "scale": 1.143
+ },
+ {
+  "file": "C-colunas-estatuas/c-07.png",
+  "orig": "131x97",
+  "final": "256x128",
+  "content": "173x128",
+  "scale": 1.32
+ },
+ {
+  "file": "C-colunas-estatuas/c-08.png",
+  "orig": "86x86",
+  "final": "128x128",
+  "content": "128x128",
+  "scale": 1.488
+ },
+ {
+  "file": "C-colunas-estatuas/c-09.png",
+  "orig": "95x225",
+  "final": "128x256",
+  "content": "108x256",
+  "scale": 1.138
+ },
+ {
+  "file": "C-colunas-estatuas/c-10.png",
+  "orig": "94x217",
+  "final": "128x256",
+  "content": "111x256",
+  "scale": 1.18
+ },
+ {
+  "file": "C-colunas-estatuas/c-11.png",
+  "orig": "133x218",
+  "final": "256x256",
+  "content": "156x256",
+  "scale": 1.174
+ },
+ {
+  "file": "C-colunas-estatuas/c-12.png",
+  "orig": "95x216",
+  "final": "128x256",
+  "content": "113x256",
+  "scale": 1.185
+ },
+ {
+  "file": "C-colunas-estatuas/c-13.png",
+  "orig": "115x189",
+  "final": "256x256",
+  "content": "156x256",
+  "scale": 1.354
+ },
+ {
+  "file": "C-colunas-estatuas/c-14.png",
+  "orig": "99x156",
+  "final": "256x256",
+  "content": "162x256",
+  "scale": 1.641
+ },
+ {
+  "file": "C-colunas-estatuas/c-15.png",
+  "orig": "100x116",
+  "final": "128x128",
+  "content": "110x128",
+  "scale": 1.103
+ },
+ {
+  "file": "C-colunas-estatuas/c-16.png",
+  "orig": "116x106",
+  "final": "256x128",
+  "content": "140x128",
+  "scale": 1.208
+ },
+ {
+  "file": "C-colunas-estatuas/c-17.png",
+  "orig": "89x39",
+  "final": "384x128",
+  "content": "292x128",
+  "scale": 3.282
+ },
+ {
+  "file": "C-colunas-estatuas/c-18.png",
+  "orig": "88x39",
+  "final": "384x128",
+  "content": "289x128",
+  "scale": 3.282
+ },
+ {
+  "file": "D-canais-agua/d-01.png",
+  "orig": "97x36",
+  "final": "384x128",
+  "content": "345x128",
+  "scale": 3.556
+ },
+ {
+  "file": "D-canais-agua/d-02.png",
+  "orig": "105x36",
+  "final": "384x128",
+  "content": "373x128",
+  "scale": 3.556
+ },
+ {
+  "file": "D-canais-agua/d-03.png",
+  "orig": "125x36",
+  "final": "512x128",
+  "content": "444x128",
+  "scale": 3.556
+ },
+ {
+  "file": "D-canais-agua/d-04.png",
+  "orig": "127x36",
+  "final": "512x128",
+  "content": "452x128",
+  "scale": 3.556
+ },
+ {
+  "file": "D-canais-agua/d-05.png",
+  "orig": "128x36",
+  "final": "512x128",
+  "content": "455x128",
+  "scale": 3.556
+ },
+ {
+  "file": "D-canais-agua/d-06.png",
+  "orig": "99x31",
+  "final": "512x128",
+  "content": "409x128",
+  "scale": 4.129
+ },
+ {
+  "file": "D-canais-agua/d-07.png",
+  "orig": "103x41",
+  "final": "384x128",
+  "content": "322x128",
+  "scale": 3.122
+ },
+ {
+  "file": "D-canais-agua/d-08.png",
+  "orig": "83x144",
+  "final": "128x128",
+  "content": "74x128",
+  "scale": 0.889
+ },
+ {
+  "file": "D-canais-agua/d-09.png",
+  "orig": "68x156",
+  "final": "128x128",
+  "content": "56x128",
+  "scale": 0.821
+ },
+ {
+  "file": "D-canais-agua/d-10.png",
+  "orig": "80x128",
+  "final": "128x128",
+  "content": "80x128",
+  "scale": 1.0
+ },
+ {
+  "file": "D-canais-agua/d-11.png",
+  "orig": "118x105",
+  "final": "256x128",
+  "content": "144x128",
+  "scale": 1.219
+ },
+ {
+  "file": "D-canais-agua/d-12.png",
+  "orig": "96x114",
+  "final": "128x128",
+  "content": "108x128",
+  "scale": 1.123
+ },
+ {
+  "file": "D-canais-agua/d-13.png",
+  "orig": "70x109",
+  "final": "128x128",
+  "content": "82x128",
+  "scale": 1.174
+ },
+ {
+  "file": "D-canais-agua/d-14.png",
+  "orig": "89x91",
+  "final": "128x128",
+  "content": "125x128",
+  "scale": 1.407
+ },
+ {
+  "file": "D-canais-agua/d-15.png",
+  "orig": "126x92",
+  "final": "256x128",
+  "content": "175x128",
+  "scale": 1.391
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-01.png",
+  "orig": "113x198",
+  "final": "256x256",
+  "content": "146x256",
+  "scale": 1.293
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-02.png",
+  "orig": "114x198",
+  "final": "256x256",
+  "content": "147x256",
+  "scale": 1.293
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-03.png",
+  "orig": "113x198",
+  "final": "256x256",
+  "content": "146x256",
+  "scale": 1.293
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-04.png",
+  "orig": "127x223",
+  "final": "256x256",
+  "content": "146x256",
+  "scale": 1.148
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-05.png",
+  "orig": "69x177",
+  "final": "128x256",
+  "content": "100x256",
+  "scale": 1.446
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-06.png",
+  "orig": "142x177",
+  "final": "256x256",
+  "content": "205x256",
+  "scale": 1.446
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-07.png",
+  "orig": "124x100",
+  "final": "256x128",
+  "content": "159x128",
+  "scale": 1.28
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-08.png",
+  "orig": "123x86",
+  "final": "256x128",
+  "content": "183x128",
+  "scale": 1.488
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-09.png",
+  "orig": "97x211",
+  "final": "128x256",
+  "content": "118x256",
+  "scale": 1.213
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-10.png",
+  "orig": "98x211",
+  "final": "128x256",
+  "content": "119x256",
+  "scale": 1.213
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-11.png",
+  "orig": "98x211",
+  "final": "128x256",
+  "content": "119x256",
+  "scale": 1.213
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-12.png",
+  "orig": "120x213",
+  "final": "256x256",
+  "content": "144x256",
+  "scale": 1.202
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-13.png",
+  "orig": "127x129",
+  "final": "128x128",
+  "content": "126x128",
+  "scale": 0.992
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-14.png",
+  "orig": "130x141",
+  "final": "256x256",
+  "content": "236x256",
+  "scale": 1.816
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-15.png",
+  "orig": "137x130",
+  "final": "256x128",
+  "content": "135x128",
+  "scale": 0.985
+ },
+ {
+  "file": "E-mecanismos-espelhos/e-16.png",
+  "orig": "73x151",
+  "final": "128x256",
+  "content": "124x256",
+  "scale": 1.695
+ },
+ {
+  "file": "E-discos-selo/e-01.png",
+  "orig": "521x521",
+  "final": "128x128",
+  "content": "128x128",
+  "scale": 0.246
+ },
+ {
+  "file": "E-discos-selo/e-02.png",
+  "orig": "522x521",
+  "final": "128x128",
+  "content": "128x128",
+  "scale": 0.246
+ },
+ {
+  "file": "E-discos-selo/e-03.png",
+  "orig": "241x520",
+  "final": "128x128",
+  "content": "59x128",
+  "scale": 0.246
+ },
+ {
+  "file": "E-discos-selo/e-04.png",
+  "orig": "241x520",
+  "final": "128x128",
+  "content": "59x128",
+  "scale": 0.246
+ }
+]
