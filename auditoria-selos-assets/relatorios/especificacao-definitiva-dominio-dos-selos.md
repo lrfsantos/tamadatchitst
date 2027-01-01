@@ -1,0 +1,45 @@
+# Especificacao definitiva - Dominio dos Selos (Fase C, documental)
+## Resumo/decisoes aprovadas
+2o andar Templo Esquecido, 112x88, 8 setores 28x44 matriz 4x2, restaurar 4
+simbolos libera Santuario Real; Draughen chefe 3o andar. Arquitetura hibrida,
+encontros por distancia, espelhos / e \ toque alterna.
+## Planta/coordenadas
+Superior y0-43: Arquivo x0-27, Tapeçarias 28-55, Espelhos 56-83, Cristais 84-111.
+Inferior y44-87: Reliquias 0-27, Quatro Simbolos 28-55, Patio 56-83, Guardioes 84-111.
+Entrada (70,86) Patio, retorno mesmo portal; saida (42,45) bloqueada ate 4 simbolos.
+Portas horizontais x27-28/55-56/83-84 y21-23 e y65-67; verticais y43-44
+x13-15/41-43/69-71/97-99. Percurso circular, sem setor isolado. Zonas protegidas:
+Espelhos, Patio, Quatro Simbolos, passagens.
+## Setores/exploracao retrato
+Cada setor identidade propria (arquivo, galerias, espelhos, cristais, reliquias,
+simbolos, patio central referencia, guardioes); corredores largos, marcos visuais,
+minimapa zoom regional retrato sem esconder jogo.
+## Puzzle 4 simbolos - PROPOSTA aguardando aprovacao
+Demonstracao validada 1 receptor nao define 4. Alternativas: (A) 4 circuitos
+independentes, 1 fonte+espelhos por simbolo em setores distintos; (B) circuito
+compartilhado sequencial. Recomendacao A por persistencia individual simples.
+Coordenadas finais dependem da escolha - nao inventar.
+## Encontros
+0,4%/passo elegivel apos 60 passos minimos; reinicia apos encontro; zona
+protegida nao conta/sorteia; parado nao sorteia; transicao/teleporte nao conta;
+sorteio unico por passo na transacao. Stats commit 99c68ab.
+## Arquitetura/desempenho
+Grid 9856 celulas, indice y*112+x, bitset 1232B, camera 9x7 culling, profundidade
+Y empate objeto antes personagem, assets preguicosos por area, teste Motorola real.
+## Persistencia/migracao
+Antigo chaves "x,y"; novo bitset base64; validar coordenadas, ignorar invalidas,
+backup antes, confirmar escrita antes descartar, idempotente, corrompido nao zera,
+simbolos/baus flags idempotentes, posicao por andar.
+## Assets
+84+3 v2 mapeados por setor/funcao; lacunas transicoes/cantos internos/curva-T
+canal/icones minimapa - avaliar montagem antes de pedir arte. Paleta Selos sem
+ouro dominante. Tile 128, ancora centro-inferior, extensao sem colisao.
+## Testes
+Matriz 20 itens: conexoes, isolamento, portas/colisao, entrada/retorno, bloqueio
+santuario, 4 simbolos, puzzle/reset, persistencia, duplicacao, encontros, zonas,
+migracao, corrupcao, minimapa retrato, descoberta, profundidade, Motorola,
+multi-aba, regressao Templo.
+## Riscos/pendencias/checklist
+Pendente: escolha circuitos A/B e coordenadas, guardioes menores, lacunas arte.
+Implementacao futura em etapas pequenas auditaveis apos autorizacao expressa.
+Nenhum codigo/mapa/asset/save alterado nesta fase.
