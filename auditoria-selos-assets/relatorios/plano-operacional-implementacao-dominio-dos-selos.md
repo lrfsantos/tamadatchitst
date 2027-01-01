@@ -413,11 +413,9 @@ Trajetos da solução: 1) (10,10)→E→(18,10)→S→(18,18). 2) (10,60)→E→
 
 Esta é a **única** tabela de persistência do andar neste plano. Ela cobre somente os campos dinâmicos definidos. Três itens **não** são campos definidos e ficam fora da tabela, como pendências bloqueantes explícitas, porque nenhum valor, formato ou algoritmo para eles foi aprovado:
 
-- **P-PERS-01 — Identificador de layout (`layoutId`):** valor e formato pendentes de aprovação do proprietário/auditoria. Bloqueia o fechamento das Etapas 1 e 7 e a execução de T-38
-/T-43
- na parte que compara identificador. Nenhum valor presumido neste documento vale como decisão; exemplos de forma em §3 são ilustração.
-- **P-PERS-02 — Versão de layout:** valor inicial, tipo e regra de incremento pendentes de aprovação. Bloqueia o fechamento da Etapa 7 e a parte de T-43 que distingue versão suportada de não suportada (o valor artificial 999 de T-43 não depende desta pendência: ele é, por construção, não suportado).
-- **P-PERS-03 — Hash da planta:** algoritmo, entrada canônica e valor esperado pendentes de aprovação (ver alternativas em T-38, §7.1). Bloqueia T-38. Enquanto pendente, nenhuma verificação deste plano exige hash; onde o texto antigo dizia "hash igual", vale comparação estrutural da planta regenerada.
+- **P-PERS-01 — Identificador de layout (layoutId):** recomendação D13-A: string descritiva estável (exemplo proposto templo-esquecido-selos-v1). Valor final aguarda aprovação do proprietário. Bloqueia congelamento das Etapas 1 e 7.
+- **P-PERS-02 — Versão de layout:** recomendação D13-A: inteiro positivo iniciando em 1; incrementar em mudança estrutural incompatível. Aguarda aprovação. Bloqueia fechamento da Etapa 7; versão artificial 999 segue caso negativo.
+- **P-PERS-03 — Hash/seed:** recomendação D13-A: não usar em planta fixa; comparar estruturalmente as 9.856 células. Hash/seed só se reconsidera se houver geração procedural. Aguarda aprovação do proprietário.
 
 | Campo | Tipo | Origem | Valor inicial | Evento de alteração | Regra de gravação | Restauração | Validação | Campo ausente | Valor inválido | Falha de gravação | Preservação |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -677,19 +675,15 @@ NC-01, NC-02 e NC-03 permanecem **abertas** até auditoria independente desta re
 - **Evidência:** saída do teste com grafo derivado, setores da BFS e resultado de cada caso negativo, no relatório da Etapa 1 (passos 1–6) e da Etapa 5 (passo 7).
 - **Recuperação:** casos negativos rodam sobre cópias em memória e são descartados; defeito na planta real corrige-se nas constantes de fronteira e repete-se T-36/T-37.
 
-#### T-38 — Regeneração determinística: BLOQUEADO por decisão do proprietário
+#### T-38 — Regeneração determinística da planta fixa (D13)
 
-- **Identificador/objetivo:** T-38; provar que regenerar a planta a partir dos mesmos parâmetros produz planta idêntica, para que o save guarde só o delta (§3.4).
-- **Pré-condições:** **não atendidas.** Não há, neste documento nem nos documentos-fonte citados, padrão comprovado de seed nem de algoritmo de hash para a planta. Inventar um dos dois aqui fecharia a lacuna com decisão do executor, o que está proibido. T-38 fica **bloqueado** até o proprietário/auditoria aprovar uma das alternativas abaixo (pendência P-PERS-03, §5.7.1).
-- **Arquivos/dados/estado inicial exatos:** planta 112×88 gerada pela Etapa 1; parâmetros já aprovados que a definem: setores 28×44, 10 portas de T-36, entrada (70,86), saída (42,45), coordenadas de circuito de §5.4. Seed: não consta. Hash: não consta.
-- **Preparação (alternativas justificadas para decisão, nenhuma escolhida):** A) **Sem seed e sem hash** — planta fixa definida por constantes versionadas; determinismo provado por comparação estrutural célula a célula de duas gerações e de geração contra fixture gravada. Vantagem: nenhum algoritmo novo; custo: fixture grande no repositório de teste e comparação mais verbosa. B) **Hash criptográfico (ex.: SHA-256) sobre serialização canônica definida** (ordem de células, codificação de parede/chão/objetos fixadas por escrito antes de implementar). Vantagem: um valor curto identifica a planta no save e no relatório; custo: exige aprovar serialização canônica e algoritmo, e qualquer mudança de layout muda o hash (comportamento desejado, mas precisa de regra de versão, P-PERS-02). C) **Checksum curto não criptográfico** sobre a mesma serialização canônica. Vantagem: barato de calcular; custo: colisão possível, inadequado como prova de identidade da planta — só serviria como detector rápido de corrupção.
-- **Operações numeradas (só após a decisão):** 1) registrar a alternativa aprovada e, se B/C, a serialização canônica e o algoritmo; 2) gerar a planta duas vezes em processos separados; 3) comparar pelo método aprovado (estrutural em A; hash em B/C) e também dimensões 112×88 e as 60 células de porta de T-36; 4) alterar uma célula numa cópia (ex.: (27,10) de parede para chão) e repetir a comparação; 5) restaurar um delta gravado sobre a planta regenerada e conferir posição/flags da tabela §5.7.1.
-- **Valores concretos:** 112×88 = 9.856 células; célula de mutação (27,10); demais valores dependem da alternativa aprovada e não são presumidos aqui.
-- **Resultado esperado por etapa:** passo 3: gerações idênticas pelo método aprovado; passo 4: comparação acusa diferença; passo 5: delta aplicado sem deslocamento.
-- **Verificações objetivas:** igualdade/diferença reportada pelo método aprovado, com o valor (fixture ou hash) impresso na evidência.
-- **Critério aprova/reprova:** enquanto a decisão não existir, o estado do teste é **bloqueado** (não aprovado, não reprovado) e impede concluir a Etapa 7; após a decisão, aprova somente com os passos 3–5 como esperado.
-- **Evidência:** registro da decisão do proprietário (alternativa e parâmetros) + saída do teste com os valores comparados.
-- **Recuperação:** divergência entre gerações corrige-se na geração (remover fonte de não determinismo), nunca ajustando o valor esperado para concordar com a saída.
+- **Objetivo:** provar que a planta fixa é reproduzida de forma idêntica e que uma divergência estrutural é detectada.
+- **Recomendação técnica D13-A, ainda pendente de aprovação:** não usar seed nem hash enquanto o layout for fixo. Usar layoutId descritivo estável e versão estrutural inteira; comparar as 9.856 células e os elementos estáticos célula a célula.
+- **Fixture:** duas instâncias limpas do gerador, mesmas constantes aprovadas, sem estado mutável compartilhado; planta 112×88, entrada (70,86), saída (42,45), portas T-36 e elementos fixos §5.4.
+- **Execução:** (1) gerar M1 e M2 em processos/instâncias independentes; (2) comparar W/H, cada célula, start/exit, portas, estruturas estáticas e ids estáveis; (3) exigir zero diferenças; (4) numa cópia de M2, mudar (27,10) de parede para chão e exigir exatamente essa divergência; (5) restaurar delta dinâmico de fixture sobre M2 e confirmar que a planta-base permanece idêntica.
+- **Resultado:** duas gerações iguais estruturalmente; mutação negativa detectada; restauração de delta não altera geometria.
+- **Bloqueio:** layoutId e versão final dependem de aprovação D13. Não inventar seed, hash ou algoritmo procedural.
+- **Evidência:** saída com dimensões, número de células comparadas, diferenças zero e caso negativo.
 
 #### T-39 — Quatro circuitos: ativação individual em qualquer ordem, com persistência
 
