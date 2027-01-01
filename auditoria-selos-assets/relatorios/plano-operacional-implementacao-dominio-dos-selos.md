@@ -1054,3 +1054,15 @@ Status T-45: Visual APROVADO 93cd6c208255b83b487239f7f9dfd8b8b51fdbc0; dimensõe
 
 Status NC-01/NC-02/NC-03: **abertas** até auditoria independente desta revisão (D.4.5 corrigida no corpo principal: §5.7.1, §7.1 e §7.2). Nenhuma aprovação é declarada aqui, e a Etapa 1 continua dependendo de aprovação expressa do proprietário.
 
+
+## D.4.5.1
+T38 D13 alternativas: id estável+versão int1+comparação estrutural, sem seed sem aleatório, hash opcional; vantagens/riscos; pergunta proprietário aprova?
+T40 D15 falhas backup gravação/leitura/novo formato separadas, fixture/operação/momento/estado/proteção/evidência; harness limitação se sem injeção.
+T41 corrupção campos/estrutural/backup íntegro/ambos inválidos/sem backup, manual vs automática, bloqueio decisão.
+T42 D14 cronologia A/B revisões, bloqueio+releitura vs otimista revisão rejeita obsoleta relê informa não reaplica; serializar não resolve semântico; pergunta.
+T43 999 negativo, fixtures antigos suportados, executáveis vs bloqueados D13.
+T44 medidas vs cálculos vs escala vs margens não verificadas vs pedestais vs colisão futura; T45 só visual.
+NC03 roteiros6=T40 três falhas,7=T41 corrupção total,8=T42 cronologia.
+D13/D14/D15 problema/alternativas/vantagens/riscos/recomendação/consequência/pergunta, nenhuma aprovada.
+Seção10 Etapa3 Integração artística entre 2 e4, sem autorizar executar.
+NC02 fechada, uma tabela §5.7.1.
