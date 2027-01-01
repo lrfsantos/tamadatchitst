@@ -621,9 +621,9 @@ Cada teste especifica pré-condição, procedimento, resultado esperado e compro
 | T-42 | Duas abas | passos abrir 2 instâncias mesmo save, alterações concorrentes, detectar conflito, adotar mais recente; esperado sem sobrescrita silenciosa/duplicação; critério estado final = mais recente; evidência registros; não executado |
 | T-43 | Versão desconhecida | dados save versão não suportada; passos tentar restaurar, conferir original preservado, sem migração destrutiva; esperado recusa segura; critério conteúdo intacto; evidência motivo; não executado |
 | T-44 | Normalização v2 | dados b-13/c-17/c-18 v2; passos medir dimensões/proporção/escala/âncora/padding, comparar origem/normalizado; esperado sem corte/deformação; critério medições+visual; evidência antes/depois; não executado |
-| T-45 | Portas laterais e arcos | visual APROVADA 93cd6c2, técnico pendente visual; composições a comparar pilastras/frisos/arco em vão 3 tiles; critérios proporção/alinhamento/encaixe/continuidade; sem resultado inventado; evidência prancha aprovada; bloqueado |
+| T-45 | Portas laterais e arcos | APROVAÇÃO PARCIAL: etapa visual APROVADA no commit 93cd6c2; verificações técnicas PENDENTES. T-45 ainda não integralmente aprovado.; composições a comparar pilastras/frisos/arco em vão 3 tiles; critérios proporção/alinhamento/encaixe/continuidade; sem resultado inventado; evidência prancha aprovada; bloqueado |
 
-Critério geral de aceitação do andar (fim da Etapa 7): matriz T-01 a T-45: todos obrigatórios aprovados; reprovado/não executado/bloqueado impedem concluir; T-45: pendência visual RESOLVIDA/aprovada 93cd6c2; dimensões/colisões/integração NÃO APROVADAS até prancha, suíte existente verde, roteiro no Motorola aprovado pelo proprietário, e auditoria independente de cada etapa antes da seguinte. Publicação/promoção continuam fora deste plano e dependem de palavra expressa separada.
+Critério geral de aceitação do andar (fim da Etapa 7): matriz T-01 a T-45: todos obrigatórios aprovados; reprovado/não executado/bloqueado impedem concluir; T-45: pendência visual RESOLVIDA/aprovada 93cd6c2; dimensões, colisões e integração NÃO APROVADAS; dependem de verificações técnicas específicas, evidências reproduzíveis e auditoria independente., suíte existente verde, roteiro no Motorola aprovado pelo proprietário, e auditoria independente de cada etapa antes da seguinte. Publicação/promoção continuam fora deste plano e dependem de palavra expressa separada.
 
 ---
 
@@ -753,3 +753,5 @@ Demonstra portas abertas/fechadas, arcos abertos/bloqueados, corredores,
 profundidade e encaixes; direção compatível com perspectiva/identidade Selos.
 Pendência visual resolvida. Não aprova integração/colisões/dimensões, não aprova
 T-01 a T-45, não autoriza Etapa 1/integrar/merge/publicar. NC-01/02/03 seguem próprias.
+
+Status T-45: Visual APROVADO 93cd6c208255b83b487239f7f9dfd8b8b51fdbc0; dimensões/colisões pendentes; integração não autorizada; T-45 integral NÃO; Etapa 7 NÃO autorizada.
