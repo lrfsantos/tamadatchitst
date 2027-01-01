@@ -26,7 +26,8 @@ Estes pontos são requisitos aprovados e este plano os trata como dados, sem rei
 4. **Saída em (42,45)**, na Galeria dos Quatro Símbolos, bloqueada até os quatro símbolos estarem ativos **e persistidos**.
 5. **Portas de 3 tiles** nas fronteiras: verticais entre setores em x=27–28, 55–56, 83–84 com y=21–23 (fileira superior) e y=65–67 (inferior); horizontais em y=43–44 com x=13–15, 41–43, 69–71, 97–99. Paredes de fronteira contínuas exceto nessas portas. Percurso circular, nenhum setor isolado (anel de 8 setores + 2 atalhos verticais internos).
 6. **Zonas protegidas** (sem encontro): Espelhos, Pátio, Quatro Símbolos e passagens.
-7. **Quatro circuitos independentes, qualquer ordem** (decisão A), espelhos só `/` e `\`, toque alterna, estado persistente individual por circuito, contador derivado dos flags. Coordenadas/orientações/trajetos exatos em §5.4 (Etapa 4) — copiados da especificação, sem alteração.
+7. **Quatro circuitos independentes, qualquer ordem** (decisão A), espelhos só `/` e `\`, toque alterna, estado persistente individual por circuito, contador derivado dos flags. Coordenadas/orientações/trajetos exatos em §5.4 (Etapa 3 — Integração artística
+Etapa 4) — copiados da especificação, sem alteração.
 8. **Draughen permanece chefe final do 3º andar** (Santuário Real). Nada neste plano altera o chefe, suas recompensas (260 XP/210 ouro na 1ª vitória, 78/63 nas repetições, pedra 10% pós-Rage) ou o salão do trono.
 9. **Arquitetura híbrida**: mapa lógico integral em memória, renderização limitada à câmera 9×7, descoberta persistida por **bitset** (1.232 bytes).
 10. **Encontros por distância**: 0,4% por passo elegível depois de 60 passos mínimos; reinicia após encontro; zona protegida não conta nem sorteia; parado/transição/teleporte não contam; sorteio único por passo dentro da transação.
@@ -413,7 +414,11 @@ Trajetos da solução: 1) (10,10)→E→(18,10)→S→(18,18). 2) (10,60)→E→
 
 Esta é a **única** tabela de persistência do andar neste plano. Ela cobre somente os campos dinâmicos definidos. Três itens **não** são campos definidos e ficam fora da tabela, como pendências bloqueantes explícitas, porque nenhum valor, formato ou algoritmo para eles foi aprovado:
 
-- **P-PERS-01 — Identificador de layout (`layoutId`):** valor e formato pendentes de aprovação do proprietário/auditoria. Bloqueia o fechamento das Etapas 1 e 7 e a execução de T-38/T-43 na parte que compara identificador. Nenhum valor presumido neste documento vale como decisão; exemplos de forma em §3 são ilustração.
+- **P-PERS-01 — Identificador de layout (`layoutId`):** valor e formato pendentes de aprovação do proprietário/auditoria. Bloqueia o fechamento das Etapas 1 e 7 e a execução de T-38
+D13 alternativas comparáveis: A id estável+versão int1+comparação estrutural sem seed/hash; B +hash opcional integridade; C seed+hash geração. Vantagens A simplicidade determinismo, riscos migração; B detecta alteração custo; C flexível complexidade. Recomendação A, hash opcional justificado. Pergunta proprietário: aprova A?
+/T-43
+999 negativo, fixtures antigos válidos versões suportadas preservação migração rejeição, executáveis vs bloqueados D13.
+ na parte que compara identificador. Nenhum valor presumido neste documento vale como decisão; exemplos de forma em §3 são ilustração.
 - **P-PERS-02 — Versão de layout:** valor inicial, tipo e regra de incremento pendentes de aprovação. Bloqueia o fechamento da Etapa 7 e a parte de T-43 que distingue versão suportada de não suportada (o valor artificial 999 de T-43 não depende desta pendência: ele é, por construção, não suportado).
 - **P-PERS-03 — Hash da planta:** algoritmo, entrada canônica e valor esperado pendentes de aprovação (ver alternativas em T-38, §7.1). Bloqueia T-38. Enquanto pendente, nenhuma verificação deste plano exige hash; onde o texto antigo dizia "hash igual", vale comparação estrutural da planta regenerada.
 
@@ -620,11 +625,19 @@ Cada teste especifica pré-condição, procedimento, resultado esperado e compro
 | T-37 | Conectividade dos 8 setores | Planta gerada | Grafo de setores + BFS da entrada (70,86) + casos negativos | 8/8 setores alcançáveis, 10 arestas, saída (42,45) alcançável como tile e liberada só com 4 circuitos persistidos | Detalhamento §7.1 T-37; `tests/selos-planta.mjs` (a criar) |
 | T-38 | Regeneração determinística da planta | **Bloqueado**: seed/hash sem padrão comprovado (P-PERS-03) | Após decisão do proprietário, gerar duas vezes e comparar | Plantas idênticas 112×88 pelo método aprovado | Detalhamento §7.1 T-38 — não executável antes da decisão |
 | T-39 | Quatro circuitos: ativação e persistência individual | Circuitos no estado inicial (§5.4) | Resolver os 4 em ordem diferente da numeração, recarregando após cada um | Cada flag `false`→`true` só do próprio circuito, persistido, em qualquer ordem | Detalhamento §7.1 T-39; `tests/selos-circuitos.mjs` (a criar) |
-| T-40 | Migração de save antigo e falha de gravação | Fixture de save anterior à flag | Migrar com backup+readback; depois falhar a gravação | Expedição antiga preservada; falha sem perda nem duplicação | Detalhamento §7.1 T-40; `tests/selos-persistencia.mjs` (a criar/planejado) |
-| T-41 | Corrupção parcial e total | Save válido do andar novo + backup | Corromper um campo por vez e depois o JSON inteiro | Parcial não zera o resto; total aborta sem apagar; backup mantido | Detalhamento §7.1 T-41; `tests/selos-persistencia.mjs` (a criar/planejado) |
-| T-42 | Duas abas concorrentes | Duas instâncias sobre o mesmo save | Cronologia intercalada A/B sobre o mesmo espelho e a saída | Sem sobrescrita silenciosa nem duplicação; precedência de intenções pendente de aprovação | Detalhamento §7.1 T-42; harness modelo `integration-tabs.mjs` |
+| T-40
+D15 A falha gravação backup B leitura/validação C novo formato; cada fixture save válido, operação interceptada escrita/leitura, momento antes/depois, proteção preservar original, evidência readback, aprova sem perda reprova perda. Harness sem injeção comprovada = limitação, trabalho mínimo mock storage. Recomendação injeção controlada, pergunta aprova?
+ | Migração de save antigo e falha de gravação | Fixture de save anterior à flag | Migrar com backup+readback; depois falhar a gravação | Expedição antiga preservada; falha sem perda nem duplicação | Detalhamento §7.1 T-40; `tests/selos-persistencia.mjs` (a criar/planejado) |
+| T-41
+Corrupção campo/estrutural/principal inválido backup íntegro/ambos inválidos/sem backup; manual controlada vs automática vs nenhuma; sem comprovação automática, bloqueado.
+ | Corrupção parcial e total | Save válido do andar novo + backup | Corromper um campo por vez e depois o JSON inteiro | Parcial não zera o resto; total aborta sem apagar; backup mantido | Detalhamento §7.1 T-41; `tests/selos-persistencia.mjs` (a criar/planejado) |
+| T-42
+Cronologia A/B revisão r, A grava r+1, B intenção r obsoleta rejeita relê informa não reaplica. Bloqueio+releitura vs otimista revisão vs last-write. Serializar não resolve semântico. Recomendação otimista. Pergunta D14 aprova?
+ | Duas abas concorrentes | Duas instâncias sobre o mesmo save | Cronologia intercalada A/B sobre o mesmo espelho e a saída | Sem sobrescrita silenciosa nem duplicação; precedência de intenções pendente de aprovação | Detalhamento §7.1 T-42; harness modelo `integration-tabs.mjs` |
 | T-43 | Compatibilidade e versão desconhecida | Save válido + cópia com versão artificial 999 | Tentar restaurar a cópia 999 e o save válido | Recusa segura da 999 com original intacto; válido abre e joga | Detalhamento §7.1 T-43; `tests/selos-persistencia.mjs` (a criar/planejado) |
-| T-44 | Normalização dos assets v2 (b-13, c-17, c-18) | Arquivos v2 medidos (§1.7, §6.3) | Aplicar destino/escala/padding calculados e medir o resultado | Proporção preservada, sem corte nem deformação, âncora centro-inferior | Detalhamento §7.1 T-44; `tests/selos-assets.mjs` (a criar) |
+| T-44
+Medidas observadas b13 834x135 c17 650x284 c18 652x284; cálculos derivados escala; reamostragem pretendida; margens não verificadas; pedestais; colisão/integração futuras. Cálculo não é validação visual.
+ | Normalização dos assets v2 (b-13, c-17, c-18) | Arquivos v2 medidos (§1.7, §6.3) | Aplicar destino/escala/padding calculados e medir o resultado | Proporção preservada, sem corte nem deformação, âncora centro-inferior | Detalhamento §7.1 T-44; `tests/selos-assets.mjs` (a criar) |
 | T-45 | Portas laterais e arcos | Prancha visual aprovada no commit `93cd6c208255b83b487239f7f9dfd8b8b51fdbc0` | Comparar composições (pilastras/frisos/arco em vão de 3 tiles) em proporção, alinhamento, encaixe e continuidade | **Aprovação só visual**; dimensões, colisões e integração pendentes de verificações técnicas próprias | Prancha aprovada; registro ao fim deste documento |
 
 Critério geral de aceitação do andar (fim da Etapa 7): matriz T-01 a T-45: todos obrigatórios aprovados; reprovado/não executado/bloqueado impedem concluir; T-45: pendência visual RESOLVIDA/aprovada 93cd6c2; dimensões, colisões e integração NÃO APROVADAS; dependem de verificações técnicas específicas, evidências reproduzíveis e auditoria independente; suíte existente verde, roteiro no Motorola aprovado pelo proprietário, e auditoria independente de cada etapa antes da seguinte. Publicação/promoção continuam fora deste plano e dependem de palavra expressa separada.
@@ -871,7 +884,9 @@ Nove roteiros distintos, que substituem integralmente os procedimentos genérico
 - **Evidências:** saída do teste com andar/posição por passo; roteiro curto no Motorola como aceitação complementar (§5.5), registrado à parte.
 - **Recuperação/limpeza:** descartar o save de teste.
 
-#### Roteiro 6 — Falha de gravação e recuperação
+#### Roteiro 6
+Alinhado T40 três falhas fixtures injeção estados evidências critérios, bloqueio mecanismo.
+ — Falha de gravação e recuperação
 
 - **Identificação:** NC-03 roteiro 6 de 9.
 - **Objetivo:** provar que falha de gravação numa alternância que resolveria um circuito não muda espelho nem flag, e que o retry idêntico aplica uma única vez.
@@ -888,7 +903,9 @@ Nove roteiros distintos, que substituem integralmente os procedimentos genérico
 - **Evidências:** registro do mecanismo aprovado + saída do teste com bytes e flags por passo.
 - **Recuperação/limpeza:** desarmar a injeção, descartar o save de teste.
 
-#### Roteiro 7 — Corrupção parcial e total com recuperação pelo backup
+#### Roteiro 7
+Alinhado T41 parcial/estrutural/principal/backup/ambos/sem backup recuperação evidências.
+ — Corrupção parcial e total com recuperação pelo backup
 
 - **Identificação:** NC-03 roteiro 7 de 9.
 - **Objetivo:** exercitar, em sequência de uso real, a corrupção de um campo e depois a do save inteiro, confirmando preservação do restante e do backup (detalhe campo a campo em T-41).
@@ -905,7 +922,9 @@ Nove roteiros distintos, que substituem integralmente os procedimentos genérico
 - **Evidências:** saída do teste com estado por passo e comparações de bytes.
 - **Recuperação/limpeza:** descartar cópias corrompidas; fixture válida recriada.
 
-#### Roteiro 8 — Duas abas concorrentes intercaladas
+#### Roteiro 8
+Alinhado T42 cronologia revisões intenções obsoletas estado final, bloqueado D14.
+ — Duas abas concorrentes intercaladas
 
 - **Identificação:** NC-03 roteiro 8 de 9.
 - **Objetivo:** intercalar ações de duas instâncias sobre o mesmo save e provar ausência de sobrescrita silenciosa e de duplicação (cronologia detalhada em T-42).
@@ -1055,14 +1074,3 @@ Status T-45: Visual APROVADO 93cd6c208255b83b487239f7f9dfd8b8b51fdbc0; dimensõe
 Status NC-01/NC-02/NC-03: **abertas** até auditoria independente desta revisão (D.4.5 corrigida no corpo principal: §5.7.1, §7.1 e §7.2). Nenhuma aprovação é declarada aqui, e a Etapa 1 continua dependendo de aprovação expressa do proprietário.
 
 
-## D.4.5.1
-T38 D13 alternativas: id estável+versão int1+comparação estrutural, sem seed sem aleatório, hash opcional; vantagens/riscos; pergunta proprietário aprova?
-T40 D15 falhas backup gravação/leitura/novo formato separadas, fixture/operação/momento/estado/proteção/evidência; harness limitação se sem injeção.
-T41 corrupção campos/estrutural/backup íntegro/ambos inválidos/sem backup, manual vs automática, bloqueio decisão.
-T42 D14 cronologia A/B revisões, bloqueio+releitura vs otimista revisão rejeita obsoleta relê informa não reaplica; serializar não resolve semântico; pergunta.
-T43 999 negativo, fixtures antigos suportados, executáveis vs bloqueados D13.
-T44 medidas vs cálculos vs escala vs margens não verificadas vs pedestais vs colisão futura; T45 só visual.
-NC03 roteiros6=T40 três falhas,7=T41 corrupção total,8=T42 cronologia.
-D13/D14/D15 problema/alternativas/vantagens/riscos/recomendação/consequência/pergunta, nenhuma aprovada.
-Seção10 Etapa3 Integração artística entre 2 e4, sem autorizar executar.
-NC02 fechada, uma tabela §5.7.1.
