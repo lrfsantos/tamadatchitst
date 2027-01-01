@@ -14,11 +14,7 @@ Espelhos, Patio, Quatro Simbolos, passagens.
 Cada setor identidade propria (arquivo, galerias, espelhos, cristais, reliquias,
 simbolos, patio central referencia, guardioes); corredores largos, marcos visuais,
 minimapa zoom regional retrato sem esconder jogo.
-## Puzzle 4 simbolos - PROPOSTA aguardando aprovacao
-Demonstracao validada 1 receptor nao define 4. Alternativas: (A) 4 circuitos
-independentes, 1 fonte+espelhos por simbolo em setores distintos; (B) circuito
-compartilhado sequencial. Recomendacao A por persistencia individual simples.
-Coordenadas finais dependem da escolha - nao inventar.
+## Puzzle 4 simbolos - APROVADO: 4 circuitos independentes, qualquer ordem (detalhe C.1)
 ## Encontros
 0,4%/passo elegivel apos 60 passos minimos; reinicia apos encontro; zona
 protegida nao conta/sorteia; parado nao sorteia; transicao/teleporte nao conta;
@@ -40,7 +36,7 @@ santuario, 4 simbolos, puzzle/reset, persistencia, duplicacao, encontros, zonas,
 migracao, corrupcao, minimapa retrato, descoberta, profundidade, Motorola,
 multi-aba, regressao Templo.
 ## Riscos/pendencias/checklist
-Pendente: escolha circuitos A/B e coordenadas, guardioes menores, lacunas arte.
+Pendente: guardioes menores, lacunas arte. Circuitos: decisao A aprovada.
 Implementacao futura em etapas pequenas auditaveis apos autorizacao expressa.
 Nenhum codigo/mapa/asset/save alterado nesta fase.
 
@@ -62,7 +58,7 @@ Assets: espelhos/cristais/discos E existentes; lacuna nenhuma funcional.
 Testes: solucao, parede, direcao errada, reload, ordens, 3+1, duplicacao, falha gravacao.
 
 ## Complementacao C.1 - estados iniciais e trajetos
-Aprovado: 4 circuitos independentes (pendencia A/B removida). Nomes provisorios.
+Aprovado: 4 circuitos independentes (decisao A aprovada). Nomes provisorios.
 1 Arquivo: espelho (18,10) inicial / solucao \; 1 interacao. Trajeto (10,10)->E
 (18,10)->S (18,18) receptor aceita entrada vinda do norte (feixe sul).
 2 Reliquia: (18,60) inicial / sol \; (18,70) inicial / sol \; 2 interacoes.
@@ -74,3 +70,15 @@ aceita feixe sul. Obstaculos (93,65),(95,73),(88,75) fora dos segmentos da soluc
 (60,10)->E (66,10)->S (66,20)->E (76,20)->S (76,30)->W (66,30) aceita feixe oeste.
 Testes: solucao ativa 1x; erro parede sem ativar; persistencia reload mantem;
 duplicacao nao repete recompensa; 3 ativos saida fechada, 4o abre.
+
+
+## Casos de teste individuais
+T01 orientacao incorreta | pre: circuito inicial | acao: nao tocar | esperado: nao ativa.
+T02 feixe bloqueado | pre: obstaculo no caminho | acao: emitir | esperado: para na parede.
+T03 receptor direcao errada | pre: feixe chega lado invalido | acao: emitir | esperado: nao ativa.
+T04 solucao | pre: inicial | acao: interacoes da solucao | esperado: ativa 1x e persiste.
+T05 persistencia recarga | pre: ativo salvo | acao: recarregar | esperado: continua ativo.
+T06 falha gravacao | pre: gravar falha | acao: resolver | esperado: nao marca ativo, sem perda.
+T07 tres simbolos | pre: 3 ativos | acao: tentar saida | esperado: bloqueada.
+T08 quarto simbolo | pre: 3 ativos | acao: ativar 4o | esperado: saida desbloqueia.
+T09 duplicacao | pre: ja ativo | acao: resolver de novo | esperado: sem recompensa duplicada.
