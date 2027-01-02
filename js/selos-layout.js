@@ -28,6 +28,15 @@ export const SEAL_DOORS = Object.freeze([
   { id: "H4", from: "cristais", to: "guardioes", axis: "horizontal", x: 97, y: 43, width: 3, height: 2, role: "outer-ring" },
 ]);
 
+// Recompensas provisórias de balanceamento para teste: escalam com
+// a complexidade (1–4 espelhos), usam apenas XP/moedas já existentes.
+export const SEAL_SYMBOL_REWARDS = Object.freeze({
+  arquivo: Object.freeze({ coins: 20, xp: 15 }),
+  reliquia: Object.freeze({ coins: 25, xp: 20 }),
+  guardiao: Object.freeze({ coins: 30, xp: 25 }),
+  vigia: Object.freeze({ coins: 35, xp: 30 }),
+});
+
 export const SEAL_CIRCUITS = Object.freeze([
   { id: "arquivo", symbol: "arquivo", source: { x: 10, y: 10, direction: "E" }, mirrors: [{ x: 18, y: 10, orientation: "/", solutionOrientation: "\\" }], receiver: { x: 18, y: 18, direction: "S" }, interactions: 1,
     ray: [[10,10],[18,10],[18,18]] },
@@ -163,6 +172,7 @@ export function buildSealFloor({ seed = 1 } = {}) {
     structures, enemies: [], discovered: [], portalClaimed: false,
     finite: true, exitState: { used: false, requiresSymbols: 4 },
     symbols: { arquivo: false, reliquia: false, guardiao: false, vigia: false },
+    symbolRewardClaims: { arquivo: false, reliquia: false, guardiao: false, vigia: false },
     events: { restUsed: false, mysterySeen: false },
   };
 }
@@ -220,6 +230,14 @@ export function activateSealCircuit(map, circuitId) {
   map.symbols ??= {};
   map.symbols[circuit.symbol] = true;
   return { ok: true, activated: !wasActive, symbol: circuit.symbol, trace: result };
+}
+export function claimSealSymbolReward(map, symbol) {
+  if (!map?.symbols || map.symbols[symbol] !== true) return { ok: false, claimed: false, reason: "symbol-inactive" };
+  map.symbolRewardClaims ??= {};
+  if (map.symbolRewardClaims[symbol] === true) return { ok: true, claimed: false, reason: "already-claimed" };
+  if (!SEAL_SYMBOL_REWARDS[symbol]) return { ok: false, claimed: false, reason: "unknown-symbol" };
+  map.symbolRewardClaims[symbol] = true;
+  return { ok: true, claimed: true, reward: SEAL_SYMBOL_REWARDS[symbol] };
 }
 export function canUseSealExit(map) {
   return ["arquivo", "reliquia", "guardiao", "vigia"]
