@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { generateFiniteFloor, NEW_DUNGEON_ID } from "../js/expedition.js?v=491";
+import { serializeDungeonRun, restoreDungeonRun } from "../js/rules.js?v=491";
 import { buildSealFloor, validateSealFloor, SEAL_LAYOUT_ID, SEAL_DOORS, SEAL_SECTORS, SEAL_CIRCUITS, rotateSealMirror, evaluateSealCircuit, activateSealCircuit, canUseSealExit } from "../js/selos-layout.js";
 
 const map = buildSealFloor({ seed: 12345 });
@@ -61,6 +62,15 @@ for (const circuit of map.circuits) {
   assert.equal(duplicate.activated, false, "ativação duplicada concederia nova recompensa");
 }
 assert.equal(canUseSealExit(map), true, "saída não liberou após os quatro símbolos");
+const savedRun = serializeDungeonRun(map, { x: 70, y: 86, px: 70, py: 86 });
+const restoredRun = restoreDungeonRun(savedRun);
+assert.ok(restoredRun, "expedição não foi restaurada");
+assert.deepEqual(restoredRun.dungeon.symbols, map.symbols);
+assert.deepEqual(restoredRun.dungeon.circuits, map.circuits,
+  "orientações dos espelhos não sobreviveram ao save");
+assert.equal(canUseSealExit(restoredRun.dungeon), true,
+  "símbolos persistidos não mantiveram a saída liberada");
+
 const freshRun = buildSealFloor({ seed: 12345 });
 assert.equal(canUseSealExit(freshRun), false, "nova expedição herdou símbolos antigos");
 for (const circuit of freshRun.circuits) {
