@@ -19,6 +19,26 @@ assert.equal(SEAL_SECTORS.length, 8);
 assert.equal(SEAL_DOORS.length, 10);
 assert.equal(report.doorCells, 60);
 assert.equal(report.ok, true, report.errors.join("\n"));
+// A auditoria deve detectar mecanismos sem posição ortogonal alcançável,
+// incluindo fontes e receptores (não apenas espelhos).
+const blockedSourceMap = JSON.parse(JSON.stringify(map));
+const source = blockedSourceMap.circuits[0].source;
+const sourceStructure = blockedSourceMap.structures.find(s =>
+  s.type === "seal-source" && s.circuitId === blockedSourceMap.circuits[0].id);
+sourceStructure.collision.push(
+  { x: source.x + 1, y: source.y }, { x: source.x - 1, y: source.y },
+  { x: source.x, y: source.y + 1 }, { x: source.x, y: source.y - 1 });
+const blockedSourceReport = validateSealFloor(blockedSourceMap);
+assert.equal(blockedSourceReport.ok, false);
+assert.ok(blockedSourceReport.errors.some(e => e.includes("mecanismo sem aproximação acessível") &&
+  e.includes("seal-source")), blockedSourceReport.errors.join("\n"));
+const missingReceiverMap = JSON.parse(JSON.stringify(map));
+missingReceiverMap.structures = missingReceiverMap.structures.filter(s =>
+  !(s.type === "seal-receiver" && s.circuitId === missingReceiverMap.circuits[0].id));
+const missingReceiverReport = validateSealFloor(missingReceiverMap);
+assert.equal(missingReceiverReport.ok, false);
+assert.ok(missingReceiverReport.errors.some(e => e.includes("mecanismo sem estrutura de colisão") &&
+  e.includes("seal-receiver")), missingReceiverReport.errors.join("\n"));
 assert.equal(SEAL_CIRCUITS.length, 4);
 assert.deepEqual(map.start, { x: 70, y: 86 });
 assert.deepEqual(map.exit, { x: 42, y: 45 });
