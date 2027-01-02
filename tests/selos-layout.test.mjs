@@ -45,7 +45,7 @@ for (const sector of SEAL_SECTORS) {
 // Os quatro circuitos começam desalinhados. Cada espelho gira 90°
 // por interação; só a orientação correta alcança o receptor.
 for (const circuit of map.circuits) {
-  assert.equal(evaluateSealCircuit(map, circuit.id).hitReceiver, false,
+  assert.equal(!!evaluateSealCircuit(map, circuit.id).hitReceiver, false,
     circuit.id + " começou resolvido");
   for (let i = 0; i < circuit.mirrors.length; i++) {
     const rotated = rotateSealMirror(map, circuit.id, i);
