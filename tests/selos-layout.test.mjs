@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { generateFiniteFloor, NEW_DUNGEON_ID } from "../js/expedition.js?v=491";
-import { serializeDungeonRun, restoreDungeonRun } from "../js/rules.js?v=491";
+import { serializeDungeonRun, restoreDungeonRun, stepSealEncounterDistance, SEAL_ENCOUNTER_WARMUP_STEPS, SEAL_ENCOUNTER_CHANCE } from "../js/rules.js?v=491";
 import { buildSealFloor, validateSealFloor, SEAL_LAYOUT_ID, SEAL_DOORS, SEAL_SECTORS, SEAL_CIRCUITS, rotateSealMirror, evaluateSealCircuit, activateSealCircuit, canUseSealExit } from "../js/selos-layout.js";
 
 const map = buildSealFloor({ seed: 12345 });
@@ -94,6 +94,40 @@ for (const circuit of freshRun.circuits) {
 }
 
 console.log("Domínio dos Selos — rotação, feixes, ativação idempotente e saída: OK");
+// Encontros por distância: 60 passos de aquecimento e 0,4% por
+// passo elegível depois disso; proteção/salas seguras/transições não contam.
+const encounterState = { pressure: 0, protection: 0, pending: null, lastResolvedId: null };
+const distanceState = { stepsSinceEncounter: 0 };
+for (let i = 0; i < SEAL_ENCOUNTER_WARMUP_STEPS; i++) {
+  const r = stepSealEncounterDistance(encounterState, distanceState, { region: "normal" }, () => 0);
+  assert.equal(r.rolled, false);
+}
+assert.equal(distanceState.stepsSinceEncounter, 60);
+const firstRoll = stepSealEncounterDistance(encounterState, distanceState, { region: "normal" }, () => 0.0039);
+assert.equal(firstRoll.rolled, true);
+assert.equal(firstRoll.encounter, true);
+assert.equal(firstRoll.chance, SEAL_ENCOUNTER_CHANCE);
+assert.equal(distanceState.stepsSinceEncounter, 0, "encontro não zerou a distância");
+
+distanceState.stepsSinceEncounter = 17;
+encounterState.protection = 4;
+for (let i = 0; i < 4; i++) {
+  const r = stepSealEncounterDistance(encounterState, distanceState, { region: "normal" }, () => 0);
+  assert.equal(r.reason, "protection");
+}
+assert.equal(encounterState.protection, 0);
+assert.equal(distanceState.stepsSinceEncounter, 17, "proteção alterou a distância acumulada");
+stepSealEncounterDistance(encounterState, distanceState, { region: "safe" }, () => 0);
+assert.equal(distanceState.stepsSinceEncounter, 17, "zona segura contou passo");
+stepSealEncounterDistance(encounterState, distanceState, { region: "normal", transition: true }, () => 0);
+assert.equal(distanceState.stepsSinceEncounter, 17, "transição contou passo");
+const special = stepSealEncounterDistance(encounterState, distanceState, { region: "normal", special: true }, () => 0);
+assert.equal(special.rolled, false);
+assert.equal(distanceState.stepsSinceEncounter, 18, "evento especial não contou deslocamento");
+distanceState.stepsSinceEncounter = 60;
+const bossProtected = stepSealEncounterDistance(encounterState, distanceState, { region: "boss_room" }, () => 0);
+assert.equal(bossProtected.reason, "boss_room");
+assert.equal(distanceState.stepsSinceEncounter, 60);
 console.log("Domínio dos Selos — regressões dos circuitos: OK");
 
 // Integração: o gerador oficial da expedição deve entregar esta planta no andar 2.
