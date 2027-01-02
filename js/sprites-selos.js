@@ -1,6 +1,9 @@
 // Assets já auditados do grupo E. Paths relativos à raiz do jogo,
 // preservando os PNG originais e carregando-os apenas no 2º andar.
 export const SELOS_SPRITES = Object.freeze({
+  seal_door_pilaster: "./auditoria-selos-assets/preparados/B/b-12.png",
+  seal_door_frieze: "./auditoria-selos-assets/preparados/B/b-13.png",
+  seal_door_open_arch: "./auditoria-selos-assets/preparados/B/b-01.png",
   seal_mirror: "./auditoria-selos-assets/preparados/E/e-04.png",
   seal_source: "./auditoria-selos-assets/preparados/E/e-05.png",
   seal_source_active: "./auditoria-selos-assets/preparados/E/e-06.png",
