@@ -19,6 +19,17 @@ assert.equal(SEAL_SECTORS.length, 8);
 assert.equal(SEAL_DOORS.length, 10);
 assert.equal(report.doorCells, 60);
 assert.equal(report.ok, true, report.errors.join("\n"));
+// As divisórias são paredes contínuas com vãos reais de três tiles;
+// evita regressão para o antigo layout quase totalmente aberto.
+assert.equal(map.grid[3][9], 1, "parede vertical do setor não foi construída");
+assert.equal(map.grid[7][9], 0, "vão vertical de três tiles não foi aberto");
+assert.equal(map.grid[14][2], 1, "parede horizontal do setor não foi construída");
+assert.equal(map.grid[14][5], 0, "vão horizontal de três tiles não foi aberto");
+const solidCells = new Set(map.structures.flatMap(s => s.collision.map(p => p.x + "," + p.y)));
+const expectedReachable = map.grid.flatMap((row,y) => row.map((cell,x) =>
+  cell === 0 && !solidCells.has(x + "," + y) ? 1 : 0)).reduce((a,b) => a+b, 0);
+assert.equal(report.reachable, expectedReachable,
+  "há piso transitável isolado em alguma câmara do mapa");
 // A auditoria deve detectar mecanismos sem posição ortogonal alcançável,
 // incluindo fontes e receptores (não apenas espelhos).
 const blockedSourceMap = JSON.parse(JSON.stringify(map));
