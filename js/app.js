@@ -24,7 +24,7 @@ import {
 import { normalizeTamerChoice, createTamerAnimator, tamerBobPx, tamerTargetHeight } from "./tamer.js?v=491";
 import { joystickInput, StepAccumulator, resolveDiagonalStep } from "./joystick.js?v=491";
 import { JOYSTICK_SPRITES } from "./sprites-joystick.js?v=491";
-import { rotateSealMirror, activateSealCircuit, claimSealSymbolReward, SEAL_SYMBOL_REWARDS, canUseSealExit } from "./selos-layout.js?v=491";
+import { rotateSealMirror, activateSealCircuit, claimSealSymbolReward, canUseSealExit } from "./selos-layout.js?v=491";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
