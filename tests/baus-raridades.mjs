@@ -48,7 +48,8 @@ for (const floor of [1, 2, 3]) {
     else if (c.zone === "behind-throne") {
       assert.equal(c.category, "lendario");
       assert.equal(chestLocked(d, c), true, "lendário selado até FINAL_DEFEATED");
-    } else assert.equal(c.category, "comum");
+    } else if (floor === 2) assert.ok(["comum", "raro", "lendario"].includes(c.category), `Selos ${c.id}`);
+    else assert.equal(c.category, "comum");
   }
 }
 console.log("3 distribuição declarada OK");

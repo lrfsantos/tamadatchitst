@@ -16,7 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = join(root, "tests", ".integration-tabs-tmp");
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
-for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "tamer.js", "baus.js", "joystick.js", "sprites-joystick.js", "boss.js", "registry.js", "economy.js", "app.js"]) {
+for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao.js", "vigia.js", "tamer.js", "baus.js", "joystick.js", "sprites-joystick.js", "boss.js", "registry.js", "economy.js", "selos-layout.js", "sprites-selos.js", "app.js"]) {
   let src = readFileSync(join(root, "js", f), "utf8").replace(/\?v=\d+/g, "");
   if (f === "app.js") src += `
 ;globalThis.__testBridge = {
@@ -859,7 +859,9 @@ assert.equal(readSave().battleRun?.bossState, "RAGE_ACTIVE", "G: transformação
   s=readSave();
   assert.equal(s.dungeonRun.currentFloor,2,"H2: 1->2 de novo");
   assert.deepEqual([A.bridge.player.x,A.bridge.player.y],[d2.start.x,d2.start.y],"H2: retorno exato ao início do 2");
-  // anda até a saída do 2 (BFS) e desce ao 3
+  // anda até a saída do 2 (BFS) e desce ao 3; saída dos Selos exige
+  // os 4 símbolos (gate testado em selos-layout), ativa no setup
+  A.bridge.dungeon.symbols={arquivo:true,reliquia:true,guardiao:true,vigia:true};
   const d=A.bridge.dungeon, start={x:A.bridge.player.x,y:A.bridge.player.y};
   const prev=new Map([[`${start.x},${start.y}`,null]]), q=[start];
   while(q.length){const p=q.shift(); if(p.x===d.exit.x&&p.y===d.exit.y)break;

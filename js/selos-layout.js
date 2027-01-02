@@ -53,12 +53,12 @@ const CHESTS = Object.freeze([
   { id: "seal-chest-02", x: 34, y: 15, category: "raro", sector: "tapecarias" },
   { id: "seal-chest-03", x: 49, y: 36, category: "comum", sector: "tapecarias" },
   { id: "seal-chest-04", x: 80, y: 37, category: "lendario", sector: "espelhos" },
-  { id: "seal-chest-05", x: 104, y: 8, category: "secreto", sector: "cristais" },
+  { id: "seal-chest-05", x: 104, y: 8, category: "lendario", sector: "cristais" },
   { id: "seal-chest-06", x: 5, y: 79, category: "comum", sector: "reliquias" },
   { id: "seal-chest-07", x: 34, y: 68, category: "raro", sector: "simbolos" },
   { id: "seal-chest-08", x: 49, y: 82, category: "comum", sector: "simbolos" },
   { id: "seal-chest-09", x: 79, y: 77, category: "lendario", sector: "selos" },
-  { id: "seal-chest-10", x: 105, y: 54, category: "secreto", sector: "guardioes" },
+  { id: "seal-chest-10", x: 105, y: 54, category: "lendario", sector: "guardioes" },
 ]);
 
 const LANDMARKS = Object.freeze([
