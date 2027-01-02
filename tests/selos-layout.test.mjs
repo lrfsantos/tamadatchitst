@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { generateFiniteFloor, NEW_DUNGEON_ID } from "../js/expedition.js?v=491";
-import { buildSealFloor, validateSealFloor, SEAL_LAYOUT_ID, SEAL_DOORS, SEAL_SECTORS, SEAL_CIRCUITS } from "../js/selos-layout.js";
+import { buildSealFloor, validateSealFloor, SEAL_LAYOUT_ID, SEAL_DOORS, SEAL_SECTORS, SEAL_CIRCUITS, rotateSealMirror, evaluateSealCircuit, activateSealCircuit, canUseSealExit } from "../js/selos-layout.js";
 
 const map = buildSealFloor({ seed: 12345 });
 const report = validateSealFloor(map);
@@ -42,6 +42,28 @@ for (const sector of SEAL_SECTORS) {
   const x = sector.x + 1, y = sector.y + 1;
   assert.equal(map.regions[x + "," + y], sector.encounter, "região ausente: " + sector.id);
 }
+// Os quatro circuitos começam desalinhados. Cada espelho gira 90°
+// por interação; só a orientação correta alcança o receptor.
+for (const circuit of map.circuits) {
+  assert.equal(evaluateSealCircuit(map, circuit.id).hitReceiver, false,
+    circuit.id + " começou resolvido");
+  for (let i = 0; i < circuit.mirrors.length; i++) {
+    const rotated = rotateSealMirror(map, circuit.id, i);
+    assert.equal(rotated.ok, true);
+  }
+  const solved = evaluateSealCircuit(map, circuit.id);
+  assert.equal(solved.hitReceiver, true, circuit.id + " não alcançou o receptor: " + solved.reason);
+  const first = activateSealCircuit(map, circuit.id);
+  assert.equal(first.ok, true);
+  assert.equal(first.activated, true);
+  const duplicate = activateSealCircuit(map, circuit.id);
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.activated, false, "ativação duplicada concederia nova recompensa");
+}
+assert.equal(canUseSealExit(map), true, "saída não liberou após os quatro símbolos");
+const freshRun = buildSealFloor({ seed: 12345 });
+assert.equal(canUseSealExit(freshRun), false, "nova expedição herdou símbolos antigos");
+console.log("Domínio dos Selos — rotação, feixes, ativação idempotente e saída: OK");
 console.log("Domínio dos Selos — regressões dos circuitos: OK");
 
 // Integração: o gerador oficial da expedição deve entregar esta planta no andar 2.
