@@ -21,3 +21,24 @@ assert.equal(map.symbols.vigia, false);
 // Todas as portas e objetivos continuam dentro da área de piso.
 for (const d of map.doors) for (let y=d.y; y<d.y+d.height; y++) for (let x=d.x; x<d.x+d.width; x++) assert.equal(map.grid[y][x], 0);
 console.log("Domínio dos Selos — Etapa 1: OK", report);
+
+// Regressões geométricas: orientação deve ser exatamente um caractere.
+const backslash = String.fromCharCode(92);
+for (const circuit of SEAL_CIRCUITS) {
+  assert.ok(circuit.mirrors.length > 0, circuit.id + " sem espelhos");
+  for (const mirror of circuit.mirrors)
+    assert.ok(mirror.orientation === "/" || mirror.orientation === backslash,
+      circuit.id + " tem orientação inválida: " + JSON.stringify(mirror.orientation));
+  for (const [x,y] of circuit.ray)
+    assert.equal(map.grid[y][x], 0, circuit.id + " feixe sobre parede em " + x + "," + y);
+}
+// Nenhum obstáculo pode ocupar uma célula do feixe.
+const rayCells = new Set(SEAL_CIRCUITS.flatMap(c => c.ray.map(([x,y]) => x + "," + y)));
+for (const obstacle of map.obstacles)
+  assert.ok(!rayCells.has(obstacle.x + "," + obstacle.y), "obstáculo bloqueia feixe");
+// Todas as posições dos setores têm classificação explícita de encontro.
+for (const sector of SEAL_SECTORS) {
+  const x = sector.x + 1, y = sector.y + 1;
+  assert.equal(map.regions[x + "," + y], sector.encounter, "região ausente: " + sector.id);
+}
+console.log("Domínio dos Selos — regressões dos circuitos: OK");
