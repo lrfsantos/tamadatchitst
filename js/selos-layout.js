@@ -254,7 +254,15 @@ export function validateSealFloor(map) {
   const solid = new Set((map.structures || []).flatMap(s => (s.collision || []).map(p => k(p.x,p.y))));
   const walkable = (x,y) => x >= 0 && y >= 0 && x < 112 && y < 88 &&
     map.grid[y][x] === 0 && !solid.has(k(x,y));
-  const seen = new Set([k(map.start.x,map.start.y)]), q = [map.start];
+  for (const structure of (map.structures || [])) {
+    for (const p of (structure.collision || [])) {
+      if (p.x < 0 || p.y < 0 || p.x >= 112 || p.y >= 88 || map.grid[p.y]?.[p.x] !== 0)
+        errors.push("colisão de estrutura fora do piso: "+structure.id+" em "+k(p.x,p.y));
+    }
+  }
+  if (!walkable(map.start.x,map.start.y)) errors.push("início bloqueado: "+k(map.start.x,map.start.y));
+  const seen = new Set(walkable(map.start.x,map.start.y) ? [k(map.start.x,map.start.y)] : []);
+  const q = walkable(map.start.x,map.start.y) ? [map.start] : [];
   for (let i=0; i<q.length; i++) {
     const p=q[i];
     for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
@@ -262,14 +270,30 @@ export function validateSealFloor(map) {
       if (walkable(x,y) && !seen.has(id)) { seen.add(id); q.push({x,y}); }
     }
   }
-  const goals = [
-    map.exit,
-    ...map.circuits.flatMap(c => c.mirrors.flatMap(m =>
-      [[m.x+1,m.y],[m.x-1,m.y],[m.x,m.y+1],[m.x,m.y-1]].map(([x,y])=>({x,y})))),
-    ...map.chests,
-    ...map.objects,
-  ];
+  const goals = [map.exit, ...map.chests, ...map.objects];
   for (const p of goals) if (!seen.has(k(p.x,p.y))) errors.push("ponto inacessível: "+k(p.x,p.y));
+  // Cada mecanismo é sólido no próprio tile; basta que ao menos uma
+  // posição ortogonal adjacente seja piso transitável e alcançável.
+  // Isto replica a regra real de interação do jogo (distância Manhattan = 1).
+  for (const circuit of (map.circuits || [])) {
+    const mechanisms = [
+      ["seal-source", circuit.source],
+      ...circuit.mirrors.map(m => ["seal-mirror", m]),
+      ["seal-receiver", circuit.receiver],
+    ];
+    for (const [type, point] of mechanisms) {
+      const structure = (map.structures || []).find(s =>
+        s.type === type && s.circuitId === circuit.id && s.x === point.x && s.y === point.y);
+      if (!structure) {
+        errors.push("mecanismo sem estrutura de colisão: "+circuit.id+"/"+type+" em "+k(point.x,point.y));
+        continue;
+      }
+      const approaches = [[1,0],[-1,0],[0,1],[0,-1]]
+        .map(([dx,dy]) => ({x:point.x+dx,y:point.y+dy}));
+      if (!approaches.some(p => walkable(p.x,p.y) && seen.has(k(p.x,p.y))))
+        errors.push("mecanismo sem aproximação acessível: "+circuit.id+"/"+type+" em "+k(point.x,point.y));
+    }
+  }
   for (const d of map.doors)
     for (let y=d.y; y<d.y+d.height; y++) for (let x=d.x; x<d.x+d.width; x++)
       if (!walkable(x,y)) errors.push("porta bloqueada: "+d.id+" em "+k(x,y));
