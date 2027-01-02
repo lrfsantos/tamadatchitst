@@ -303,6 +303,50 @@ export function regionTypeAt(dungeon, x, y) {
     type = dungeon.regionType;
   return REGION_TYPES.includes(type) ? type : "normal";
 }
+// Domínio dos Selos: encontros por distância, isolados do modelo de
+// pressão legado dos andares 1 e 3. O primeiro sorteio ocorre após 60
+// passos elegíveis; depois, 0,4% por passo elegível.
+export const SEAL_ENCOUNTER_WARMUP_STEPS = 60;
+export const SEAL_ENCOUNTER_CHANCE = 0.004;
+export function normalizeEncounterDistance(value) {
+  const state = value && typeof value === "object" ? value : {};
+  state.stepsSinceEncounter = Number.isFinite(state.stepsSinceEncounter)
+    ? Math.max(0, Math.floor(state.stepsSinceEncounter)) : 0;
+  return state;
+}
+export function stepSealEncounterDistance(enc, distance, {
+  region = "normal", special = false, transition = false, blocked = false,
+} = {}, rng = Math.random) {
+  normalizeEncounter(enc);
+  normalizeEncounterDistance(distance);
+  const type = REGION_TYPES.includes(region) ? region : "normal";
+  if (blocked) return { encounter: false, rolled: false, reason: "blocked", steps: distance.stepsSinceEncounter };
+  if (type === "boss_room") return { encounter: false, rolled: false, reason: "boss_room", steps: distance.stepsSinceEncounter };
+  // Os quatro passos pós-batalha são consumidos exatamente como nos
+  // outros andares, mas não incrementam nem zeram a distância acumulada.
+  if (enc.protection > 0) {
+    enc.protection = Math.max(0, enc.protection - 1);
+    enc.pressure = 0;
+    return { encounter: false, rolled: false, reason: "protection", steps: distance.stepsSinceEncounter };
+  }
+  if (type === "safe") return { encounter: false, rolled: false, reason: "safe", steps: distance.stepsSinceEncounter };
+  if (transition) return { encounter: false, rolled: false, reason: "transition", steps: distance.stepsSinceEncounter };
+  distance.stepsSinceEncounter++;
+  if (distance.stepsSinceEncounter <= SEAL_ENCOUNTER_WARMUP_STEPS)
+    return { encounter: false, rolled: false, reason: "warmup", steps: distance.stepsSinceEncounter };
+  // Eventos especiais contam como deslocamento elegível, mas preservam
+  // a prioridade visual do evento: nenhum sorteio no mesmo passo.
+  if (special) return { encounter: false, rolled: false, reason: "special", steps: distance.stepsSinceEncounter };
+  const roll = rng();
+  const encounter = roll < SEAL_ENCOUNTER_CHANCE;
+  if (encounter) {
+    distance.stepsSinceEncounter = 0;
+    enc.pressure = 0;
+  }
+  return { encounter, rolled: true, reason: encounter ? "encounter" : "none",
+    chance: SEAL_ENCOUNTER_CHANCE, roll, steps: distance.stepsSinceEncounter };
+}
+
 // Um movimento válido (posição realmente mudou) por chamada.
 // blocked=true: já existe encontro pendente/batalha — nada muda.
 // Retorna {encounter, rolled, reason, chance?, roll?} e muta `enc`.
