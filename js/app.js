@@ -13,7 +13,7 @@ import {
   isSleeping, startSleep, wakeUp, sleepRemainingMs, applyElapsed,
   returnToFloorStart, serializeBattle, restoreBattle, applyItemUse,
   setBattlePhase, applyPlayerAttack, applyEnemyTurn,
-  normalizeEncounter, regionTypeAt, stepEncounter, pickEncounterEnemy,
+  normalizeEncounter, normalizeEncounterDistance, regionTypeAt, stepEncounter, stepSealEncounterDistance, pickEncounterEnemy,
   claimEncounterResolution, verifyPersistedEncounter, verifyPersistedResolution,
   grantKeyItemOnce, resolveStoneDrop, hatchStone, swapRosterMonster, STONE_DROP_CHANCE,
 } from "./rules.js?v=491";
@@ -133,6 +133,7 @@ function newGame(lineId, name) {
     sleep: null, lastSeenAt: Date.now(), dungeonRun: null, battleRun: null,
     logs: { dungeon: [], battle: [] }, pet: { day: "", count: 0 },
     encounter: { pressure: 0, protection: 0, pending: null, lastResolvedId: null },
+    encounterDistance: { stepsSinceEncounter: 0 },
     bossProgress: {}, tamer: "masculino",
   };
 }
@@ -197,6 +198,7 @@ function normalizeState(s) {
   if (!s.pet || typeof s.pet !== "object") s.pet = { day: "", count: 0 };
   s.tamer = normalizeTamerChoice(s.tamer); // V49: save antigo = masculino
   s.encounter = normalizeEncounter(s.encounter);
+  s.encounterDistance = normalizeEncounterDistance(s.encounterDistance);
   bossProgressOf(s); // migração V45: primeira vitória permanente
   normalizeLogs(s);
   return s;
@@ -1207,6 +1209,7 @@ function gateMessage(reason) {
 }
 function startFloorIntent() {
   expedition = createExpedition();
+  S.encounterDistance = { stepsSinceEncounter: 0 };
   const f = expedition.floors[0]; dungeon = f.dungeon; player = f.player;
   S.floor = 1; resetDungeonCamera();
   enemyArts = [];
@@ -1400,7 +1403,11 @@ function move(dx, dy, opts = {}) {
     const room = (dungeon.rooms||[]).find(r=>r.cx===nx&&r.cy===ny);
     const bossTile = !!(expedition && expedition.currentFloor===3 && room?.type==="boss" && expedition.boss.status!=="defeated");
     const region = regionTypeAt(dungeon, nx, ny);
-    const step = stepEncounter(S.encounter, { region, special: !!(chest || portal || stairsBack || bossTile || room?.type==="rest" || room?.type==="mystery") });
+    const special = !!(chest || portal || stairsBack || bossTile || room?.type==="rest" || room?.type==="mystery");
+    const step = dungeon.layoutId === "selos-floor2-v1"
+      ? stepSealEncounterDistance(S.encounter, S.encounterDistance, {
+          region, special, transition: !!(portal || stairsBack) })
+      : stepEncounter(S.encounter, { region, special });
     captured = { dx, dy, nx, ny, region, portal, stairsBack, floorChange: null,
       pressure: S.encounter.pressure, protection: S.encounter.protection,
       chest: null, portalBonus: null, pending: null };
