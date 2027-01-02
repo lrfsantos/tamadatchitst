@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { buildSealFloor, validateSealFloor, SEAL_LAYOUT_ID, SEAL_DOORS, SEAL_SECTORS, SEAL_CIRCUITS } from "../js/selos-layout.js";
+
+const map = buildSealFloor({ seed: 12345 });
+const report = validateSealFloor(map);
+assert.equal(map.layoutId, SEAL_LAYOUT_ID);
+assert.equal(map.W, 112); assert.equal(map.H, 88);
+assert.equal(map.grid.length, 88); assert(map.grid.every(row => row.length === 112));
+assert.equal(SEAL_SECTORS.length, 8);
+assert.equal(SEAL_DOORS.length, 10);
+assert.equal(report.doorCells, 60);
+assert.equal(report.ok, true, report.errors.join("\n"));
+assert.equal(SEAL_CIRCUITS.length, 4);
+assert.deepEqual(map.start, { x: 70, y: 86 });
+assert.deepEqual(map.exit, { x: 42, y: 45 });
+assert.equal(map.chests.length, 10);
+assert.equal(map.symbols.arquivo, false);
+assert.equal(map.symbols.reliquia, false);
+assert.equal(map.symbols.guardiao, false);
+assert.equal(map.symbols.vigia, false);
+// Todas as portas e objetivos continuam dentro da área de piso.
+for (const d of map.doors) for (let y=d.y; y<d.y+d.height; y++) for (let x=d.x; x<d.x+d.width; x++) assert.equal(map.grid[y][x], 0);
+console.log("Domínio dos Selos — Etapa 1: OK", report);
