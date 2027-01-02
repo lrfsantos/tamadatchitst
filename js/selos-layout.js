@@ -29,13 +29,13 @@ export const SEAL_DOORS = Object.freeze([
 ]);
 
 export const SEAL_CIRCUITS = Object.freeze([
-  { id: "arquivo", symbol: "arquivo", source: { x: 10, y: 10, direction: "E" }, mirrors: [{ x: 18, y: 10, orientation: "/", solutionOrientation: "\\" }], receiver: { x: 18, y: 18 }, interactions: 1,
+  { id: "arquivo", symbol: "arquivo", source: { x: 10, y: 10, direction: "E" }, mirrors: [{ x: 18, y: 10, orientation: "/", solutionOrientation: "\\" }], receiver: { x: 18, y: 18, direction: "S" }, interactions: 1,
     ray: [[10,10],[18,10],[18,18]] },
-  { id: "reliquia", symbol: "reliquia", source: { x: 10, y: 60, direction: "E" }, mirrors: [{ x: 18, y: 60, orientation: "/", solutionOrientation: "\\" }, { x: 18, y: 70, orientation: "/", solutionOrientation: "\\" }], receiver: { x: 26, y: 70 }, interactions: 2,
+  { id: "reliquia", symbol: "reliquia", source: { x: 10, y: 60, direction: "E" }, mirrors: [{ x: 18, y: 60, orientation: "/", solutionOrientation: "\\" }, { x: 18, y: 70, orientation: "/", solutionOrientation: "\\" }], receiver: { x: 26, y: 70, direction: "E" }, interactions: 2,
     ray: [[10,60],[18,60],[18,70],[26,70]] },
-  { id: "guardiao", symbol: "guardiao", source: { x: 95, y: 60, direction: "W" }, mirrors: [{ x: 90, y: 60, orientation: "\\", solutionOrientation: "/" }, { x: 90, y: 70, orientation: "/", solutionOrientation: "\\" }, { x: 98, y: 70, orientation: "/", solutionOrientation: "\\" }], receiver: { x: 98, y: 78 }, interactions: 3,
+  { id: "guardiao", symbol: "guardiao", source: { x: 95, y: 60, direction: "W" }, mirrors: [{ x: 90, y: 60, orientation: "\\", solutionOrientation: "/" }, { x: 90, y: 70, orientation: "/", solutionOrientation: "\\" }, { x: 98, y: 70, orientation: "/", solutionOrientation: "\\" }], receiver: { x: 98, y: 78, direction: "S" }, interactions: 3,
     ray: [[95,60],[90,60],[90,70],[98,70],[98,78]] },
-  { id: "vigia", symbol: "vigia", source: { x: 60, y: 10, direction: "E" }, mirrors: [{ x: 66, y: 10, orientation: "/", solutionOrientation: "\\" }, { x: 66, y: 20, orientation: "/", solutionOrientation: "\\" }, { x: 76, y: 20, orientation: "/", solutionOrientation: "\\" }, { x: 76, y: 30, orientation: "\\", solutionOrientation: "/" }], receiver: { x: 66, y: 30 }, interactions: 4,
+  { id: "vigia", symbol: "vigia", source: { x: 60, y: 10, direction: "E" }, mirrors: [{ x: 66, y: 10, orientation: "/", solutionOrientation: "\\" }, { x: 66, y: 20, orientation: "/", solutionOrientation: "\\" }, { x: 76, y: 20, orientation: "/", solutionOrientation: "\\" }, { x: 76, y: 30, orientation: "\\", solutionOrientation: "/" }], receiver: { x: 66, y: 30, direction: "W" }, interactions: 4,
     ray: [[60,10],[66,10],[66,20],[76,20],[76,30],[66,30]] },
 ]);
 
@@ -178,7 +178,7 @@ export function evaluateSealCircuit(map, circuitId) {
   for (let step = 0; step < map.W * map.H; step++) {
     const id = k(x, y);
     path.push({ x, y });
-    if (id === receiverKey) return { ok: true, hitReceiver: true, path, steps: step };
+    if (id === receiverKey) return direction === circuit.receiver.direction\n      ? { ok: true, hitReceiver: true, path, steps: step }\n      : { ok: false, reason: "wrong-receiver-direction", path, steps: step };
     const mirror = mirrors.get(id);
     if (mirror) {
       const next = REFLECT[mirror.orientation]?.[direction];
