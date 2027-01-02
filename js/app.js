@@ -1410,6 +1410,7 @@ function move(dx, dy, opts = {}) {
       : stepEncounter(S.encounter, { region, special });
     captured = { dx, dy, nx, ny, region, portal, stairsBack, floorChange: null,
       pressure: S.encounter.pressure, protection: S.encounter.protection,
+      encounterDistance: clone(S.encounterDistance),
       chest: null, portalBonus: null, pending: null };
     if (chest && claimChest(chest)) {
       S.chestsOpened++;
@@ -1583,6 +1584,7 @@ function retryPersistBlocked() {
       if (atOrigin) { S.energy = clamp(S.energy - 0.35); S.hunger = clamp(S.hunger - 0.2); }
       S.encounter.pressure = o.pressure;
       S.encounter.protection = o.protection;
+      if (o.encounterDistance) S.encounterDistance = clone(o.encounterDistance);
       if (o.chest) {
         const chest = dungeon.chests.find(c => c.x === o.nx && c.y === o.ny);
         if (chest && claimChest(chest)) {
