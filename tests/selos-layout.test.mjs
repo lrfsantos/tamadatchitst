@@ -16,6 +16,16 @@ assert.equal(SEAL_CIRCUITS.length, 4);
 assert.deepEqual(map.start, { x: 70, y: 86 });
 assert.deepEqual(map.exit, { x: 42, y: 45 });
 assert.equal(map.chests.length, 10);
+assert.equal(map.structures.filter(s => s.type === "seal-source").length, 4);
+assert.equal(map.structures.filter(s => s.type === "seal-mirror").length, 10);
+assert.equal(map.structures.filter(s => s.type === "seal-receiver").length, 4);
+for (const circuit of map.circuits) for (const mirror of circuit.mirrors) {
+  const mechanism = map.structures.find(s => s.type === "seal-mirror" &&
+    s.circuitId === circuit.id && s.x === mirror.x && s.y === mirror.y);
+  assert.ok(mechanism, circuit.id + " espelho sem estrutura");
+  assert.deepEqual(mechanism.collision, [{ x: mirror.x, y: mirror.y }]);
+}
+
 assert.equal(map.symbols.arquivo, false);
 assert.equal(map.symbols.reliquia, false);
 assert.equal(map.symbols.guardiao, false);
