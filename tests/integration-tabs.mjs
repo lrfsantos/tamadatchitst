@@ -29,7 +29,7 @@ for (const f of ["data.js", "rules.js", "expedition.js", "dungeon.js", "animacao
   get floorConfirm() { return floorConfirm; },
   get floorTransitionBusy() { return floorTransitionBusy; },
   get battle() { return battle; }, get expedition() { return expedition; },
-  get dungeon() { return dungeon; }, get player() { return player; }, get S() { return S; },
+  get dungeon() { return dungeon; }, get player() { return player; }, get S() { return S; }, setFailpoint: f => { persistenceFailpoint = f; }, get activeTabState() { return activeTabState; },
   adoptSnapshot: (snap, raw) => { setStateFromStored(snap, raw);
     document.querySelector("#battle-modal").classList.add("hidden"); },
 };`;
@@ -57,8 +57,20 @@ const EVENT_LIMIT = 60; // teto anti-loop: passar disso = recursão adoção↔s
 let store, queue, instances, log;
 // Web Locks compartilhado entre instâncias: exclusão mútua real com fila;
 // callback síncrono quando livre (determinístico), enfileira quando ocupado.
-const lockManager = { held: false, waiters: [], async: false,
-  request(name, cb) {
+const lockManager = { held: false, waiters: [], async: false, enforceD14: false, activeHeld: false, activeWaiters: [],
+  request(name, a, b) {
+    const cb = b || a;
+    if (name.endsWith(":active-tab")) {
+      if (!this.enforceD14) return Promise.resolve(cb({ name }));
+      if (a?.ifAvailable && this.activeHeld) return Promise.resolve(cb(null));
+      if (this.activeHeld) return new Promise(res => this.activeWaiters.push({ cb, res }));
+      this.activeHeld = true;
+      return Promise.resolve(cb({ name })).finally(() => {
+        this.activeHeld = false;
+        const n = this.activeWaiters.shift();
+        if (n) this.request(name, n.cb).then(n.res);
+      });
+    }
     if (this.async) {
       // Web Lock real: concessão assíncrona, fila FIFO entre abas.
       return new Promise(res => { this.waiters.push({ cb, res }); this.grant(); });
@@ -1156,6 +1168,31 @@ assert.equal(readSave().battleRun?.bossState, "RAGE_ACTIVE", "G: transformação
   assert.equal(A.bridge.expedition.currentFloor,2,"J: cancelamento mantém andar 2");
   console.log("J transição suspensa","teclado/toque repetidos bloqueados/uma transição/bloqueio liberado");
   lockManager.async=false;
+}
+
+
+// K D14 aba ativa única + D15 failpoint
+{
+  seed({coins:100}); instances={}; queue=[]; lockManager.enforceD14=true; lockManager.activeHeld=false; lockManager.activeWaiters=[];
+  const A=await boot("A"); await settleAll(A,A);
+  const B=await boot("B"); await settle();
+  assert.equal(A.bridge.activeTabState,"owner","K A dona");
+  assert.equal(B.bridge.activeTabState,"blocked","K B bloqueada");
+  assert.equal(B.els.get("#other-tab-warning").classList.contains("hidden"),false,"K mensagem visível");
+  const raw0=store.get(SAVE_KEY);
+  const r=await activate(B,()=>B.bridge.transactNoop());
+  assert.equal(r.reason,"other-tab","K B não grava");
+  assert.equal(store.get(SAVE_KEY),raw0,"K save intacto");
+  // D15 failpoint before-write na dona: checkpoint falha, bytes intactos; retry ok
+  activate(A,()=>A.bridge.setFailpoint({point:"before-write",times:1}));
+  const rf=await activate(A,()=>A.bridge.transactNoop());
+  assert.equal(store.get(SAVE_KEY),raw0,"K D15 bytes preservados");
+  // fecha A (pagehide libera hold) -> B assume
+  activate(A,()=>{ for(const fn of A.listeners.pagehide||[]) fn(); });
+  await settle(); await settleAll(B,B);
+  assert.equal(B.bridge.activeTabState,"owner","K B assume após A fechar");
+  lockManager.enforceD14=false;
+  console.log("K D14 aba única + D15 failpoint OK");
 }
 
 console.log("INTEGRATION-TABS OK cenários E1-E8 + F1-F9 + G/G2/G3/G4/H/H2/I/J fase1b");

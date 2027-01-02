@@ -148,6 +148,17 @@ function newGame(lineId, name) {
    artesanal e sem reivindicar garantia de concorrência. */
 const INSTANCE_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 const LOCK_NAME = `${SAVE_KEY}:write`;
+const ACTIVE_TAB_LOCK_NAME = `${SAVE_KEY}:active-tab`;
+let activeTabState = "pending", gameInitialized = false, releaseActiveTabHold = null;
+/* D15: failpoints de persistência, desarmados em produção; só a cópia
+   de teste injeta via __testBridge (sem global/URL pública). */
+let persistenceFailpoint = null;
+function hitFailpoint(point, txName) {
+  const f = persistenceFailpoint;
+  if (!f || f.point !== point || (f.txName && f.txName !== txName)) return false;
+  if (--f.times <= 0) persistenceFailpoint = null;
+  return true;
+}
 const locksAvailable = typeof navigator !== "undefined" &&
   !!(navigator.locks && typeof navigator.locks.request === "function");
 let lastRev = 0, adopting = false;
@@ -248,6 +259,7 @@ function adoptStored(stored, raw) {
   finally { adopting = false; }
 }
 function syncFromStorage() {
+  if (activeTabState === "blocked") return;
   if (adopting || inTx || txBusy) return; // a transação relê e adota dentro do lock
   const { raw, parsed } = readStored();
   if (raw === lastKnownRaw) return;
@@ -287,10 +299,12 @@ function materialOf(state) {
   delete c._rev; delete c._instance; delete c._savedAt; delete c.lastSeenAt;
   return JSON.stringify(c);
 }
-function writeConfirmed(obj) {
+function writeConfirmed(obj, txName) {
+  if (hitFailpoint("before-write", txName)) return { ok: false, reason: "storage-error" };
   const raw = JSON.stringify(obj);
   try { localStorage.setItem(SAVE_KEY, raw); }
   catch { return { ok: false, reason: "storage-error" }; }
+  if (hitFailpoint("after-write-before-readback", txName)) return { ok: false, reason: "readback-error" };
   let readRaw = null, readBack = null;
   try {
     readRaw = localStorage.getItem(SAVE_KEY);
@@ -370,7 +384,7 @@ function executeTx(job) {
           changed: false, value };
       } else if (opts.kind === "reset") {
         const tombstone = value?.tombstone;
-        const written = tombstone ? writeConfirmed(tombstone) : { ok: false, reason: "no-tombstone" };
+        const written = tombstone ? writeConfirmed(tombstone, name) : { ok: false, reason: "no-tombstone" };
         if (!written.ok) {
           txUiQueue = []; restoreSnapshot(snap);
           result = { ok: false, reason: written.reason, adopted, changed: false, value };
@@ -396,7 +410,7 @@ function executeTx(job) {
           S._generation = knownGeneration;
           S._rev = Math.max(lastRev, stored?._rev || 0, S._rev || 0) + 1;
           S._instance = INSTANCE_ID; S._savedAt = Date.now(); S.lastSeenAt = Date.now();
-          const written = writeConfirmed(S);
+          const written = writeConfirmed(S, name);
           if (!written.ok) {
             txUiQueue = []; restoreSnapshot(snap);
             result = { ok: false, reason: written.reason, adopted, changed: false, value };
@@ -453,6 +467,8 @@ function transact(name, intent, opts = {}) {
     const value = intent();
     return Promise.resolve({ ok: true, reason: "nested", value });
   }
+  if (activeTabState === "blocked" || activeTabState === "pending")
+    return Promise.resolve({ ok: false, reason: "other-tab", changed: false });
   if (!locksAvailable) {
     showLocksWarning();
     if (!opts.quiet)
@@ -2796,8 +2812,11 @@ document.querySelectorAll("[data-icon]").forEach(el => {
 });
 
 /* ---------- início ---------- */
-showLocksWarning();
-S = load();
+function initGame() {
+  if (gameInitialized) return;
+  gameInitialized = true;
+  showLocksWarning();
+  S = load();
 if (S) {
   const restored = restoreDungeonRun(S.dungeonRun);
   if (restored) {
@@ -2823,8 +2842,32 @@ if (S) {
       startBattle(savedBattle.foe, savedBattle);
     } else recoverPendingEncounter();
   } });
-} else showStarter();
-requestAnimationFrame(frame);
+  } else showStarter();
+  requestAnimationFrame(frame);
+}
+/* D14: aba ativa única. Lock de vida inteira com nome separado do lock
+   transacional (Web Lock não é reentrante). Segunda aba não inicializa,
+   não grava e espera; quando a dona fecha, assume e recarrega o save. */
+function acquireActiveTab() {
+  if (!locksAvailable) { activeTabState = "unavailable"; initGame(); return; }
+  const hold = () => new Promise(resolve => { releaseActiveTabHold = resolve; });
+  const becomeOwner = async lock => {
+    if (!lock) {
+      activeTabState = "blocked";
+      $("#other-tab-warning")?.classList.remove("hidden");
+      navigator.locks.request(ACTIVE_TAB_LOCK_NAME, becomeOwner).catch(() => {});
+      return;
+    }
+    activeTabState = "owner";
+    $("#other-tab-warning")?.classList.add("hidden");
+    initGame();
+    await hold();
+  };
+  navigator.locks.request(ACTIVE_TAB_LOCK_NAME, { ifAvailable: true }, becomeOwner)
+    .catch(() => { activeTabState = "unavailable"; initGame(); });
+}
+acquireActiveTab();
+window.addEventListener("pagehide", () => { if (releaseActiveTabHold) releaseActiveTabHold(); });
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("sw.js?v=491", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});

@@ -167,7 +167,7 @@ globalThis.localStorage = {
 };
 globalThis.window = { addEventListener() {}, devicePixelRatio: 1 };
 // Web Locks síncrono determinístico: callback roda na hora (E2 v30)
-Object.defineProperty(globalThis, "navigator", { value: { locks: { request: (name, cb) => Promise.resolve(cb()) } }, configurable: true });
+Object.defineProperty(globalThis, "navigator", { value: { locks: { request: (name, a, b) => Promise.resolve((b || a)({ name })) } }, configurable: true });
 globalThis.location = { protocol: "file:" };
 globalThis.confirm = () => true;
 

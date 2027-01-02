@@ -147,7 +147,7 @@ function makeInstance(name, { locks = true } = {}) {
     removeItem: k => store.delete(k),
   };
   inst.navigator = locks
-    ? { locks: { request: (n, cb) => lockManager.request(name, n, cb) } }
+    ? { locks: { request: (n, a, b) => n.endsWith(":active-tab") ? Promise.resolve((b || a)({ name: n })) : lockManager.request(name, n, b || a) } }
     : {};
   return inst;
 }
