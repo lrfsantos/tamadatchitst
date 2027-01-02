@@ -90,6 +90,20 @@ export function ensureBauSprites(){
   return bausPromise;
 }
 export function resetDungeonCamera(){camState=null;fogCache=null;}
+export function dungeonTileAt(canvas, clientX, clientY) {
+  if (!canvas || !camState) return null;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const px = (clientX - rect.left) * canvas.width / rect.width;
+  const py = (clientY - rect.top) * canvas.height / rect.height;
+  const tw = canvas.width / camState.w;
+  const th = (canvas.height - 26) / camState.h;
+  if (py < 26 || px < 0 || py >= canvas.height) return null;
+  const x = Math.floor(camState.x + px / tw);
+  const y = Math.floor(camState.y + (py - 26) / th);
+  return x >= 0 && y >= 0 && x < camState.w + camState.x && y < camState.h + camState.y
+    ? { x, y } : null;
+}
 // Névoa: visibleTiles só recalcula quando mapa/posição lógica mudam,
 // nunca a cada frame de animação.
 function cachedVisible(d,x,y){
