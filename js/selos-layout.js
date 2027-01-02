@@ -29,13 +29,13 @@ export const SEAL_DOORS = Object.freeze([
 ]);
 
 export const SEAL_CIRCUITS = Object.freeze([
-  { id: "arquivo", symbol: "arquivo", source: { x: 10, y: 10, direction: "E" }, mirrors: [{ x: 18, y: 10, orientation: "\\" }], receiver: { x: 18, y: 18 }, interactions: 1,
+  { id: "arquivo", symbol: "arquivo", source: { x: 10, y: 10, direction: "E" }, mirrors: [{ x: 18, y: 10, orientation: "/", solutionOrientation: "\\" }], receiver: { x: 18, y: 18 }, interactions: 1,
     ray: [[10,10],[18,10],[18,18]] },
-  { id: "reliquia", symbol: "reliquia", source: { x: 10, y: 60, direction: "E" }, mirrors: [{ x: 18, y: 60, orientation: "\\" }, { x: 18, y: 70, orientation: "\\" }], receiver: { x: 26, y: 70 }, interactions: 2,
+  { id: "reliquia", symbol: "reliquia", source: { x: 10, y: 60, direction: "E" }, mirrors: [{ x: 18, y: 60, orientation: "/", solutionOrientation: "\\" }, { x: 18, y: 70, orientation: "/", solutionOrientation: "\\" }], receiver: { x: 26, y: 70 }, interactions: 2,
     ray: [[10,60],[18,60],[18,70],[26,70]] },
-  { id: "guardiao", symbol: "guardiao", source: { x: 95, y: 60, direction: "W" }, mirrors: [{ x: 90, y: 60, orientation: "/" }, { x: 90, y: 70, orientation: "\\" }, { x: 98, y: 70, orientation: "\\" }], receiver: { x: 98, y: 78 }, interactions: 3,
+  { id: "guardiao", symbol: "guardiao", source: { x: 95, y: 60, direction: "W" }, mirrors: [{ x: 90, y: 60, orientation: "\\", solutionOrientation: "/" }, { x: 90, y: 70, orientation: "/", solutionOrientation: "\\" }, { x: 98, y: 70, orientation: "/", solutionOrientation: "\\" }], receiver: { x: 98, y: 78 }, interactions: 3,
     ray: [[95,60],[90,60],[90,70],[98,70],[98,78]] },
-  { id: "vigia", symbol: "vigia", source: { x: 60, y: 10, direction: "E" }, mirrors: [{ x: 66, y: 10, orientation: "\\" }, { x: 66, y: 20, orientation: "\\" }, { x: 76, y: 20, orientation: "\\" }, { x: 76, y: 30, orientation: "/" }], receiver: { x: 66, y: 30 }, interactions: 4,
+  { id: "vigia", symbol: "vigia", source: { x: 60, y: 10, direction: "E" }, mirrors: [{ x: 66, y: 10, orientation: "/", solutionOrientation: "\\" }, { x: 66, y: 20, orientation: "/", solutionOrientation: "\\" }, { x: 76, y: 20, orientation: "/", solutionOrientation: "\\" }, { x: 76, y: 30, orientation: "\\", solutionOrientation: "/" }], receiver: { x: 66, y: 30 }, interactions: 4,
     ray: [[60,10],[66,10],[66,20],[76,20],[76,30],[66,30]] },
 ]);
 
@@ -150,6 +150,63 @@ export function buildSealFloor({ seed = 1 } = {}) {
     symbols: { arquivo: false, reliquia: false, guardiao: false, vigia: false },
     events: { restUsed: false, mysterySeen: false },
   };
+}
+
+const DIRS = Object.freeze({
+  E: { x: 1, y: 0 }, W: { x: -1, y: 0 },
+  N: { x: 0, y: -1 }, S: { x: 0, y: 1 },
+});
+const REFLECT = Object.freeze({
+  "/": Object.freeze({ E: "N", N: "E", W: "S", S: "W" }),
+  "\\": Object.freeze({ E: "S", S: "E", W: "N", N: "W" }),
+});
+export function rotateSealMirror(map, circuitId, mirrorIndex) {
+  const circuit = map?.circuits?.find(c => c.id === circuitId);
+  const mirror = circuit?.mirrors?.[mirrorIndex];
+  if (!mirror) return { ok: false, reason: "mirror-not-found" };
+  mirror.orientation = mirror.orientation === "/" ? "\\" : "/";
+  return { ok: true, orientation: mirror.orientation };
+}
+export function evaluateSealCircuit(map, circuitId) {
+  const circuit = map?.circuits?.find(c => c.id === circuitId);
+  if (!circuit) return { ok: false, reason: "circuit-not-found", path: [] };
+  let x = circuit.source.x, y = circuit.source.y;
+  let direction = circuit.source.direction;
+  const mirrors = new Map(circuit.mirrors.map(m => [k(m.x, m.y), m]));
+  const path = [];
+  const receiverKey = k(circuit.receiver.x, circuit.receiver.y);
+  for (let step = 0; step < map.W * map.H; step++) {
+    const id = k(x, y);
+    path.push({ x, y });
+    if (id === receiverKey) return { ok: true, hitReceiver: true, path, steps: step };
+    const mirror = mirrors.get(id);
+    if (mirror) {
+      const next = REFLECT[mirror.orientation]?.[direction];
+      if (!next) return { ok: false, reason: "invalid-mirror", path, steps: step };
+      direction = next;
+    }
+    const delta = DIRS[direction];
+    x += delta.x; y += delta.y;
+    if (x < 0 || y < 0 || x >= map.W || y >= map.H)
+      return { ok: false, reason: "out-of-bounds", path, steps: step + 1 };
+    if (map.grid[y][x] !== 0)
+      return { ok: false, reason: "blocked", blockedAt: { x, y }, path, steps: step + 1 };
+  }
+  return { ok: false, reason: "ray-limit", path, steps: path.length };
+}
+export function activateSealCircuit(map, circuitId) {
+  const circuit = map?.circuits?.find(c => c.id === circuitId);
+  if (!circuit) return { ok: false, reason: "circuit-not-found" };
+  const result = evaluateSealCircuit(map, circuitId);
+  if (!result.hitReceiver) return { ok: false, reason: result.reason || "receiver-not-hit", trace: result };
+  const wasActive = map.symbols?.[circuit.symbol] === true;
+  map.symbols ??= {};
+  map.symbols[circuit.symbol] = true;
+  return { ok: true, activated: !wasActive, symbol: circuit.symbol, trace: result };
+}
+export function canUseSealExit(map) {
+  return ["arquivo", "reliquia", "guardiao", "vigia"]
+    .every(symbol => map?.symbols?.[symbol] === true);
 }
 
 export function validateSealFloor(map) {
