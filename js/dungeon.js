@@ -456,6 +456,28 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
       for(const mirror of circuit.mirrors)addMechanism("seal-mirror",mirror,mirror);
       addMechanism("seal-receiver",circuit.receiver);
     }
+    const allSymbols = ["arquivo","reliquia","guardiao","vigia"]
+      .every(symbol => d.symbols?.[symbol] === true);
+    for (const object of (d.objects || [])) {
+      if (!["seal-medallion","crystal-cluster"].includes(object.type)) continue;
+      entities.push({ y: object.y, draw: () => {
+        if (!inView(object.x,object.y) ||
+            tileVisibility(d,player.x,player.y,object.x,object.y,visible) !== "visible") return;
+        const key = object.type === "seal-medallion"
+          ? (allSymbols ? "seal_medallion_active" : "seal_medallion")
+          : (allSymbols ? "seal_crystal_active" : "seal_crystal_blue");
+        const img = tileImg(key);
+        const cx=X(object.x)+tw/2, base=Y(object.y)+th*.92;
+        if (img && img.complete && img.naturalWidth) {
+          ctx.save();ctx.imageSmoothingEnabled=false;
+          if(object.type==="seal-medallion")
+            ctx.drawImage(img,cx-tw*.68,Y(object.y)+th*.2,tw*1.36,th*.72);
+          else
+            ctx.drawImage(img,cx-tw*.62,base-th*1.58,tw*1.24,th*1.58);
+          ctx.restore();
+        }
+      }});
+    }
   }
   // V49.1: Draughen (Vigia) EM PÉ em frente ao trono (tile do chefe,
   // trono sólido logo atrás ao norte), idle frontal orientado ao
