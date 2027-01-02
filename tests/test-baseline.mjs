@@ -351,7 +351,7 @@ console.log("test-baseline OK — correções A, B e C");
   assert.match(app, /const LOCK_NAME = `\$\{SAVE_KEY\}:write`/, "lock namespaced pela chave");
   assert.match(app, /_deleted: true/, "reset grava tombstone");
   assert.doesNotMatch(app, /localStorage\.removeItem/, "sem removeItem como reset");
-  assert.doesNotMatch(app, /addEventListener\("pagehide"/, "pagehide não escreve");
+  assert.match(app, /addEventListener\("pagehide", \(\) => \{ if \(releaseActiveTabHold\) releaseActiveTabHold\(\); \}\)/, "pagehide só libera aba ativa, não escreve");
   assert.match(app, /locks-unavailable/, "sem Web Locks bloqueia escrita");
   console.log("I E2 Web Locks + tombstone + degradado OK");
 }
