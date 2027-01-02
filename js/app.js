@@ -1,7 +1,7 @@
 // Umbra Pals — lógica principal (pet virtual + masmorra + batalha + lojinha).
 import { LINES, ENEMIES, ITEMS, PREMIUM, EVOLVE_LEVELS, SAVE_KEY } from "./data.js?v=491";
 import { drawMonster, drawHomeScene, drawPoop, drawSprite, drawArena, bgScale, OW_BY_KIND, OW_BY_ENEMY, BT_BY_ENEMY, FLOAT_KINDS, FLOAT_ENEMIES, iconUri, CHAR_BY_KIND, CHAR_BY_ENEMY, DRIVE_CHARS, poseKey, angleKey } from "./art.js?v=491";
-import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera } from "./dungeon.js?v=491";
+import { generateDungeon, isWalkable, drawDungeon, resetDungeonCamera, dungeonTileAt } from "./dungeon.js?v=491";
 import { chestName, claimChest } from "./baus.js?v=491";
 import { createExpedition, ensureFloor, saveFloorState, discover, guardianTemplate, claimCompletion, DUNGEON_CONFIG } from "./expedition.js?v=491";
 import { normalizeBossBattle, onBossHpDepleted, beginTransformation, completeTransformation, bossCommandsLocked, bossStateOf, resolveBossRewards } from "./boss.js?v=491";
@@ -731,6 +731,20 @@ function adjacentSealMirror() {
   }
   return null;
 }
+function sealMirrorAtTile(x, y) {
+  if (!dungeon || dungeon.layoutId !== "selos-floor2-v1") return null;
+  for (const circuit of (dungeon.circuits || [])) {
+    if (dungeon.symbols?.[circuit.symbol]) continue;
+    const index = circuit.mirrors.findIndex(m => m.x === x && m.y === y);
+    if (index >= 0) {
+      const mirror = circuit.mirrors[index];
+      if (Math.abs(player.x - x) + Math.abs(player.y - y) === 1)
+        return { circuitId: circuit.id, symbol: circuit.symbol, index, mirror };
+      return { circuitId: circuit.id, symbol: circuit.symbol, index, mirror, tooFar: true };
+    }
+  }
+  return null;
+}
 function updateSealInteractionButton() {
   const btn = $("#seal-interact");
   if (!btn) return;
@@ -740,13 +754,13 @@ function updateSealInteractionButton() {
   btn.disabled = !available;
   if (target) btn.textContent = `Girar espelho (${target.mirror.orientation})`;
 }
-function interactSealMirror() {
+function interactSealMirror(targetOverride = null) {
   if (!S || !dungeon || inBattle || persistBlocked) return Promise.resolve(false);
-  const target = adjacentSealMirror();
-  if (!target) { toast("Chegue ao lado de um espelho para girá-lo."); return Promise.resolve(false); }
+  const target = targetOverride ? sealMirrorAtTile(targetOverride.x, targetOverride.y) : adjacentSealMirror();
+  if (!target || target.tooFar) { toast("Chegue ao lado do espelho para girá-lo."); return Promise.resolve(false); }
   return transact("rotate-seal-mirror", () => {
-    const live = adjacentSealMirror();
-    if (!live || live.circuitId !== target.circuitId || live.index !== target.index)
+    const live = targetOverride ? sealMirrorAtTile(targetOverride.x, targetOverride.y) : adjacentSealMirror();
+    if (!live || live.tooFar || live.circuitId !== target.circuitId || live.index !== target.index)
       return { rollback: true, reason: "mirror-no-longer-adjacent" };
     const rotated = rotateSealMirror(dungeon, live.circuitId, live.index);
     if (!rotated.ok) return { rollback: true, reason: rotated.reason };
@@ -2630,6 +2644,15 @@ document.querySelectorAll("[data-dev]").forEach(b =>
   }));
 $("#enter-dungeon").addEventListener("click", () => enterDungeon());
 $("#seal-interact")?.addEventListener("click", () => interactSealMirror());
+$("#dungeon-canvas")?.addEventListener("pointerdown", e => {
+  if (!dungeon || dungeon.layoutId !== "selos-floor2-v1" || inBattle || persistBlocked) return;
+  const tile = dungeonTileAt(e.currentTarget, e.clientX, e.clientY);
+  if (!tile) return;
+  const target = sealMirrorAtTile(tile.x, tile.y);
+  if (!target) return;
+  e.preventDefault();
+  interactSealMirror(tile);
+});
 /* Joystick virtual analógico (substitui as setas no mobile).
    Fonte única: enquanto o joystick controla, teclado é ignorado. */
 let joyPointer = null, joyMode = "inativo", joyInput = null, joyRaf = null;
