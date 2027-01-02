@@ -81,36 +81,27 @@ function carveDoor(grid, door) {
 export function buildSealFloor({ seed = 1 } = {}) {
   const { W, H } = SEAL_MAP_SIZE;
   const grid = Array.from({ length: H }, () => Array(W).fill(1));
-  // Piso interno dos setores. As divisórias internas transformam cada
-  // setor aberto em nove câmaras menores, ligadas por passagens reais.
-  // As aberturas são simétricas e mantêm rotas alternativas entre salas.
+  // Piso interno dos setores. Duas paredes verticais e duas horizontais
+  // contínuas dividem cada setor em nove câmaras reais. Cada divisória
+  // recebe três vãos de 3 tiles, alinhados e repetíveis entre setores.
   for (const s of SEAL_SECTORS)
     for (let y = s.y + 1; y < s.y + s.height - 1; y++)
       for (let x = s.x + 1; x < s.x + s.width - 1; x++) grid[y][x] = 0;
-  const carveInternalDoor = (x, y, horizontal) => {
-    for (let i = -1; i <= 1; i++) {
-      const xx = horizontal ? x + i : x;
-      const yy = horizontal ? y : y + i;
-      if (xx > 0 && yy > 0 && xx < W - 1 && yy < H - 1) grid[yy][xx] = 0;
-    }
-  };
   for (const s of SEAL_SECTORS) {
-    const cx = s.x + 14, cy = s.y + 22;
-    for (const x of [s.x + 9, s.x + 18])
-      for (const y of [s.y + 9, s.y + 22, s.y + 35])
-        grid[y][x] = 1;
-    for (const y of [s.y + 14, s.y + 29])
-      for (const x of [s.x + 6, s.x + 14, s.x + 22])
-        grid[y][x] = 1;
-    for (const x of [s.x + 9, s.x + 18])
-      for (const y of [s.y + 9, s.y + 22, s.y + 35])
-        carveInternalDoor(x, y, false);
-    for (const y of [s.y + 14, s.y + 29])
-      for (const x of [s.x + 6, s.x + 14, s.x + 22])
-        carveInternalDoor(x, y, true);
-    // Eixos de circulação centrais conectam as nove câmaras.
-    for (let x = s.x + 1; x < s.x + s.width - 1; x++) grid[cy][x] = 0;
-    for (let y = s.y + 1; y < s.y + s.height - 1; y++) grid[y][cx] = 0;
+    const verticalWalls = [s.x + 9, s.x + 18];
+    const horizontalWalls = [s.y + 14, s.y + 29];
+    for (const x of verticalWalls)
+      for (let y = s.y + 1; y < s.y + s.height - 1; y++) grid[y][x] = 1;
+    for (const y of horizontalWalls)
+      for (let x = s.x + 1; x < s.x + s.width - 1; x++) grid[y][x] = 1;
+    // Vãos verticais: três passagens de 3 tiles por divisória.
+    for (const x of verticalWalls)
+      for (const center of [s.y + 7, s.y + 22, s.y + 36])
+        for (let dy = -1; dy <= 1; dy++) grid[center + dy][x] = 0;
+    // Vãos horizontais: três passagens de 3 tiles por divisória.
+    for (const y of horizontalWalls)
+      for (const center of [s.x + 5, s.x + 14, s.x + 23])
+        for (let dx = -1; dx <= 1; dx++) grid[y][center + dx] = 0;
   }
   // Os corredores dos feixes são também piso transitável até cada
   // espelho/fonte/receptor. A geometria não pode bloquear a solução.
