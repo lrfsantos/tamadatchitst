@@ -24,6 +24,7 @@ import {
 import { normalizeTamerChoice, createTamerAnimator, tamerBobPx, tamerTargetHeight } from "./tamer.js?v=491";
 import { joystickInput, StepAccumulator, resolveDiagonalStep } from "./joystick.js?v=491";
 import { JOYSTICK_SPRITES } from "./sprites-joystick.js?v=491";
+import { rotateSealMirror, activateSealCircuit, canUseSealExit } from "./selos-layout.js?v=491";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -712,6 +713,55 @@ function renderNow() {
   renderShop();
   updateHud();
   updateDungeonButton();
+  updateSealInteractionButton();
+}
+
+function adjacentSealMirror() {
+  if (!dungeon || dungeon.layoutId !== "selos-floor2-v1" || !player ||
+      (expedition?.currentFloor ?? S?.floor) !== 2) return null;
+  for (const circuit of (dungeon.circuits || [])) {
+    if (dungeon.symbols?.[circuit.symbol]) continue; // circuito concluído fica selado
+    for (let i = 0; i < circuit.mirrors.length; i++) {
+      const mirror = circuit.mirrors[i];
+      if (Math.abs(player.x - mirror.x) + Math.abs(player.y - mirror.y) === 1)
+        return { circuitId: circuit.id, symbol: circuit.symbol, index: i, mirror };
+    }
+  }
+  return null;
+}
+function updateSealInteractionButton() {
+  const btn = $("#seal-interact");
+  if (!btn) return;
+  const target = adjacentSealMirror();
+  const available = !!target && !inBattle && !!S && !persistBlocked;
+  btn.classList.toggle("hidden", !available);
+  btn.disabled = !available;
+  if (target) btn.textContent = `Girar espelho (${target.mirror.orientation})`;
+}
+function interactSealMirror() {
+  if (!S || !dungeon || inBattle || persistBlocked) return Promise.resolve(false);
+  const target = adjacentSealMirror();
+  if (!target) { toast("Chegue ao lado de um espelho para girá-lo."); return Promise.resolve(false); }
+  return transact("rotate-seal-mirror", () => {
+    const live = adjacentSealMirror();
+    if (!live || live.circuitId !== target.circuitId || live.index !== target.index)
+      return { rollback: true, reason: "mirror-no-longer-adjacent" };
+    const rotated = rotateSealMirror(dungeon, live.circuitId, live.index);
+    if (!rotated.ok) return { rollback: true, reason: rotated.reason };
+    const activation = activateSealCircuit(dungeon, live.circuitId);
+    const count = Object.values(dungeon.symbols || {}).filter(Boolean).length;
+    if (activation.ok && activation.activated) {
+      dlog(`O símbolo ${live.symbol} foi restaurado. Símbolos ativos: ${count}/4.`);
+      toast(`Símbolo restaurado: ${count}/4`);
+    } else {
+      dlog(`Espelho ${live.index + 1} do circuito ${live.symbol} girado para ${rotated.orientation}.`);
+    }
+    render();
+    return { rotated: true, activated: !!activation.activated, count };
+  }, { after: result => {
+    if (!result.ok && !result.adopted) toast("Não foi possível salvar a rotação do espelho. Tente novamente.");
+    updateSealInteractionButton();
+  } });
 }
 
 let galleryDone = false;
@@ -1301,6 +1351,11 @@ function move(dx, dy, opts = {}) {
   if (!dungeon || inBattle || !S) return;
   if (!opts.confirmedTransition && player && !S.encounter?.pending && !S.battleRun) {
     const nx = player.x + dx, ny = player.y + dy;
+    if (dungeon.layoutId === "selos-floor2-v1" && nx === dungeon.exit.x && ny === dungeon.exit.y && !canUseSealExit(dungeon)) {
+      const count = Object.values(dungeon.symbols || {}).filter(Boolean).length;
+      toast(`Símbolos restaurados: ${count}/4. O portal permanece fechado.`);
+      joyStop(); return;
+    }
     // sair do tile de chegada rearma a passagem; sair da posição do
     // "Não" limpa a supressão (voltar a tentar pergunta de novo)
     if (arrivalDisarm && (nx !== arrivalDisarm.x || ny !== arrivalDisarm.y) &&
@@ -1332,6 +1387,8 @@ function move(dx, dy, opts = {}) {
     if (isSleeping(S)) { blockedBySleep(); return { moved: false }; }
     if (S.encounter?.pending) return { moved: false, recover: true };
     const nx = player.x + dx, ny = player.y + dy;
+    if (dungeon.layoutId === "selos-floor2-v1" && nx === dungeon.exit.x && ny === dungeon.exit.y && !canUseSealExit(dungeon))
+      return { moved: false, blockedExit: true, symbolCount: Object.values(dungeon.symbols || {}).filter(Boolean).length };
     if (!isWalkable(dungeon, nx, ny)) return { moved: false }; // colisão: nada muda
     player.x = nx; player.y = ny; // movimento válido confirmado
     discover(dungeon, nx, ny);
@@ -1446,6 +1503,7 @@ function move(dx, dy, opts = {}) {
       render();
       return;
     }
+    if (result.value?.blockedExit) { toast(`Símbolos restaurados: ${result.value.symbolCount}/4. O portal permanece fechado.`); return; }
     if (captured?.chest) tamerActionFx = { name: "abrir-bau", token: `bau-${performance.now()}`, until: performance.now() / 1000 + 0.85 };
     if (result.value?.advanced) armArrivalDisarm();
     if (result.value?.recover) { recoverPendingEncounter(); return; }
@@ -2562,6 +2620,7 @@ document.querySelectorAll("[data-dev]").forEach(b =>
     transact(`dev-${b.dataset.dev}`, () => { devTools[b.dataset.dev](); render(); });
   }));
 $("#enter-dungeon").addEventListener("click", () => enterDungeon());
+$("#seal-interact")?.addEventListener("click", () => interactSealMirror());
 /* Joystick virtual analógico (substitui as setas no mobile).
    Fonte única: enquanto o joystick controla, teclado é ignorado. */
 let joyPointer = null, joyMode = "inativo", joyInput = null, joyRaf = null;
@@ -2641,6 +2700,7 @@ document.addEventListener("keydown", e => {
   }
   if (joyPointer !== null) return; // fonte única de movimento
   if (!dungeon || $("#tab-dungeon").classList.contains("hidden")) return;
+  if (e.key.toLowerCase() === "e") { e.preventDefault(); interactSealMirror(); return; }
   const map = { ArrowUp: [0,-1], w: [0,-1], ArrowDown: [0,1], s: [0,1],
                 ArrowLeft: [-1,0], a: [-1,0], ArrowRight: [1,0], d: [1,0] };
   const d = map[e.key] || map[e.key.toLowerCase()];
