@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateFiniteFloor, NEW_DUNGEON_ID } from "../js/expedition.js?v=491";
 import { serializeDungeonRun, restoreDungeonRun, stepSealEncounterDistance, SEAL_ENCOUNTER_WARMUP_STEPS, SEAL_ENCOUNTER_CHANCE } from "../js/rules.js?v=491";
-import { buildSealFloor, validateSealFloor, SEAL_LAYOUT_ID, SEAL_DOORS, SEAL_SECTORS, SEAL_CIRCUITS, rotateSealMirror, evaluateSealCircuit, activateSealCircuit, canUseSealExit } from "../js/selos-layout.js";
+import { buildSealFloor, validateSealFloor, SEAL_LAYOUT_ID, SEAL_DOORS, SEAL_SECTORS, SEAL_CIRCUITS, rotateSealMirror, evaluateSealCircuit, activateSealCircuit, claimSealSymbolReward, SEAL_SYMBOL_REWARDS, canUseSealExit } from "../js/selos-layout.js";
 
 const map = buildSealFloor({ seed: 12345 });
 const report = validateSealFloor(map);
@@ -70,6 +70,14 @@ for (const circuit of map.circuits) {
   const duplicate = activateSealCircuit(map, circuit.id);
   assert.equal(duplicate.ok, true);
   assert.equal(duplicate.activated, false, "ativação duplicada concederia nova recompensa");
+  const reward = claimSealSymbolReward(map, circuit.symbol);
+  assert.equal(reward.ok, true);
+  assert.equal(reward.claimed, true);
+  assert.deepEqual(reward.reward, SEAL_SYMBOL_REWARDS[circuit.symbol]);
+  const rewardDuplicate = claimSealSymbolReward(map, circuit.symbol);
+  assert.equal(rewardDuplicate.ok, true);
+  assert.equal(rewardDuplicate.claimed, false, "recompensa individual foi duplicada");
+
 }
 assert.equal(canUseSealExit(map), true, "saída não liberou após os quatro símbolos");
 const savedRun = serializeDungeonRun(map, { x: 70, y: 86, px: 70, py: 86 });
