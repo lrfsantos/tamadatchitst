@@ -2,6 +2,7 @@
 // Sem DOM/localStorage: app.js persiste via transact().
 import { guardianTemplate as economyGuardianTemplate, GUARDIAN_CONFIG } from "./economy.js?v=491";
 import { CHEST_CATEGORIES, CHEST_ORIENTATIONS } from "./baus.js?v=491";
+import { buildSealFloor } from "./selos-layout.js?v=491";
 export { GUARDIAN_CONFIG };
 
 export const CAMERA_VIEW = { w: 9, h: 7 };
@@ -341,6 +342,14 @@ const DESIGNED_LAYOUTS = {
     dangerous: [] },
 };
 export function generateDesignedFloor({seed=1,floor=1}={}){
+  // Segundo andar: planta fixa do Domínio dos Selos, sem geração procedural.
+  if (floor === 2) {
+    const mapSeed = floorSeed(seed, NEW_DUNGEON_ID, floor);
+    const map = buildSealFloor({ seed: mapSeed });
+    map.seed = mapSeed;
+    discover(map, map.start.x, map.start.y);
+    return map;
+  }
   const layout = DESIGNED_LAYOUTS[floor] || DESIGNED_LAYOUTS[1];
   const W=21,H=15, grid=Array.from({length:H},()=>Array(W).fill(1)), rooms=[];
   layout.rooms.forEach(([type,x,y,w,h],i)=>{
