@@ -9,7 +9,7 @@ import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, registerSp
 import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=491";
 import { createTamerAnimator, tamerDirFromFacing, turnAnim, tamerBobPx } from "./tamer.js?v=491";
 import { chestSpriteKey, chestCategory, CHEST_CATEGORIES } from "./baus.js?v=491";
-import { evaluateSealCircuit } from "./selos-layout.js?v=491";
+import { evaluateSealCircuit, canUseSealExit } from "./selos-layout.js?v=491";
 
 // Tocador próprio da exploração (independente do da batalha).
 const bossAnimator = createVigiaAnimator();
@@ -253,31 +253,50 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   // portal de saída (nunca na sala do chefe: ali quem espera é o Vigia)
   if(!bossRoom && inView(d.exit.x,d.exit.y)) {
     const cx = X(d.exit.x) + tw / 2, cy = Y(d.exit.y) + th / 2;
-    const pulse = 0.75 + 0.25 * Math.sin(t * 3);
-    ctx.save();
-    ctx.globalAlpha = 0.35 * pulse;
-    ctx.fillStyle = "#3fd0c9";
-    ctx.beginPath(); ctx.ellipse(cx, cy, tw * 0.62, th * 0.72, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    // escada descendo sob o portal + imagem do portal girando devagar
-    drawTexture(ctx, "tile_stairs_down", X(d.exit.x) - tw * 0.15, Y(d.exit.y) - th * 0.4, tw * 1.3, th * 1.45, 9);
-    const pim = tileImg("tile_portal");
-    if (pim) {
-      const r = tw * 0.52 * pulse;
+    const locked = d.layoutId === "selos-floor2-v1" && !canUseSealExit(d);
+    if (locked) {
+      const medallion = tileImg("seal_medallion");
       ctx.save();
-      ctx.beginPath(); ctx.ellipse(cx, cy - wallH * 0.3, r, r * 1.15, 0, 0, Math.PI * 2); ctx.clip();
-      ctx.translate(cx, cy - wallH * 0.3); ctx.rotate(t * 0.35);
-      ctx.drawImage(pim, -r * 1.25, -r * 1.25, r * 2.5, r * 2.5);
+      ctx.globalAlpha = .9;
+      if (medallion && medallion.complete && medallion.naturalWidth) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(medallion,cx-tw*.62,cy-th*.35,tw*1.24,th*.72);
+      } else {
+        ctx.fillStyle="rgba(20,16,44,.9)";
+        ctx.beginPath();ctx.arc(cx,cy,tw*.38,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle="#8f7fe8";ctx.lineWidth=3;ctx.stroke();
+      }
       ctx.restore();
-      ctx.strokeStyle = "rgba(120,220,255,.85)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(cx, cy - wallH * 0.3, r, r * 1.15, 0, 0, Math.PI * 2); ctx.stroke();
+      const count=Object.values(d.symbols||{}).filter(Boolean).length;
+      ctx.fillStyle="#e8dcff";ctx.font=`700 ${Math.max(11,th*.4)}px system-ui`;
+      ctx.textAlign="center";ctx.fillText(`SELOS ${count}/4`,cx,Y(d.exit.y)-4);
+      ctx.textAlign="left";
     } else {
-      ctx.strokeStyle = "#3fd0c9"; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(cx, cy - wallH * 0.32, tw * 0.34, wallH * 0.52, 0, 0, Math.PI * 2); ctx.stroke();
+      const pulse = 0.75 + 0.25 * Math.sin(t * 3);
+      ctx.save();
+      ctx.globalAlpha = 0.35 * pulse;
+      ctx.fillStyle = "#3fd0c9";
+      ctx.beginPath(); ctx.ellipse(cx, cy, tw * 0.62, th * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      drawTexture(ctx, "tile_stairs_down", X(d.exit.x) - tw * 0.15, Y(d.exit.y) - th * 0.4, tw * 1.3, th * 1.45, 9);
+      const pim = tileImg("tile_portal");
+      if (pim) {
+        const r = tw * 0.52 * pulse;
+        ctx.save();
+        ctx.beginPath(); ctx.ellipse(cx, cy - wallH * 0.3, r, r * 1.15, 0, 0, Math.PI * 2); ctx.clip();
+        ctx.translate(cx, cy - wallH * 0.3); ctx.rotate(t * 0.35);
+        ctx.drawImage(pim, -r * 1.25, -r * 1.25, r * 2.5, r * 2.5);
+        ctx.restore();
+        ctx.strokeStyle = "rgba(120,220,255,.85)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(cx, cy - wallH * 0.3, r, r * 1.15, 0, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.strokeStyle = "#3fd0c9"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(cx, cy - wallH * 0.32, tw * 0.34, wallH * 0.52, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = "#bff5f1"; ctx.font = `700 ${Math.max(11, th * 0.42)}px system-ui`;
+      ctx.textAlign = "center"; ctx.fillText("portal", cx, Y(d.exit.y) - 4);
+      ctx.textAlign = "left";
     }
-    ctx.fillStyle = "#bff5f1"; ctx.font = `700 ${Math.max(11, th * 0.42)}px system-ui`;
-    ctx.textAlign = "center"; ctx.fillText("portal", cx, Y(d.exit.y) - 4);
-    ctx.textAlign = "left";
   }
   // baús de ITEM: baú clássico de madeira (sem olhos/dentes/pernas —
   // esse é o baú MONSTRO, personagem próprio, nunca usado aqui).
