@@ -9,6 +9,9 @@ on:
       - feature/dominio-selos-stage1
     paths:
       - "js/selos-layout.js"
+      - "js/dungeon.js"
+      - "js/app.js"
+      - "index.html"
       - "tests/selos-layout.test.mjs"
       - ".github/workflows/selos-layout.yml"
 jobs:
@@ -19,5 +22,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Verificar sintaxe dos módulos alterados
+        run: |
+          node --check js/selos-layout.js
+          node --check js/dungeon.js
+          node --check js/app.js
       - name: Validar planta e circuitos
         run: node tests/selos-layout.test.mjs
