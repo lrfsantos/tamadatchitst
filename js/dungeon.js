@@ -90,6 +90,13 @@ export function ensureBauSprites(){
   return bausPromise;
 }
 export function resetDungeonCamera(){camState=null;fogCache=null;}
+let selosPromise = null;
+export function ensureSealSprites() {
+  if (!selosPromise) selosPromise = import("./sprites-selos.js?v=491")
+    .then(m => { registerSprites(m.SELOS_SPRITES); return true; })
+    .catch(() => { selosPromise = null; return false; });
+  return selosPromise;
+}
 export function dungeonTileAt(canvas, clientX, clientY) {
   if (!canvas || !camState) return null;
   const rect = canvas.getBoundingClientRect();
@@ -154,6 +161,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   const wallH = th * 0.95;
   const X = x => (x-camState.x) * tw, Y = y => 26 + (y-camState.y) * th;
   const visible = cachedVisible(d, player.x, player.y);
+  if (d.layoutId === "selos-floor2-v1") ensureSealSprites();
   // Domínio dos Selos: feixes são calculados do estado atual dos espelhos
   // e desenhados somente nos tiles já visíveis; paredes continuam por cima.
   if (d.layoutId === "selos-floor2-v1") {
@@ -406,28 +414,41 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
         ctx.save();
         ctx.fillStyle="rgba(0,0,0,.48)";
         ctx.beginPath();ctx.ellipse(cx,base+2,tw*.34,th*.11,0,0,Math.PI*2);ctx.fill();
-        if(type==="seal-mirror"){
+        const active = d.symbols?.[circuit.symbol] === true;
+        const spriteKey = type === "seal-mirror" ? "seal_mirror"
+          : type === "seal-source" ? (active ? "seal_source_active" : "seal_source")
+          : (active ? "seal_receiver_active" : "seal_receiver");
+        const img = tileImg(spriteKey);
+        if (img && img.complete && img.naturalWidth) {
+          ctx.imageSmoothingEnabled = false;
+          const dw = type === "seal-mirror" ? tw * 1.12 : type === "seal-source" ? tw * .82 : tw * 1.05;
+          const dh = type === "seal-mirror" ? th * 1.42 : type === "seal-source" ? th * 1.45 : th * .62;
+          ctx.drawImage(img, cx-dw/2, base-dh+th*.04, dw, dh);
+          if (type === "seal-mirror") {
+            // Indicador de orientação desenhado sobre o vidro da peça
+            // frontal existente; não troca nem duplica o asset.
+            const iy = base-dh*.53;
+            ctx.strokeStyle = mirror.orientation==="/" ? "#f1fcff" : "#e1d8ff";
+            ctx.lineWidth = Math.max(3,tw*.075);ctx.lineCap="round";
+            ctx.shadowColor="#9beaff";ctx.shadowBlur=Math.max(3,tw*.08);
+            ctx.beginPath();
+            if(mirror.orientation==="/"){ctx.moveTo(cx-tw*.16,iy+th*.13);ctx.lineTo(cx+tw*.16,iy-th*.13);}
+            else {ctx.moveTo(cx-tw*.16,iy-th*.13);ctx.lineTo(cx+tw*.16,iy+th*.13);}
+            ctx.stroke();ctx.shadowBlur=0;
+          }
+        } else if(type==="seal-mirror") {
           ctx.fillStyle="#282044";ctx.fillRect(cx-tw*.28,base-th*.48,tw*.56,th*.42);
-          ctx.strokeStyle="#b8a8ef";ctx.lineWidth=Math.max(2,tw*.055);
-          ctx.strokeRect(cx-tw*.28,base-th*.48,tw*.56,th*.42);
           ctx.strokeStyle=mirror.orientation==="/"?"#e5faff":"#d9c9ff";
-          ctx.lineWidth=Math.max(3,tw*.11);ctx.lineCap="round";
-          ctx.beginPath();
+          ctx.lineWidth=Math.max(3,tw*.11);ctx.beginPath();
           if(mirror.orientation==="/"){ctx.moveTo(cx-tw*.19,base-th*.12);ctx.lineTo(cx+tw*.19,base-th*.43);}
           else {ctx.moveTo(cx-tw*.19,base-th*.43);ctx.lineTo(cx+tw*.19,base-th*.12);}
           ctx.stroke();
-          ctx.fillStyle="#6ce5e8";ctx.beginPath();ctx.arc(cx,base-th*.53,Math.max(2,tw*.045),0,Math.PI*2);ctx.fill();
         } else {
-          const active=type==="seal-receiver"&&d.symbols?.[circuit.symbol];
           ctx.strokeStyle=active?"#ffd66e":type==="seal-source"?"#e8a8ff":"#6ce5e8";
-          ctx.lineWidth=Math.max(2,tw*.07);
-          ctx.beginPath();ctx.arc(cx,base-th*.28,tw*.23,0,Math.PI*2);ctx.stroke();
-          ctx.fillStyle=active?"#ffe5a3":type==="seal-source"?"#dba7ff":"#8df2ff";
+          ctx.lineWidth=Math.max(2,tw*.07);ctx.beginPath();
+          ctx.arc(cx,base-th*.28,tw*.23,0,Math.PI*2);ctx.stroke();
+          ctx.fillStyle=active?"#ffe5a3":"#8df2ff";
           ctx.beginPath();ctx.arc(cx,base-th*.28,tw*.105,0,Math.PI*2);ctx.fill();
-          if(type==="seal-receiver"&&active){
-            ctx.strokeStyle="rgba(255,230,160,.9)";ctx.lineWidth=2;
-            ctx.beginPath();ctx.arc(cx,base-th*.28,tw*.36,0,Math.PI*2);ctx.stroke();
-          }
         }
         ctx.restore();
       }});
