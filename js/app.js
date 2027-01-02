@@ -630,6 +630,7 @@ function canEvolve() {
 
 /* ---------- renderização da interface ---------- */
 function renderNow() {
+  updateSealInteractionButton();
   if (!S) return;
   $("#coins").textContent = S.coins;
   for (const g of ["masculino", "feminina"]) {
@@ -713,7 +714,6 @@ function renderNow() {
   renderShop();
   updateHud();
   updateDungeonButton();
-  updateSealInteractionButton();
 }
 
 function adjacentSealMirror() {
