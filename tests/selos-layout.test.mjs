@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { SELOS_SPRITES } from "../js/sprites-selos.js?v=491";
 import { generateFiniteFloor, NEW_DUNGEON_ID } from "../js/expedition.js?v=491";
 import { serializeDungeonRun, restoreDungeonRun, stepSealEncounterDistance, SEAL_ENCOUNTER_WARMUP_STEPS, SEAL_ENCOUNTER_CHANCE } from "../js/rules.js?v=491";
 import { buildSealFloor, validateSealFloor, SEAL_LAYOUT_ID, SEAL_DOORS, SEAL_SECTORS, SEAL_CIRCUITS, rotateSealMirror, evaluateSealCircuit, activateSealCircuit, claimSealSymbolReward, SEAL_SYMBOL_REWARDS, canUseSealExit } from "../js/selos-layout.js";
 
+for (const assetPath of Object.values(SELOS_SPRITES)) {
+  const localUrl = new URL(assetPath.replace(/^\.\//, "../"), import.meta.url);
+  assert.equal(existsSync(fileURLToPath(localUrl)), true, "asset ausente: " + assetPath);
+}
 const map = buildSealFloor({ seed: 12345 });
 const report = validateSealFloor(map);
 assert.equal(map.layoutId, SEAL_LAYOUT_ID);
