@@ -456,6 +456,45 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
       for(const mirror of circuit.mirrors)addMechanism("seal-mirror",mirror,mirror);
       addMechanism("seal-receiver",circuit.receiver);
     }
+    // Dez vãos reais recebem pilastras e friso do pack auditado.
+    // O desenho é puramente visual: grade e colisões continuam sendo a
+    // fonte de verdade da passagem, sem bloquear o corredor.
+    for (const door of (d.doors || [])) {
+      entities.push({ y: door.y + door.height - 1, draw: () => {
+        let seen = false;
+        for(let yy=door.y;yy<door.y+door.height;yy++)
+          for(let xx=door.x;xx<door.x+door.width;xx++)
+            if(visible.has(key(xx,yy))) seen = true;
+        if(!seen) return;
+        const centerX=X(door.x)+door.width*tw/2;
+        const centerY=Y(door.y)+door.height*th/2;
+        const frameW=door.axis==="horizontal"?door.width*tw:door.height*th;
+        const frameH=door.axis==="horizontal"?door.height*th:door.width*tw;
+        const pilaster=tileImg("seal_door_pilaster");
+        const frieze=tileImg("seal_door_frieze");
+        ctx.save();
+        ctx.translate(centerX,centerY);
+        if(door.axis==="vertical")ctx.rotate(Math.PI/2);
+        const left=-frameW/2, top=-frameH/2;
+        const sideW=frameW*.34;
+        if(pilaster&&pilaster.complete&&pilaster.naturalWidth){
+          ctx.imageSmoothingEnabled=false;
+          ctx.drawImage(pilaster,left,top,sideW,frameH*1.08);
+          ctx.save();ctx.translate(frameW/2,0);ctx.scale(-1,1);
+          ctx.drawImage(pilaster,left,top,sideW,frameH*1.08);ctx.restore();
+        }else{
+          ctx.fillStyle="#30284e";
+          ctx.fillRect(left,top,tw*.24,frameH);
+          ctx.fillRect(frameW/2-tw*.24,top,tw*.24,frameH);
+          ctx.fillStyle="#b69658";ctx.fillRect(left,top,frameW,Math.max(3,frameH*.09));
+        }
+        if(frieze&&frieze.complete&&frieze.naturalWidth){
+          ctx.imageSmoothingEnabled=false;
+          ctx.drawImage(frieze,left,top,frameW,frameH*.27);
+        }
+        ctx.restore();
+      }});
+    }
     const allSymbols = ["arquivo","reliquia","guardiao","vigia"]
       .every(symbol => d.symbols?.[symbol] === true);
     for (const object of (d.objects || [])) {
