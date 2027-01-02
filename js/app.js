@@ -24,7 +24,7 @@ import {
 import { normalizeTamerChoice, createTamerAnimator, tamerBobPx, tamerTargetHeight } from "./tamer.js?v=491";
 import { joystickInput, StepAccumulator, resolveDiagonalStep } from "./joystick.js?v=491";
 import { JOYSTICK_SPRITES } from "./sprites-joystick.js?v=491";
-import { rotateSealMirror, activateSealCircuit, canUseSealExit } from "./selos-layout.js?v=491";
+import { rotateSealMirror, activateSealCircuit, claimSealSymbolReward, SEAL_SYMBOL_REWARDS, canUseSealExit } from "./selos-layout.js?v=491";
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -766,14 +766,23 @@ function interactSealMirror(targetOverride = null) {
     if (!rotated.ok) return { rollback: true, reason: rotated.reason };
     const activation = activateSealCircuit(dungeon, live.circuitId);
     const count = Object.values(dungeon.symbols || {}).filter(Boolean).length;
+    let reward = null;
     if (activation.ok && activation.activated) {
-      dlog(`O símbolo ${live.symbol} foi restaurado. Símbolos ativos: ${count}/4.`);
-      toast(`Símbolo restaurado: ${count}/4`);
+      const claim = claimSealSymbolReward(dungeon, live.symbol);
+      if (claim.claimed) {
+        reward = claim.reward;
+        S.coins += reward.coins;
+        gainXp(reward.xp);
+        dlog(`O símbolo ${live.symbol} foi restaurado! +${reward.coins} moedas e +${reward.xp} XP. Símbolos ativos: ${count}/4.`);
+        toast(`Símbolo restaurado: +${reward.coins} moedas · +${reward.xp} XP`);
+      } else {
+        dlog(`O símbolo ${live.symbol} foi restaurado. Símbolos ativos: ${count}/4.`);
+      }
     } else {
       dlog(`Espelho ${live.index + 1} do circuito ${live.symbol} girado para ${rotated.orientation}.`);
     }
     render();
-    return { rotated: true, activated: !!activation.activated, count };
+    return { rotated: true, activated: !!activation.activated, count, reward };
   }, { after: result => {
     if (!result.ok && !result.adopted) toast("Não foi possível salvar a rotação do espelho. Tente novamente.");
     updateSealInteractionButton();
