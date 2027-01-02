@@ -9,6 +9,7 @@ import { drawMonster, drawSprite, drawTexture, floorPattern, tileImg, registerSp
 import { createVigiaAnimator, ensureVigiaSprites, vigiaIdleAnim, lineageFormForStage, lineageAnim } from "./vigia.js?v=491";
 import { createTamerAnimator, tamerDirFromFacing, turnAnim, tamerBobPx } from "./tamer.js?v=491";
 import { chestSpriteKey, chestCategory, CHEST_CATEGORIES } from "./baus.js?v=491";
+import { evaluateSealCircuit } from "./selos-layout.js?v=491";
 
 // Tocador próprio da exploração (independente do da batalha).
 const bossAnimator = createVigiaAnimator();
@@ -139,6 +140,28 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   const wallH = th * 0.95;
   const X = x => (x-camState.x) * tw, Y = y => 26 + (y-camState.y) * th;
   const visible = cachedVisible(d, player.x, player.y);
+  // Domínio dos Selos: feixes são calculados do estado atual dos espelhos
+  // e desenhados somente nos tiles já visíveis; paredes continuam por cima.
+  if (d.layoutId === "selos-floor2-v1") {
+    for (const circuit of (d.circuits || [])) {
+      const trace = evaluateSealCircuit(d, circuit.id);
+      ctx.save();
+      ctx.strokeStyle = d.symbols?.[circuit.symbol] ? "rgba(255,220,130,.95)" : "rgba(104,220,255,.88)";
+      ctx.shadowColor = d.symbols?.[circuit.symbol] ? "#ffd66e" : "#62dfff";
+      ctx.shadowBlur = Math.max(4, tw * 0.22);
+      ctx.lineWidth = Math.max(2, tw * 0.075);
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      for (let i = 1; i < trace.path.length; i++) {
+        const a = trace.path[i - 1], b = trace.path[i];
+        if (!visible.has(key(a.x,a.y)) || !visible.has(key(b.x,b.y))) continue;
+        ctx.beginPath();
+        ctx.moveTo(X(a.x) + tw/2, Y(a.y) + th/2);
+        ctx.lineTo(X(b.x) + tw/2, Y(b.y) + th/2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
   // viewport: só tiles dentro do enquadramento (+1 de margem p/ paredes altas)
   const vx0=Math.max(0,Math.floor(camState.x)-1), vx1=Math.min(d.W-1,Math.ceil(camState.x+camState.w));
   const vy0=Math.max(0,Math.floor(camState.y)-1), vy1=Math.min(d.H-1,Math.ceil(camState.y+camState.h));
@@ -360,6 +383,45 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     }
   };
   const entities = []; // Fase 1A: inimigos aleatórios seguem invisíveis
+  if (d.layoutId === "selos-floor2-v1") {
+    for (const circuit of (d.circuits || [])) {
+      const addMechanism = (type, point, mirror = null) => entities.push({ y: point.y, draw: () => {
+        if (!inView(point.x,point.y) ||
+            tileVisibility(d,player.x,player.y,point.x,point.y,visible) !== "visible") return;
+        const cx=X(point.x)+tw/2, base=Y(point.y)+th*.9;
+        ctx.save();
+        ctx.fillStyle="rgba(0,0,0,.48)";
+        ctx.beginPath();ctx.ellipse(cx,base+2,tw*.34,th*.11,0,0,Math.PI*2);ctx.fill();
+        if(type==="seal-mirror"){
+          ctx.fillStyle="#282044";ctx.fillRect(cx-tw*.28,base-th*.48,tw*.56,th*.42);
+          ctx.strokeStyle="#b8a8ef";ctx.lineWidth=Math.max(2,tw*.055);
+          ctx.strokeRect(cx-tw*.28,base-th*.48,tw*.56,th*.42);
+          ctx.strokeStyle=mirror.orientation==="/"?"#e5faff":"#d9c9ff";
+          ctx.lineWidth=Math.max(3,tw*.11);ctx.lineCap="round";
+          ctx.beginPath();
+          if(mirror.orientation==="/"){ctx.moveTo(cx-tw*.19,base-th*.12);ctx.lineTo(cx+tw*.19,base-th*.43);}
+          else {ctx.moveTo(cx-tw*.19,base-th*.43);ctx.lineTo(cx+tw*.19,base-th*.12);}
+          ctx.stroke();
+          ctx.fillStyle="#6ce5e8";ctx.beginPath();ctx.arc(cx,base-th*.53,Math.max(2,tw*.045),0,Math.PI*2);ctx.fill();
+        } else {
+          const active=type==="seal-receiver"&&d.symbols?.[circuit.symbol];
+          ctx.strokeStyle=active?"#ffd66e":type==="seal-source"?"#e8a8ff":"#6ce5e8";
+          ctx.lineWidth=Math.max(2,tw*.07);
+          ctx.beginPath();ctx.arc(cx,base-th*.28,tw*.23,0,Math.PI*2);ctx.stroke();
+          ctx.fillStyle=active?"#ffe5a3":type==="seal-source"?"#dba7ff":"#8df2ff";
+          ctx.beginPath();ctx.arc(cx,base-th*.28,tw*.105,0,Math.PI*2);ctx.fill();
+          if(type==="seal-receiver"&&active){
+            ctx.strokeStyle="rgba(255,230,160,.9)";ctx.lineWidth=2;
+            ctx.beginPath();ctx.arc(cx,base-th*.28,tw*.36,0,Math.PI*2);ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }});
+      addMechanism("seal-source",circuit.source);
+      for(const mirror of circuit.mirrors)addMechanism("seal-mirror",mirror,mirror);
+      addMechanism("seal-receiver",circuit.receiver);
+    }
+  }
   // V49.1: Draughen (Vigia) EM PÉ em frente ao trono (tile do chefe,
   // trono sólido logo atrás ao norte), idle frontal orientado ao
   // jogador que entra pelo arco ao sul — revelação visual ao entrar
