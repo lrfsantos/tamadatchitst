@@ -178,7 +178,9 @@ export function evaluateSealCircuit(map, circuitId) {
   for (let step = 0; step < map.W * map.H; step++) {
     const id = k(x, y);
     path.push({ x, y });
-    if (id === receiverKey) return direction === circuit.receiver.direction\n      ? { ok: true, hitReceiver: true, path, steps: step }\n      : { ok: false, reason: "wrong-receiver-direction", path, steps: step };
+    if (id === receiverKey) return direction === circuit.receiver.direction
+      ? { ok: true, hitReceiver: true, path, steps: step }
+      : { ok: false, reason: "wrong-receiver-direction", path, steps: step };
     const mirror = mirrors.get(id);
     if (mirror) {
       const next = REFLECT[mirror.orientation]?.[direction];
