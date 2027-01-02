@@ -10,6 +10,7 @@ on:
     paths:
       - "js/selos-layout.js"
       - "js/dungeon.js"
+      - "js/sprites-selos.js"
       - "js/app.js"
       - "index.html"
       - "tests/selos-layout.test.mjs"
@@ -26,6 +27,7 @@ jobs:
         run: |
           node --check js/selos-layout.js
           node --check js/dungeon.js
+          node --check js/sprites-selos.js
           node --check js/app.js
       - name: Validar planta e circuitos
         run: node tests/selos-layout.test.mjs
