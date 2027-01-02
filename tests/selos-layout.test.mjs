@@ -84,6 +84,8 @@ const savedRun = serializeDungeonRun(map, { x: 70, y: 86, px: 70, py: 86 });
 const restoredRun = restoreDungeonRun(savedRun);
 assert.ok(restoredRun, "expedição não foi restaurada");
 assert.deepEqual(restoredRun.dungeon.symbols, map.symbols);
+assert.deepEqual(restoredRun.dungeon.symbolRewardClaims, map.symbolRewardClaims,
+  "claims de recompensa não sobreviveram ao save");
 assert.deepEqual(restoredRun.dungeon.circuits, map.circuits,
   "orientações dos espelhos não sobreviveram ao save");
 assert.equal(canUseSealExit(restoredRun.dungeon), true,
