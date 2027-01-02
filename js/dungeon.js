@@ -122,20 +122,21 @@ function cachedVisible(d,x,y){
    tile a partir de buildMinimap(); desconhecido não revela nada,
    descoberto apagado, visível cheio. opts: {bossStatus,bossState,
    bossDefeated,visible} repassados p/ buildMinimap. */
+const key = (x, y) => x + "," + y;
 const MINIMAP_COLORS={unknown:"#05040e",wall:"#3a3468",floor:"#6b639e",
   "stairs-up":"#3fd0c9","stairs-down":"#3fd0c9",door:"#b69658",
   chest:"#f5c451","chest-opened":"#7a6a4a",boss:"#e5484d",player:"#ffffff"};
 export function drawMinimap(ctx, map, player, opts = {}) {
   const mm = buildMinimap(map, player, opts);
   const w = ctx.canvas.width, h = ctx.canvas.height;
-  const cell = Math.max(2, Math.floor(Math.min(w / mm.W, h / mm.H)));
+  const cell = Math.min(w / mm.W, h / mm.H);
   const ox = Math.floor((w - cell * mm.W) / 2), oy = Math.floor((h - cell * mm.H) / 2);
   ctx.save();
   ctx.fillStyle = "rgba(5,4,14,.92)"; ctx.fillRect(0, 0, w, h);
   for (const row of mm.cells) for (const c of row) {
     ctx.globalAlpha = c.visibility === "discovered" ? 0.5 : 1;
     ctx.fillStyle = MINIMAP_COLORS[c.kind] || MINIMAP_COLORS.unknown;
-    ctx.fillRect(ox + c.x * cell, oy + c.y * cell, Math.max(1, cell - 1), Math.max(1, cell - 1));
+    ctx.fillRect(ox + c.x * cell, oy + c.y * cell, Math.max(1, cell - .5), Math.max(1, cell - .5));
   }
   ctx.restore();
   return mm;
@@ -162,28 +163,6 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
   const X = x => (x-camState.x) * tw, Y = y => 26 + (y-camState.y) * th;
   const visible = cachedVisible(d, player.x, player.y);
   if (d.layoutId === "selos-floor2-v1") ensureSealSprites();
-  // Domínio dos Selos: feixes são calculados do estado atual dos espelhos
-  // e desenhados somente nos tiles já visíveis; paredes continuam por cima.
-  if (d.layoutId === "selos-floor2-v1") {
-    for (const circuit of (d.circuits || [])) {
-      const trace = evaluateSealCircuit(d, circuit.id);
-      ctx.save();
-      ctx.strokeStyle = d.symbols?.[circuit.symbol] ? "rgba(255,220,130,.95)" : "rgba(104,220,255,.88)";
-      ctx.shadowColor = d.symbols?.[circuit.symbol] ? "#ffd66e" : "#62dfff";
-      ctx.shadowBlur = Math.max(4, tw * 0.22);
-      ctx.lineWidth = Math.max(2, tw * 0.075);
-      ctx.lineCap = "round"; ctx.lineJoin = "round";
-      for (let i = 1; i < trace.path.length; i++) {
-        const a = trace.path[i - 1], b = trace.path[i];
-        if (!visible.has(key(a.x,a.y)) || !visible.has(key(b.x,b.y))) continue;
-        ctx.beginPath();
-        ctx.moveTo(X(a.x) + tw/2, Y(a.y) + th/2);
-        ctx.lineTo(X(b.x) + tw/2, Y(b.y) + th/2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }
   // viewport: só tiles dentro do enquadramento (+1 de margem p/ paredes altas)
   const vx0=Math.max(0,Math.floor(camState.x)-1), vx1=Math.min(d.W-1,Math.ceil(camState.x+camState.w));
   const vy0=Math.max(0,Math.floor(camState.y)-1), vy1=Math.min(d.H-1,Math.ceil(camState.y+camState.h));
@@ -247,6 +226,28 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     ctx.strokeRect(X(bhall.altar.x)+2,Y(bhall.altar.y)+2,bhall.altar.width*tw-4,bhall.altar.height*th-4);
     ctx.strokeStyle="rgba(108,229,232,.55)";ctx.lineWidth=1;
     ctx.strokeRect(X(bhall.altar.x)+6,Y(bhall.altar.y)+6,bhall.altar.width*tw-12,bhall.altar.height*th-12);
+  }
+  // Domínio dos Selos: feixes são calculados do estado atual dos espelhos
+  // e desenhados somente nos tiles já visíveis; paredes continuam por cima.
+  if (d.layoutId === "selos-floor2-v1") {
+    for (const circuit of (d.circuits || [])) {
+      const trace = evaluateSealCircuit(d, circuit.id);
+      ctx.save();
+      ctx.strokeStyle = d.symbols?.[circuit.symbol] ? "rgba(255,220,130,.95)" : "rgba(104,220,255,.88)";
+      ctx.shadowColor = d.symbols?.[circuit.symbol] ? "#ffd66e" : "#62dfff";
+      ctx.shadowBlur = Math.max(4, tw * 0.22);
+      ctx.lineWidth = Math.max(2, tw * 0.075);
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      for (let i = 1; i < trace.path.length; i++) {
+        const a = trace.path[i - 1], b = trace.path[i];
+        if (!visible.has(key(a.x,a.y)) || !visible.has(key(b.x,b.y))) continue;
+        ctx.beginPath();
+        ctx.moveTo(X(a.x) + tw/2, Y(a.y) + th/2);
+        ctx.lineTo(X(b.x) + tw/2, Y(b.y) + th/2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
   // escada de subida no início (entrada do andar)
   if(inView(d.start.x,d.start.y)) drawTexture(ctx, "tile_stairs_up", X(d.start.x) - tw * 0.12, Y(d.start.y) - th * 0.55, tw * 1.24, th * 1.6, 5);
@@ -517,7 +518,7 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
     const allSymbols = ["arquivo","reliquia","guardiao","vigia"]
       .every(symbol => d.symbols?.[symbol] === true);
     for (const object of (d.objects || [])) {
-      if (!["seal-medallion","crystal-cluster"].includes(object.type)) continue;
+      
       entities.push({ y: object.y, draw: () => {
         if (!inView(object.x,object.y) ||
             tileVisibility(d,player.x,player.y,object.x,object.y,visible) !== "visible") return;
@@ -533,7 +534,8 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
           else
             ctx.drawImage(img,cx-tw*.62,base-th*1.58,tw*1.24,th*1.58);
           ctx.restore();
-        }
+        } else { ctx.fillStyle="#4a3f78"; ctx.fillRect(cx-tw*.3,base-th*.7,tw*.6,th*.7);
+          ctx.fillStyle="#b69658"; ctx.fillRect(cx-tw*.3,base-th*.7,tw*.6,3); }
       }});
     }
   }

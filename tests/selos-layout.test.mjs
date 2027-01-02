@@ -192,3 +192,21 @@ const floor3 = generateFiniteFloor({ seed: 9876, dungeonId: NEW_DUNGEON_ID, floo
 assert.equal(floor1.W, 21); assert.equal(floor1.H, 15);
 assert.equal(floor3.W, 21); assert.equal(floor3.H, 15);
 console.log("Integração do andar 2 ao gerador oficial: OK");
+
+// Render real do andar 2 (regressão: key indefinida quebrava o frame;
+// feixe era coberto pelo piso). Contexto gravador mínimo.
+{
+  globalThis.Image = class { constructor(){ this.complete=false; this.naturalWidth=0; } };
+  const { drawDungeon, drawMinimap } = await import("../js/dungeon.js");
+  const grad = { addColorStop() {} };
+  const ctx = new Proxy({ canvas: { width: 420, height: 640 },
+    measureText: () => ({ width: 10 }), createLinearGradient: () => grad,
+    createRadialGradient: () => grad, createPattern: () => null },
+    { get: (o, k) => k in o ? o[k] : () => {}, set: () => true });
+  const player = { x: 70, y: 86, px: 70, py: 86 };
+  drawDungeon(ctx, integrated, player, { kind: "imp", colors: {}, stage: 0 }, [], 0);
+  const mmCtx = new Proxy({ canvas: { width: 210, height: 150 } },
+    { get: (o, k) => k in o ? o[k] : () => {}, set: () => true });
+  drawMinimap(mmCtx, integrated, player);
+  console.log("Render andar 2 + minimapa: OK");
+}

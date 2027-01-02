@@ -298,6 +298,12 @@ export function saveFloorState(exp,dungeon,player){
 }
 export function ensureFloor(exp,floor){
   let f=exp.floors.find(x=>x.floor===floor);
+  // Migração: andar 2 antigo (21x15, sem layoutId dos Selos) é substituído
+  // pela planta fixa; progresso fora do andar é preservado.
+  if(f && floor===2 && f.dungeon?.layoutId!=="selos-floor2-v1"){
+    const dungeon=generateFiniteFloor({seed:exp.seed,dungeonId:exp.dungeonId,floor});
+    f.dungeon=dungeon; f.player={x:dungeon.start.x,y:dungeon.start.y,px:dungeon.start.x,py:dungeon.start.y};
+  }
   if(!f){const dungeon=generateFiniteFloor({seed:exp.seed,dungeonId:exp.dungeonId,floor});
     f={floor,dungeon,player:{x:dungeon.start.x,y:dungeon.start.y,px:dungeon.start.x,py:dungeon.start.y}};exp.floors.push(f);}
   exp.currentFloor=floor; return f;
