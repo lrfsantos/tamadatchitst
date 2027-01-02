@@ -63,6 +63,16 @@ for (const circuit of map.circuits) {
 assert.equal(canUseSealExit(map), true, "saída não liberou após os quatro símbolos");
 const freshRun = buildSealFloor({ seed: 12345 });
 assert.equal(canUseSealExit(freshRun), false, "nova expedição herdou símbolos antigos");
+for (const circuit of freshRun.circuits) {
+  for (const mirror of circuit.mirrors) mirror.orientation = mirror.solutionOrientation;
+  const expected = circuit.receiver.direction;
+  circuit.receiver.direction = ({ N: "S", S: "N", E: "W", W: "E" })[expected];
+  const wrongEntry = evaluateSealCircuit(freshRun, circuit.id);
+  assert.equal(wrongEntry.hitReceiver, undefined);
+  assert.equal(wrongEntry.reason, "wrong-receiver-direction",
+    circuit.id + " aceitou entrada pela direção errada");
+}
+
 console.log("Domínio dos Selos — rotação, feixes, ativação idempotente e saída: OK");
 console.log("Domínio dos Selos — regressões dos circuitos: OK");
 
