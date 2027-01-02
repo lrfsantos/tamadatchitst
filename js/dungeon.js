@@ -476,11 +476,11 @@ export function drawDungeon(ctx, d, player, monsterArt, enemyArts, t, facing = "
         ctx.translate(centerX,centerY);
         if(door.axis==="vertical")ctx.rotate(Math.PI/2);
         const left=-frameW/2, top=-frameH/2;
-        const sideW=frameW*.34;
+        const sideW=frameW*.27;
         if(pilaster&&pilaster.complete&&pilaster.naturalWidth){
           ctx.imageSmoothingEnabled=false;
           ctx.drawImage(pilaster,left,top,sideW,frameH*1.08);
-          ctx.save();ctx.translate(frameW/2,0);ctx.scale(-1,1);
+          ctx.save();ctx.scale(-1,1);
           ctx.drawImage(pilaster,left,top,sideW,frameH*1.08);ctx.restore();
         }else{
           ctx.fillStyle="#30284e";
