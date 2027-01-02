@@ -130,6 +130,21 @@ export function buildSealFloor({ seed = 1 } = {}) {
 
   const obstacles = [{ x: 93, y: 65 }, { x: 95, y: 73 }, { x: 88, y: 75 }];
   for (const p of obstacles) grid[p.y][p.x] = 1;
+  // Fontes, espelhos e receptores ocupam o tile como mecanismos sólidos;
+  // a interação ocorre a partir de um dos quatro tiles adjacentes.
+  const structures = [];
+  for (const circuit of SEAL_CIRCUITS) {
+    for (const [type, p] of [
+      ["seal-source", circuit.source],
+      ...circuit.mirrors.map(m => ["seal-mirror", m]),
+      ["seal-receiver", circuit.receiver],
+    ]) structures.push({
+      id: `${type}-${circuit.id}-${p.x}-${p.y}`, type, circuitId: circuit.id,
+      x: p.x, y: p.y, width: 1, height: 1, opaque: false, depth: p.y,
+      collision: [{ x: p.x, y: p.y }], passage: null,
+      foreground: { x: p.x, y: p.y, width: 1, height: 1 }, background: null,
+    });
+  }
 
   return {
     W, H, grid, floor: 2, dungeonId: "masmorra_inicial", layoutId: SEAL_LAYOUT_ID,
@@ -145,7 +160,7 @@ export function buildSealFloor({ seed = 1 } = {}) {
     circuits: SEAL_CIRCUITS.map(c => JSON.parse(JSON.stringify(c))),
     obstacles, regions, chests: CHESTS.map(c => ({ ...c, opened: false, orientation: "frente" })),
     objects: LANDMARKS.map(o => ({ ...o, solid: false, decorative: true })),
-    structures: [], enemies: [], discovered: [], portalClaimed: false,
+    structures, enemies: [], discovered: [], portalClaimed: false,
     finite: true, exitState: { used: false, requiresSymbols: 4 },
     symbols: { arquivo: false, reliquia: false, guardiao: false, vigia: false },
     events: { restUsed: false, mysterySeen: false },
@@ -218,7 +233,9 @@ export function validateSealFloor(map) {
   if (!Array.isArray(map?.grid) || map.grid.length !== 88 || map.grid.some(r => r.length !== 112)) errors.push("grade inválida");
   if (errors.length) return { ok: false, errors, reachable: 0, doorCells: 0 };
 
-  const walkable = (x,y) => x >= 0 && y >= 0 && x < 112 && y < 88 && map.grid[y][x] === 0;
+  const solid = new Set((map.structures || []).flatMap(s => (s.collision || []).map(p => k(p.x,p.y))));
+  const walkable = (x,y) => x >= 0 && y >= 0 && x < 112 && y < 88 &&
+    map.grid[y][x] === 0 && !solid.has(k(x,y));
   const seen = new Set([k(map.start.x,map.start.y)]), q = [map.start];
   for (let i=0; i<q.length; i++) {
     const p=q[i];
@@ -229,7 +246,8 @@ export function validateSealFloor(map) {
   }
   const goals = [
     map.exit,
-    ...map.circuits.flatMap(c => [c.source, ...c.mirrors, c.receiver]),
+    ...map.circuits.flatMap(c => c.mirrors.flatMap(m =>
+      [[m.x+1,m.y],[m.x-1,m.y],[m.x,m.y+1],[m.x,m.y-1]].map(([x,y])=>({x,y})))),
     ...map.chests,
     ...map.objects,
   ];
