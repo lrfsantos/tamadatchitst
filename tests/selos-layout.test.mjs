@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { generateFiniteFloor, NEW_DUNGEON_ID } from "../js/expedition.js?v=491";
 import { buildSealFloor, validateSealFloor, SEAL_LAYOUT_ID, SEAL_DOORS, SEAL_SECTORS, SEAL_CIRCUITS } from "../js/selos-layout.js";
 
 const map = buildSealFloor({ seed: 12345 });
@@ -42,3 +43,18 @@ for (const sector of SEAL_SECTORS) {
   assert.equal(map.regions[x + "," + y], sector.encounter, "região ausente: " + sector.id);
 }
 console.log("Domínio dos Selos — regressões dos circuitos: OK");
+
+// Integração: o gerador oficial da expedição deve entregar esta planta no andar 2.
+const integrated = generateFiniteFloor({ seed: 9876, dungeonId: NEW_DUNGEON_ID, floor: 2 });
+assert.equal(integrated.layoutId, SEAL_LAYOUT_ID);
+assert.equal(integrated.floor, 2);
+assert.equal(integrated.W, 112); assert.equal(integrated.H, 88);
+assert.ok(integrated.discovered.length > 0, "visibilidade inicial não foi descoberta");
+assert.deepEqual(integrated.start, { x: 70, y: 86 });
+assert.equal(validateSealFloor(integrated).ok, true);
+// Os andares vizinhos continuam no gerador anterior e não são substituídos.
+const floor1 = generateFiniteFloor({ seed: 9876, dungeonId: NEW_DUNGEON_ID, floor: 1 });
+const floor3 = generateFiniteFloor({ seed: 9876, dungeonId: NEW_DUNGEON_ID, floor: 3 });
+assert.equal(floor1.W, 21); assert.equal(floor1.H, 15);
+assert.equal(floor3.W, 21); assert.equal(floor3.H, 15);
+console.log("Integração do andar 2 ao gerador oficial: OK");
